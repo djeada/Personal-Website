@@ -77,7 +77,7 @@
 
     function formatNumber(value) {
         if (!Number.isFinite(value)) return "NaN";
-        if (Math.abs(value) < 1e-10) return "0";
+        if (value && Math.abs(value) < 1e-6) return Number(value.toPrecision(5)).toString();
         return Number(value.toFixed(6)).toString();
     }
 
@@ -112,6 +112,8 @@
         exactVectorsOutput.value = "";
         powerValueOutput.value = "";
         powerVectorOutput.value = "";
+        setPlottedEigenpairs([], []);
+        setTeaching("Run a method to find directions that the matrix preserves.", ["Method: not run", "Real eigenpairs: —", "Dominant value: —", "Convergence: —"]);
     }
 
     function updateSizeUI() {
@@ -130,6 +132,7 @@
                 input.disabled = !active;
                 input.setAttribute("aria-disabled", String(!active));
                 input.classList.remove("has-error");
+                input.removeAttribute("aria-invalid");
             });
         });
         vectorInputs.forEach((input, index) => {
@@ -138,7 +141,6 @@
             input.disabled = !active || plotMode.value === "eigenvector";
         });
         projectionNote.textContent = size === 2 ? "2D transformation" : `First two coordinates of ${size}D`;
-        drawTransformation();
     }
 
     function readMatrixQuietly() {
@@ -170,13 +172,15 @@
             vector: vectors[index]
         }));
         plotEigenpair.innerHTML = "";
+        plotMode.querySelector('[value="eigenvector"]').disabled = !plottedEigenpairs.length;
         plottedEigenpairs.forEach((pair, index) => {
             const option = document.createElement("option");
             option.value = String(index);
             option.textContent = `λ${index + 1} = ${formatNumber(pair.value)}`;
             plotEigenpair.appendChild(option);
         });
-        plotMode.value = plottedEigenpairs.length ? "eigenvector" : "arbitrary";
+        if (plottedEigenpairs.length) plotMode.value = "eigenvector";
+        else if (plotMode.value === "eigenvector") plotMode.value = "arbitrary";
         syncPlotControls();
     }
 
@@ -192,7 +196,7 @@
             pair.vector.forEach((value, index) => {
                 vectorInputs[index].value = formatNumber(value);
             });
-            transformDescription.textContent = "The dashed line is invariant: Av stays on the same direction as v.";
+            transformDescription.textContent = "Both v and Av lie on the dashed line. A negative eigenvalue reverses the direction.";
         } else if (mode === "basis") {
             transformDescription.textContent = "The first two matrix columns show where the coordinate basis vectors move.";
         } else {
@@ -217,6 +221,7 @@
     function drawArrow(ctx, originX, originY, endX, endY, color, label, width = 3, options = {}) {
         const angle = Math.atan2(endY - originY, endX - originX);
         const length = Math.hypot(endX - originX, endY - originY);
+        if (length < 1) return;
         const head = Math.max(10, Math.min(15, length * .16));
         ctx.save();
         const offset = options.offset || 0;
@@ -309,6 +314,8 @@
         ctx.fillRect(0, 0, width, height);
 
         if (!matrix) {
+            delete transformationCanvas.dataset.vector;
+            delete transformationCanvas.dataset.result;
             ctx.fillStyle = textColor;
             ctx.font = "14px 'IBM Plex Sans', system-ui, sans-serif";
             ctx.textAlign = "center";
@@ -335,7 +342,6 @@
         const displayBoost = mode === "eigenvector" && projectedLength > 1e-10 ? 1 / projectedLength : 1;
         const displayVector = projectedVector.map(value => value * displayBoost);
         const displayResult = projectedResult.map(value => value * displayBoost);
-        const vectors = [displayVector, displayResult, basis1, basis2];
         const extent = mode === "eigenvector" ?
             nicePlotExtent(Math.max(...displayVector.concat(displayResult).map(value => Math.abs(value)))) :
             matrixPlotExtent(matrix, vector);
@@ -347,7 +353,8 @@
         ctx.strokeStyle = gridColor;
         ctx.lineWidth = 1;
         const tick = extent / 5;
-        for (let value = -extent; value <= extent + tick / 2; value += tick) {
+        for (let i = -5; i <= 5; i++) {
+            const value = i * tick;
             const cleanValue = Math.abs(value) < tick / 100 ? 0 : value;
             const px = originX + cleanValue * scale;
             const py = originY - cleanValue * scale;
@@ -397,9 +404,9 @@
             });
         }
         ctx.globalAlpha = 1;
-        const [vectorX, vectorY] = map(vectors[0]);
-        const [resultX, resultY] = map(vectors[1]);
-        if (mode === "eigenvector" && pair) {
+        const [vectorX, vectorY] = map(displayVector);
+        const [resultX, resultY] = map(displayResult);
+        if (mode === "eigenvector" && pair && projectedLength > 1e-10) {
             const dx = vectorX - originX;
             const dy = vectorY - originY;
             const length = Math.hypot(dx, dy) || 1;
@@ -427,7 +434,11 @@
             });
         }
 
-        const projectionWarning = selectedSize() > 2 ? " Plot shows the x-y projection only." : "";
+        let projectionWarning = selectedSize() > 2 ? " Plot shows the x-y projection only." : "";
+        if (mode === "eigenvector" && pair && projectedLength <= 1e-10) {
+            projectionWarning += " This direction projects to the origin.";
+            transformDescription.textContent = "The selected eigenvector lies outside the x-y plane. Its first two coordinates vanish.";
+        }
         transformEquation.textContent = mode === "basis" ?
             `Ae₁ = ${formatVector(matrix.map(row => row[0]))}; Ae₂ = ${formatVector(matrix.map(row => row[1]))}.${projectionWarning}` :
             mode === "eigenvector" && pair ?
@@ -452,6 +463,7 @@
                 const value = Number(raw);
                 if (raw === "" || !Number.isFinite(value)) {
                     input.classList.add("has-error");
+                    input.setAttribute("aria-invalid", "true");
                     errors.push(`a${row + 1}${column + 1}`);
                 }
                 values.push(value);
@@ -466,10 +478,10 @@
             };
         }
 
-        return {
-            matrix,
-            error: ""
-        };
+        // Scale the entries before using fixed tolerances or forming powers.
+        // Eigenvectors are unchanged. Restore the eigenvalues' scale for display.
+        const scale = Math.max(...matrix.flat().map(Math.abs)) || 1;
+        return { matrix: matrix.map(row => row.map(value => value / scale)), scale };
     }
 
     function writeMatrix(matrix) {
@@ -478,6 +490,7 @@
         grid.forEach(row => row.forEach(input => {
             input.value = "";
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
         }));
         matrix.forEach((row, rowIndex) => {
             row.forEach((value, columnIndex) => {
@@ -485,11 +498,6 @@
             });
         });
         updateSizeUI();
-        clearOutputs();
-        setPlottedEigenpairs([], []);
-        setEmptyState("Preset loaded", "Choose exact eigenpairs or power iteration.");
-        setStatus(`${size}x${size} preset loaded.`, "success");
-        drawTransformation();
     }
 
     function characteristicPolynomial2x2(A) {
@@ -542,16 +550,15 @@
             if (Math.abs(R) < 1e-14 && Math.abs(Q) < 1e-14) {
                 roots.push(-shift);
             } else {
-                const t1 = Math.cbrt(-R) - shift;
-                roots.push(t1);
-                roots.push(-A / 3 - (t1 + A / 3));
+                const t = Math.cbrt(-R);
+                roots.push(2 * t - shift, -t - shift);
             }
         } else if (D > 0) {
             const S = Math.cbrt(-R + Math.sqrt(D));
             const T = Math.cbrt(-R - Math.sqrt(D));
             roots.push(S + T - shift);
         } else {
-            const theta = Math.acos(-R / Math.sqrt(-Q * Q * Q));
+            const theta = Math.acos(Math.max(-1, Math.min(1, -R / Math.sqrt(-Q * Q * Q))));
             const radius = Math.sqrt(-Q);
             roots.push(
                 2 * radius * Math.cos(theta / 3) - shift,
@@ -643,14 +650,15 @@
         return vector.map(value => value / norm);
     }
 
+    function residual(Av, vector, eigenvalue) {
+        return Math.hypot(...Av.map((value, i) => value - eigenvalue * vector[i]));
+    }
+
     function powerIteration(matrix, maxIterations = 1000, tolerance = 1e-10) {
         const size = matrix.length;
         let vector = normalize(Array.from({
             length: size
         }, (_, index) => index + 1));
-        let eigenvalue = 0;
-        let converged = false;
-        let iterations = 0;
 
         for (let iteration = 1; iteration <= maxIterations; iteration++) {
             const next = multiplyMatrixVector(matrix, vector);
@@ -660,22 +668,13 @@
             }
             vector = normalized;
             const Av = multiplyMatrixVector(matrix, vector);
-            const nextEigenvalue = dot(vector, Av) / dot(vector, vector);
-            iterations = iteration;
-            if (Math.abs(nextEigenvalue - eigenvalue) < tolerance) {
-                eigenvalue = nextEigenvalue;
-                converged = true;
-                break;
+            const eigenvalue = dot(vector, Av) / dot(vector, vector);
+            // The Rayleigh quotient alone can be constant even for a rotation.
+            if (residual(Av, vector, eigenvalue) < tolerance) {
+                return { eigenvalue, eigenvector: vector, iterations: iteration };
             }
-            eigenvalue = nextEigenvalue;
         }
-
-        return {
-            eigenvalue,
-            eigenvector: vector,
-            iterations,
-            converged
-        };
+        throw new Error(`Power iteration did not converge in ${maxIterations} steps. The matrix may have no single dominant real direction.`);
     }
 
     function uniqueRoots(roots) {
@@ -694,7 +693,7 @@
                 </header>
                 <div class="vector-row"></div>
             `;
-            card.querySelector(".lambda-pill").textContent = `\\(\\lambda_${index + 1}=${formatNumber(root)}\\)`;
+            card.querySelector(".lambda-pill").textContent = `λ${"₁₂₃"[index]} = ${formatNumber(root)}`;
             const vectorRow = card.querySelector(".vector-row");
             vectors[index].forEach(value => {
                 const cell = document.createElement("span");
@@ -704,7 +703,6 @@
             });
             resultCards.appendChild(card);
         });
-        if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([resultCards]);
     }
 
     function renderPowerResult(result) {
@@ -718,7 +716,7 @@
             </header>
             <div class="vector-row"></div>
         `;
-        card.querySelector(".lambda-pill").textContent = `\\(\\lambda_{\\max}\\approx ${formatNumber(result.eigenvalue)}\\)`;
+        card.querySelector(".lambda-pill").textContent = `λ ≈ ${formatNumber(result.eigenvalue)}`;
         const vectorRow = card.querySelector(".vector-row");
         result.eigenvector.forEach(value => {
             const cell = document.createElement("span");
@@ -727,14 +725,10 @@
             vectorRow.appendChild(cell);
         });
         resultCards.appendChild(card);
-        if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([resultCards]);
     }
 
     function calculateExact() {
-        const {
-            matrix,
-            error
-        } = readMatrix();
+        const { matrix, scale, error } = readMatrix();
         clearOutputs();
         if (!matrix) {
             setStatus(error, "error");
@@ -750,38 +744,51 @@
             return;
         }
 
-        const coefficients = size === 2 ? characteristicPolynomial2x2(matrix) : characteristicPolynomial3x3(matrix);
-        const roots = uniqueRoots(size === 2 ? findQuadraticRealRoots(coefficients) : findCubicRealRoots(coefficients));
-        if (roots.length === 0) {
-            const message = "This matrix has no real exact eigenvalues in the supported solver.";
+        // Shift A by a multiple of I before solving, so a large common
+        // diagonal does not mask the differences between nearby roots.
+        const shift = matrix[0][0];
+        const centered = matrix.map((row, i) => row.map((value, j) => i === j ? value - shift : value));
+        const spread = Math.max(...centered.flat().map(Math.abs)) || 1;
+        const reduced = centered.map(row => row.map(value => value / spread));
+        const realRoots = size === 2 ? findQuadraticRealRoots(characteristicPolynomial2x2(reduced)) :
+            findCubicRealRoots(characteristicPolynomial3x3(reduced));
+        const scaledRoots = uniqueRoots(realRoots).map(root => {
+            const value = root * spread + shift;
+            return Math.abs(value) < 1e-14 ? 0 : value;
+        });
+        if (scaledRoots.length === 0) {
             exactValuesOutput.value = "No real eigenvalues.";
-            exactVectorsOutput.value = "";
-            setStatus(message, "error");
-            setEmptyState("No real eigenvalues", "Power iteration may still reveal a dominant real direction for some matrices.");
+            setStatus("The eigenvalues form a complex conjugate pair.");
+            setEmptyState("No real eigenvalues", "No real line stays invariant. Try the arbitrary vector view to see where a vector moves.");
+            setTeaching("This matrix sends every nonzero real vector off its original line.", ["Method: exact", "Real eigenpairs: 0", "Complex eigenvalues: 2", "Real directions: none"]);
             return;
         }
 
-        const vectors = roots.map(root => findEigenvector(matrix, root));
+        const vectors = scaledRoots.map(root => findEigenvector(matrix, root));
+        const roots = scaledRoots.map(root => root * scale);
+        if (vectors.some((v, i) => !Number.isFinite(roots[i]) || !Math.hypot(...v) ||
+            residual(multiplyMatrixVector(matrix, v), v, scaledRoots[i]) > 1e-8)) {
+            setStatus("Could not verify the eigenpairs at this precision.", "error");
+            setEmptyState("Numerical limit", "Try power iteration to estimate a dominant eigenpair.");
+            return;
+        }
         setPlottedEigenpairs(roots, vectors);
         exactValuesOutput.value = roots.map(formatNumber).join(", ");
         exactVectorsOutput.value = roots.map((root, index) =>
             `λ=${formatNumber(root)} → ${formatVector(vectors[index])}`
         ).join("\n");
         renderExactResults(roots, vectors);
-        resultSummary.textContent = `${roots.length} real eigenpair${roots.length === 1 ? "" : "s"} found.`;
+        resultSummary.textContent = `${roots.length} distinct real eigenvalue${roots.length === 1 ? "" : "s"}. One eigenvector is shown for each.`;
         const dominant = roots.reduce((best, value) => Math.abs(value) > Math.abs(best) ? value : best, roots[0]);
         const signs = roots.map(Math.sign);
         const behavior = signs.every(sign => sign > 0) ? "Every real eigenvalue is positive, so invariant directions keep their orientation." :
             signs.some(sign => sign < 0) ? "A negative eigenvalue reverses at least one invariant direction." : "A zero eigenvalue collapses at least one invariant direction.";
-        setTeaching(behavior, ["Method: exact", `Real eigenpairs: ${roots.length}`, `Dominant value: ${formatNumber(dominant)}`, "Convergence: not iterative"]);
+        setTeaching(behavior, ["Method: exact", `Real eigenpairs: ${roots.length}`, `Largest real magnitude: ${formatNumber(Math.abs(dominant))}`, "Convergence: not iterative"]);
         setStatus("Exact calculation complete.", "success");
     }
 
     function calculatePower() {
-        const {
-            matrix,
-            error
-        } = readMatrix();
+        const { matrix, scale, error } = readMatrix();
         clearOutputs();
         if (!matrix) {
             setStatus(error, "error");
@@ -791,33 +798,36 @@
 
         try {
             const result = powerIteration(matrix);
+            result.eigenvalue *= scale;
+            if (!Number.isFinite(result.eigenvalue)) throw new Error("The eigenvalue is too large to display.");
             setPlottedEigenpairs([result.eigenvalue], [result.eigenvector]);
             powerValueOutput.value = formatNumber(result.eigenvalue);
             powerVectorOutput.value = formatVector(result.eigenvector);
             renderPowerResult(result);
-            resultSummary.textContent = `${result.converged ? "Converged" : "Stopped"} after ${result.iterations} iterations.`;
-            setTeaching("Power iteration estimates only the strongest invariant direction. It can miss other eigenpairs and may struggle when dominant magnitudes are tied.", ["Method: power iteration", "Real eigenpairs: dominant only", `Dominant value: ${formatNumber(result.eigenvalue)}`, `Convergence: ${result.converged ? `${result.iterations} iterations` : "not reached"}`]);
-            setStatus("Power iteration complete.", result.converged ? "success" : "info");
+            resultSummary.textContent = `Converged after ${result.iterations} iterations.`;
+            setTeaching("Power iteration estimates a dominant eigenpair. It can miss other directions, especially when magnitudes are tied.", ["Method: power iteration", "Real eigenpairs: 1 estimate", `Estimated value: ${formatNumber(result.eigenvalue)}`, `Iterations: ${result.iterations}`]);
+            setStatus("Power iteration complete.", "success");
         } catch (error) {
             setStatus(error.message, "error");
-            setEmptyState("Power iteration failed", error.message);
+            setEmptyState("No verified eigenpair", error.message);
+            setTeaching("Power iteration needs a direction that settles onto an invariant line. For a 2×2 or 3×3 matrix, try exact eigenpairs.", ["Method: power iteration", "Real eigenpairs: —", "Dominant value: —", "Convergence: not reached"]);
         }
     }
 
     function clearAll() {
+        markPreset();
         grid.forEach(row => row.forEach(input => {
             input.value = "";
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
         }));
         clearOutputs();
-        setPlottedEigenpairs([], []);
         setEmptyState("No calculation yet", "Enter a matrix or choose a preset.");
-        setTeaching("Choose a preset or enter a matrix, then run a method. Eigenvectors identify directions preserved by the transformation; eigenvalues show their scale.", ["Method: not run", "Real eigenpairs: —", "Dominant value: —", "Convergence: —"]);
         setStatus("Cleared.");
-        drawTransformation();
     }
 
     sizeSelect.addEventListener("change", () => {
+        markPreset();
         updateSizeUI();
         clearOutputs();
         setEmptyState("Size changed", "Run a method to calculate with the active cells.");
@@ -826,14 +836,18 @@
 
     inputs.forEach(input => {
         input.addEventListener("input", () => {
+            markPreset();
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
             clearOutputs();
-            setPlottedEigenpairs([], []);
-            setStatus("Matrix edited. Run a method to refresh results.");
-            drawTransformation();
+            setEmptyState("Matrix edited", "Run a method to refresh results.");
+            setStatus("Matrix edited.");
         });
         input.addEventListener("keydown", event => {
-            if (event.key === "Enter") calculateExact();
+            if (event.key === "Enter") {
+                if (selectedSize() === 4) calculatePower();
+                else calculateExact();
+            }
         });
     });
 
@@ -844,15 +858,26 @@
     if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(drawTransformation);
     document.addEventListener("DOMContentLoaded", drawTransformation);
 
+    function markPreset(name) {
+        document.querySelectorAll("[data-preset]").forEach(button => {
+            button.setAttribute("aria-pressed", String(button.dataset.preset === name));
+        });
+    }
+
     document.querySelectorAll("[data-preset]").forEach(button => {
-        button.addEventListener("click", () => writeMatrix(presets[button.dataset.preset].matrix));
+        button.addEventListener("click", () => {
+            writeMatrix(presets[button.dataset.preset].matrix);
+            markPreset(button.dataset.preset);
+            if (selectedSize() === 4) calculatePower();
+            else calculateExact();
+        });
     });
 
     clearButton.addEventListener("click", clearAll);
     exactButton.addEventListener("click", calculateExact);
     powerButton.addEventListener("click", calculatePower);
 
-    updateSizeUI();
+    markPreset("symmetric");
     writeMatrix(presets.symmetric.matrix);
     calculateExact();
 })();

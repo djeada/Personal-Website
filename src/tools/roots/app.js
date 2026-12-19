@@ -1,379 +1,331 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const coefficientsInput = document.getElementById("coefficients");
-    const outputRoots = document.getElementById("output-roots");
-    const calculateButton = document.getElementById("calculate");
-    const clearButton = document.getElementById("clear");
-    const canvas = document.getElementById("canvas");
+    "use strict";
+
+    const input = document.getElementById("coefficients");
+    const output = document.getElementById("output-roots");
+    const copy = document.getElementById("copy-roots");
     const status = document.getElementById("root-status");
-    const rootsInsight = document.getElementById("roots-insight");
-    const rootsMetrics = document.getElementById("roots-metrics");
+    const equation = document.getElementById("plot-heading");
+    const hint = document.getElementById("plot-hint");
+    const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
+    const presets = document.querySelectorAll("[data-coefficients]");
+    const views = document.querySelectorAll("[data-view]");
+    const left = 54, rightInset = 24;
+    let solution = null;
+    let plane = false;
+    let cursor = null;
 
-    const setTeaching = (message, metrics) => {
-        rootsInsight.textContent = message;
-        Array.from(rootsMetrics.children).forEach((node, index) => node.textContent = metrics[index] || "—");
-    };
+    const format = (n, digits = 12) => String(Number(n.toPrecision(digits)));
+    const evaluate = x => solution.coefficients.reduce((y, a) => y * x + a, 0);
 
-    const plotColor = (key, fallback) => {
-        const colors = window.ToolShared ? window.ToolShared.palette() : {};
-        return colors[key] || fallback;
-    };
-    let lastPlot = null;
-
-    class Complex {
-        constructor(real, imag) {
-            this.real = real;
-            this.imag = imag;
-        }
-
-        static from(x) {
-            return x instanceof Complex ? x : new Complex(x, 0);
-        }
-
-        add(other) {
-            other = Complex.from(other);
-            return new Complex(this.real + other.real, this.imag + other.imag);
-        }
-
-        sub(other) {
-            other = Complex.from(other);
-            return new Complex(this.real - other.real, this.imag - other.imag);
-        }
-
-        mul(other) {
-            other = Complex.from(other);
-            return new Complex(
-                this.real * other.real - this.imag * other.imag,
-                this.real * other.imag + this.imag * other.real
-            );
-        }
-
-        div(other) {
-            other = Complex.from(other);
-            const denom = other.real * other.real + other.imag * other.imag;
-            return new Complex(
-                (this.real * other.real + this.imag * other.imag) / denom,
-                (this.imag * other.real - this.real * other.imag) / denom
-            );
-        }
-
-        pow(n) {
-            let result = new Complex(1, 0);
-            for (let i = 0; i < n; i++) {
-                result = result.mul(this);
-            }
-            return result;
-        }
-
-        abs() {
-            return Math.hypot(this.real, this.imag);
-        }
-
-        toString(precision = 6) {
-            const re = this.real.toFixed(precision);
-            const im = Math.abs(this.imag).toFixed(precision);
-            if (this.imag >= 0) {
-                return `${re} + ${im}i`;
-            } else {
-                return `${re} - ${im}i`;
-            }
-        }
+    function polynomial(coefficients) {
+        return coefficients.map((a, i) => {
+            if (!a) return "";
+            const power = coefficients.length - i - 1;
+            const sign = a < 0 ? (i ? " − " : "−") : (i ? " + " : "");
+            const factor = power && Math.abs(a) === 1 ? "" : Math.abs(a);
+            const exponent = String(power).replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+            return sign + factor + (power ? "x" : "") + (power > 1 ? exponent : "");
+        }).join("");
     }
 
-    const parseCoefficients = (input) =>
-        input.split(",").map((s) => parseFloat(s.trim()));
+    function rootText({ real, imag }) {
+        if (!imag) return format(real);
+        const sign = imag < 0 ? "-" : "+";
+        const magnitude = format(Math.abs(imag));
+        const term = (magnitude === "1" ? "" : magnitude) + "i";
+        if (!real) return imag < 0 ? "-" + term : term;
+        return format(real) + " " + sign + " " + term;
+    }
 
-    const evaluatePolynomial = (coefficients, x) =>
-        coefficients.reduce(
-            (sum, coeff, i) =>
-            sum
-            .mul(x)
-            .add(Complex.from(coeff)),
-            new Complex(0, 0)
-        );
+    function groupRoots(roots) {
+        const groups = [];
+        for (const z of roots) {
+            const match = groups.find(r => Math.hypot(r.real - z.real, r.imag - z.imag)
+                <= 1e-12 * Math.hypot(z.real, z.imag));
+            if (match) match.count++;
+            else groups.push({ ...z, count: 1 });
+        }
+        return groups;
+    }
 
-    const durandKerner = (coefficients, maxIterations = 1000, tolerance = 1e-6) => {
-        const n = coefficients.length - 1;
-        let roots = Array.from({
-            length: n
-        }, (_, k) => {
-            const angle = (2 * Math.PI * k) / n;
-            return new Complex(Math.cos(angle), Math.sin(angle));
+    function showResults() {
+        const roots = solution?.roots || [];
+        const groups = solution?.groups || [];
+        const real = roots.filter(r => !r.imag).length;
+        equation.textContent = solution ? "P(x) = " + polynomial(solution.coefficients) : "P(x)";
+        copy.disabled = !solution;
+        output.replaceChildren();
+        for (const z of groups) {
+            const item = document.createElement("li");
+            const label = document.createElement("small");
+            item.className = z.imag ? "nonreal" : "real";
+            label.textContent = (z.imag ? "Non-real" : "Real") + (z.count > 1 ? " · ×" + z.count : "");
+            item.append(rootText(z) + " ", label);
+            output.append(item);
+        }
+
+        const metrics = [roots.length, real, roots.length - real, groups.length];
+        document.querySelectorAll("#roots-metrics dd").forEach((el, i) => {
+            el.textContent = solution ? metrics[i] : "–";
         });
-
-        for (let iter = 0; iter < maxIterations; iter++) {
-            let convergence = true;
-            for (let i = 0; i < n; i++) {
-                let prod = new Complex(1, 0);
-                for (let j = 0; j < n; j++) {
-                    if (i !== j) {
-                        prod = prod.mul(roots[i].sub(roots[j]));
-                    }
-                }
-                const delta = evaluatePolynomial(coefficients, roots[i]).div(prod);
-                const newRoot = roots[i].sub(delta);
-                if (delta.abs() > tolerance) convergence = false;
-                roots[i] = newRoot;
+        let insight = "A root is a value of x where P(x) equals zero.";
+        if (solution) {
+            if (groups.some(z => z.count > 1)) {
+                insight = "The × count gives each root’s multiplicity. At a real root of even multiplicity the curve touches the axis and turns back. At an odd one it crosses.";
+            } else if (real < roots.length) {
+                insight = "Non-real roots come in conjugate pairs. In the complex plane they appear as reflections across the real axis.";
+            } else {
+                insight = "Each green point marks a zero of P(x). The curve changes sign when it crosses the horizontal axis at a simple root.";
             }
-            if (convergence) break;
         }
-        return roots;
-    };
+        document.getElementById("roots-insight").textContent = insight;
+        presets.forEach(button => button.setAttribute("aria-pressed",
+            String(!!solution && input.value.replace(/\s/g, "") === button.dataset.coefficients.replace(/\s/g, ""))));
+        setView(plane);
+    }
 
-    const formatPolynomial = (coefficients) =>
-        coefficients
-        .map((coeff, index) => {
-            const power = coefficients.length - 1 - index;
-            let term = "";
-            if (coeff === 0) return "";
-            if (coeff > 0 && index > 0) term += "+";
-            if (coeff < 0) term += "-";
-            const absCoeff = Math.abs(coeff);
-            if (absCoeff !== 1 || power === 0) term += absCoeff.toFixed(2);
-            if (power > 0) term += "x";
-            if (power > 1) term += `^${power}`;
-            return term;
-        })
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-
-    const getMinMax = (coefficients) => {
-        const numPoints = 1000;
-        const xRange = 20;
-        const xMin = -xRange / 2;
-        const xMax = xRange / 2;
-        const step = (xMax - xMin) / numPoints;
-        let yMin = Infinity;
-        let yMax = -Infinity;
-
-        for (let i = 0; i <= numPoints; i++) {
-            const x = xMin + i * step;
-            const y = evaluatePolynomial(coefficients, new Complex(x, 0)).real;
-            if (y < yMin) yMin = y;
-            if (y > yMax) yMax = y;
+    // Frame the roots, including ones far from zero. Use equal units in the complex plane.
+    function bounds(aspect) {
+        const { groups } = solution;
+        if (plane) {
+            const halfHeight = Math.max(...groups.map(z => Math.max(Math.abs(z.real) / aspect, Math.abs(z.imag)))) * 1.35 || 1;
+            return [-halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight];
         }
-
-        if (yMin > 0) yMin = 0;
-        if (yMax < 0) yMax = 0;
-
-        const yMargin = (yMax - yMin) * 0.1 || 1;
-        yMin -= yMargin;
-        yMax += yMargin;
-
-        const xMargin = (xMax - xMin) * 0.1;
-        return {
-            xMin: xMin - xMargin,
-            xMax: xMax + xMargin,
-            yMin,
-            yMax,
-        };
-    };
-
-    const mapXToCanvas = (x, xMin, xMax) =>
-        ((x - xMin) / (xMax - xMin)) * canvas.width;
-    const mapYToCanvas = (y, yMin, yMax) =>
-        canvas.height - ((y - yMin) / (yMax - yMin)) * canvas.height;
-
-    const drawAxis = (xMin, xMax, yMin, yMax) => {
-        ctx.beginPath();
-        ctx.strokeStyle = plotColor("ink3", "#5b6676");
-        ctx.lineWidth = 1.5;
-
-        const x0 = mapXToCanvas(0, xMin, xMax);
-        const y0 = mapYToCanvas(0, yMin, yMax);
-
-        if (yMin <= 0 && yMax >= 0) {
-            ctx.moveTo(0, y0);
-            ctx.lineTo(canvas.width, y0);
+        const xs = groups.filter(z => !z.imag).map(z => z.real);
+        const centers = xs.length ? xs : groups.map(z => z.real);
+        const lo = Math.min(...centers);
+        const hi = Math.max(...centers);
+        const imagSpan = xs.length ? 0 : Math.max(...groups.map(z => Math.abs(z.imag))) * 2;
+        const pad = Math.max((hi - lo) * 0.22, imagSpan) || Math.max(2, Math.abs(lo) * 0.25);
+        const left = lo - pad;
+        const right = hi + pad;
+        let bottom = 0, top = 0;
+        for (let i = 0; i <= 400; i++) {
+            const y = evaluate(left + (right - left) * i / 400);
+            bottom = Math.min(bottom, y);
+            top = Math.max(top, y);
         }
+        const margin = (top - bottom) * 0.13;
+        return [left, right, bottom - margin, top + margin];
+    }
 
-        if (xMin <= 0 && xMax >= 0) {
-            ctx.moveTo(x0, 0);
-            ctx.lineTo(x0, canvas.height);
-        }
+    function ticks(min, max, count) {
+        const unit = (max - min) / count;
+        const scale = 10 ** Math.floor(Math.log10(unit));
+        const step = [1, 2, 5, 10].find(n => n * scale >= unit) * scale;
+        const first = Math.ceil(min / step);
+        return Array.from({ length: count + 1 }, (_, i) => (first + i) * step).filter(v => v <= max);
+    }
 
-        ctx.stroke();
-    };
-
-    const drawGrid = (xMin, xMax, yMin, yMax) => {
-        ctx.beginPath();
-        ctx.strokeStyle = plotColor("rule", "#dce1e8");
+    function render() {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (!w || !h) return;
+        const ratio = window.devicePixelRatio || 1;
+        if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
+        if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        ctx.setLineDash([]);
         ctx.lineWidth = 1;
-
-        const numXTicks = 10;
-        const numYTicks = 10;
-
-        for (let i = 0; i <= numXTicks; i++) {
-            const x = xMin + (i * (xMax - xMin)) / numXTicks;
-            const xPos = mapXToCanvas(x, xMin, xMax);
-            ctx.moveTo(xPos, 0);
-            ctx.lineTo(xPos, canvas.height);
-        }
-
-        for (let i = 0; i <= numYTicks; i++) {
-            const y = yMin + (i * (yMax - yMin)) / numYTicks;
-            const yPos = mapYToCanvas(y, yMin, yMax);
-            ctx.moveTo(0, yPos);
-            ctx.lineTo(canvas.width, yPos);
-        }
-
-        ctx.stroke();
-    };
-
-    const drawScale = (xMin, xMax, yMin, yMax) => {
-        ctx.font = "15px 'IBM Plex Mono', ui-monospace, monospace";
+        const colors = ToolShared.palette();
+        ctx.font = '12px "IBM Plex Mono", monospace';
         ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillStyle = plotColor("ink3", "#5b6676");
-
-        const numXTicks = 10;
-        for (let i = 0; i <= numXTicks; i++) {
-            const x = xMin + (i * (xMax - xMin)) / numXTicks;
-            const xPos = mapXToCanvas(x, xMin, xMax);
-            const y0 = mapYToCanvas(0, yMin, yMax);
-            ctx.fillText(x.toFixed(2), xPos, y0 + 2);
-        }
-
-        ctx.textAlign = "right";
         ctx.textBaseline = "middle";
-
-        const numYTicks = 10;
-        for (let i = 0; i <= numYTicks; i++) {
-            const y = yMin + (i * (yMax - yMin)) / numYTicks;
-            const yPos = mapYToCanvas(y, yMin, yMax);
-            const x0 = mapXToCanvas(0, xMin, xMax);
-            ctx.fillText(y.toFixed(2), x0 - 5, yPos);
-        }
-    };
-
-    const drawFunction = (coefficients, xMin, xMax, yMin, yMax) => {
-        ctx.beginPath();
-        ctx.strokeStyle = plotColor("gold", "#1f4fd1");
-        ctx.lineWidth = 3;
-        const numPoints = canvas.width;
-
-        for (let i = 0; i <= numPoints; i++) {
-            const x = xMin + (i * (xMax - xMin)) / numPoints;
-            const y = evaluatePolynomial(coefficients, new Complex(x, 0)).real;
-            const xPos = mapXToCanvas(x, xMin, xMax);
-            const yPos = mapYToCanvas(y, yMin, yMax);
-            if (i === 0) {
-                ctx.moveTo(xPos, yPos);
-            } else {
-                ctx.lineTo(xPos, yPos);
-            }
-        }
-        ctx.stroke();
-    };
-
-    const drawRoots = (roots, xMin, xMax, yMin, yMax) => {
-        roots.forEach((root) => {
-            if (Math.abs(root.imag) < 1e-6) {
-                ctx.fillStyle = plotColor("verdigris", "#137a55");
-                ctx.strokeStyle = plotColor("canvas", "#ffffff");
-                ctx.lineWidth = 3;
-                const xPos = mapXToCanvas(root.real, xMin, xMax);
-                const yPos = mapYToCanvas(0, yMin, yMax);
-                ctx.beginPath();
-                ctx.arc(xPos, yPos, 7, 0, 2 * Math.PI);
-                ctx.fill();
-                ctx.stroke();
-            }
-        });
-    };
-
-    calculateButton.addEventListener("click", () => {
-        const coefficients = parseCoefficients(coefficientsInput.value);
-        if (coefficients.length < 2 || coefficients.some(isNaN) || coefficients.every((value) => value === 0)) {
-            status.textContent = "Enter at least two valid coefficients, including one non-zero value.";
-            status.className = "status-message is-error";
-            coefficientsInput.setAttribute("aria-invalid", "true");
-            coefficientsInput.focus();
+        ctx.fillStyle = colors.ink2;
+        if (!solution) {
+            ctx.fillText("Enter coefficients to plot the roots.", w / 2, h / 2);
+            hint.textContent = "";
             return;
         }
-        coefficientsInput.removeAttribute("aria-invalid");
-
-        const roots = durandKerner(coefficients);
-        const polynomialStr = formatPolynomial(coefficients);
-        const rootsDisplay = roots.map((root) => root.toString(6)).join("\n");
-        const realRoots = roots.filter((root) => Math.abs(root.imag) < 1e-6);
-        const complexRoots = roots.length - realRoots.length;
-        const repeatedRoots = roots.filter((root, index) => roots.some((other, otherIndex) => otherIndex < index && root.sub(other).abs() < 1e-4)).length;
-
-        outputRoots.value = `Polynomial Equation:\n${polynomialStr}\n\nRoots:\n${rootsDisplay}`;
-        status.textContent = `${roots.length} root${roots.length === 1 ? "" : "s"} calculated successfully.`;
-        status.className = "status-message is-success";
-        const interpretation = complexRoots ? `${complexRoots} non-real root${complexRoots === 1 ? "" : "s"} cannot appear as x-axis crossings; for real coefficients they occur in conjugate pairs.` :
-            `All ${realRoots.length} roots are real and can be located where the plotted curve meets the x-axis.`;
-        setTeaching(interpretation, [`Degree: ${coefficients.length - 1}`, `Real roots: ${realRoots.length}`, `Complex roots: ${complexRoots}`, `Repeated roots: ${repeatedRoots}`]);
-
-        const {
-            xMin,
-            xMax,
-            yMin,
-            yMax
-        } = getMinMax(coefficients);
-
-        lastPlot = {
-            coefficients,
-            roots,
-            xMin,
-            xMax,
-            yMin,
-            yMax
+        const right = w - rightInset, top = 26, bottom = h - 32;
+        const width = right - left, height = bottom - top;
+        const [x0, x1, y0, y1] = bounds(width / height);
+        if (!Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0) || x1 <= x0 || y1 <= y0) {
+            ctx.fillText("Outside the plot range", w / 2, h / 2);
+            hint.textContent = "Try the complex plane or rescale the coefficients.";
+            return;
+        }
+        if (!plane) {
+            canvas.setAttribute("role", "slider");
+            canvas.tabIndex = 0;
+            canvas.setAttribute("aria-valuemin", x0);
+            canvas.setAttribute("aria-valuemax", x1);
+            const x = x0 + (cursor ?? 0.5) * (x1 - x0);
+            canvas.setAttribute("aria-valuenow", x);
+            canvas.setAttribute("aria-valuetext", "x = " + format(x, 10) + ", P(x) = " + format(evaluate(x), 6));
+        }
+        const X = x => left + (x - x0) / (x1 - x0) * width;
+        const Y = y => bottom - (y - y0) / (y1 - y0) * height;
+        const line = (x, y, endX, endY, color) => {
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
         };
-        renderPlot();
-    });
-
-    function renderPlot() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = plotColor("canvas", "#ffffff");
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        if (!lastPlot) {
-            drawAxis(-10, 10, -10, 10);
-            return;
+        ctx.fillStyle = colors.ink3;
+        for (const x of ticks(x0, x1, Math.max(3, Math.floor(width / 60)))) {
+            line(X(x), top, X(x), bottom, x === 0 ? colors.ruleStrong : colors.grid);
+            ctx.fillText(format(x), X(x), h - 14, 50);
         }
-        const {
-            coefficients,
-            roots,
-            xMin,
-            xMax,
-            yMin,
-            yMax
-        } = lastPlot;
-        drawGrid(xMin, xMax, yMin, yMax);
-        drawAxis(xMin, xMax, yMin, yMax);
-        drawScale(xMin, xMax, yMin, yMax);
-        drawFunction(coefficients, xMin, xMax, yMin, yMax);
-        drawRoots(roots, xMin, xMax, yMin, yMax);
+        ctx.textAlign = "right";
+        for (const y of ticks(y0, y1, Math.floor(height / 36))) {
+            line(left, Y(y), right, Y(y), y === 0 ? colors.ruleStrong : colors.grid);
+            ctx.fillText(format(y, 6), left - 9, Y(y), left - 12);
+        }
+        ctx.fillText(plane ? "Re" : "x", w - 2, Y(0));
+        ctx.fillText(plane ? "Im" : "P(x)", left - 9, 10);
+
+        if (!plane) {
+            ctx.beginPath();
+            for (let px = 0; px <= width; px++) {
+                ctx.lineTo(left + px, Y(evaluate(x0 + px / width * (x1 - x0))));
+            }
+            ctx.strokeStyle = colors.gold;
+            ctx.lineJoin = "round";
+            ctx.lineWidth = 2.8;
+            ctx.stroke();
+        }
+
+        const points = solution.groups.filter(z => plane || !z.imag);
+        ctx.textAlign = "center";
+        const labels = [];
+        for (const z of points) {
+            const x = X(z.real), y = Y(z.imag);
+            ctx.fillStyle = z.imag ? colors.moon : colors.verdigris;
+            ctx.beginPath();
+            ctx.arc(x, y, 6, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = colors.canvas;
+            ctx.fill();
+            ctx.stroke();
+            const text = rootText(z);
+            const size = ctx.measureText(text).width + 10;
+            const pos = y < 28 ? y + 20 : y - 20;
+            if (x + size / 2 > w || x - size / 2 < 0 || labels.some(l => Math.abs(l.x - x) < (l.size + size) / 2 && Math.abs(l.pos - pos) < 20)) continue;
+            labels.push({ x, pos, size });
+            ctx.fillStyle = colors.canvas;
+            ctx.fillRect(x - size / 2, pos - 9, size, 18);
+            ctx.fillStyle = z.imag ? colors.moon : colors.verdigris;
+            ctx.fillText(text, x, pos);
+        }
+        if (plane) {
+            hint.textContent = "Horizontal = real part · Vertical = imaginary part";
+        } else if (cursor === null) {
+            hint.textContent = "Tap, hover, or use the arrow keys to inspect.";
+        } else {
+            const px = left + cursor * width;
+            const x = x0 + (px - left) / width * (x1 - x0);
+            const y = evaluate(x);
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            line(px, top, px, bottom, colors.ink3);
+            ctx.beginPath();
+            ctx.arc(px, Y(y), 5, 0, Math.PI * 2);
+            ctx.fillStyle = colors.gold;
+            ctx.fill();
+            hint.textContent = "x = " + format(x, 10) + " · P(x) = " + format(y, 5);
+        }
     }
 
-    if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(renderPlot);
-
-    clearButton.addEventListener("click", () => {
-        coefficientsInput.value = "";
-        outputRoots.value = "";
-        lastPlot = null;
-        renderPlot();
-        status.textContent = "Cleared. Ready for coefficients.";
-        status.className = "status-message";
-        coefficientsInput.removeAttribute("aria-invalid");
-        coefficientsInput.focus();
-        setTeaching("Real roots lie on the plotted x-axis. Non-real roots occur in conjugate pairs for real coefficients and do not appear as x-axis crossings.", ["Degree: —", "Real roots: —", "Complex roots: —", "Repeated roots: —"]);
-    });
-
-    document.querySelectorAll("[data-coefficients]").forEach((button) => {
-        button.addEventListener("click", () => {
-            coefficientsInput.value = button.dataset.coefficients;
-            calculateButton.click();
+    function setView(showPlane) {
+        plane = showPlane;
+        cursor = null;
+        views.forEach(button => {
+            button.disabled = !solution;
+            button.setAttribute("aria-pressed", String((button.dataset.view === "plane") === plane));
         });
+        document.getElementById("curve-key").hidden = plane;
+        document.getElementById("complex-key").hidden = !plane;
+        canvas.setAttribute("role", "img");
+        for (const attr of ["tabindex", "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) {
+            canvas.removeAttribute(attr);
+        }
+        canvas.setAttribute("aria-label", (plane ? "Complex roots of " : "Real graph of ") + equation.textContent);
+        render();
+    }
+
+    function update(message, state = "") {
+        status.textContent = message;
+        status.className = "status-message " + state;
+        input.setAttribute("aria-invalid", String(state === "is-error"));
+    }
+
+    function calculate() {
+        try {
+            solution = PolynomialSolver.solve(input.value);
+        } catch (error) {
+            solution = null;
+            showResults();
+            update(error.message, "is-error");
+            input.focus();
+            return;
+        }
+        solution.groups = groupRoots(solution.roots);
+        plane = solution.roots.every(z => z.imag !== 0);
+        showResults();
+        update("Roots of " + equation.textContent + " are " + solution.roots.map(rootText).join(", "), "is-success");
+    }
+
+    document.getElementById("root-form").addEventListener("submit", event => {
+        event.preventDefault();
+        calculate();
+    });
+    function resetResults() {
+        solution = null;
+        plane = false;
+        showResults();
+        update("");
+    }
+    input.addEventListener("input", resetResults);
+    document.getElementById("clear").addEventListener("click", () => {
+        input.value = "";
+        resetResults();
+        input.focus();
+    });
+    presets.forEach(button => button.addEventListener("click", () => {
+        input.value = button.dataset.coefficients;
+        calculate();
+    }));
+    views.forEach(button => button.addEventListener("click", () => setView(button.dataset.view === "plane")));
+    copy.addEventListener("click", async () => {
+        const current = solution;
+        try {
+            await navigator.clipboard.writeText(current.roots.map(rootText).join("\n"));
+            if (solution === current) update("Roots copied.");
+        } catch {
+            if (solution === current) update("Copy unavailable. Select the roots below to copy them.");
+        }
     });
 
-    coefficientsInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") calculateButton.click();
-    });
+    function inspect(event) {
+        if (!solution || plane) return;
+        cursor = Math.min(1, Math.max(0, (event.offsetX - left) / (canvas.clientWidth - left - rightInset)));
+        render();
+    }
 
-    coefficientsInput.value = "1, -5, 6";
-    calculateButton.click();
+    canvas.addEventListener("keydown", event => {
+        if (canvas.getAttribute("role") !== "slider") return;
+        const value = cursor ?? 0.5;
+        const step = event.shiftKey ? 0.1 : 0.01;
+        const positions = { Home: 0, End: 1, ArrowLeft: value - step, ArrowRight: value + step,
+            ArrowDown: value - step, ArrowUp: value + step };
+        if (!Object.hasOwn(positions, event.key)) return;
+        event.preventDefault();
+        cursor = Math.min(1, Math.max(0, positions[event.key]));
+        render();
+    });
+    canvas.addEventListener("pointerdown", inspect);
+    canvas.addEventListener("pointermove", inspect);
+    canvas.addEventListener("pointerleave", event => {
+        if (event.pointerType === "mouse" && cursor !== null) {
+            cursor = null;
+            render();
+        }
+    });
+    new ResizeObserver(render).observe(canvas);
+    ToolShared.onThemeChange(render);
+    calculate();
 });

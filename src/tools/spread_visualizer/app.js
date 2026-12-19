@@ -163,8 +163,7 @@ function parseValues(raw) {
         .split(/[\s,;]+/)
         .map(value => value.trim())
         .filter(Boolean)
-        .map(Number)
-        .filter(Number.isFinite);
+        .map(Number);
 }
 
 function formatValues(values) {
@@ -239,6 +238,7 @@ function generateFromControls() {
 
     textarea.value = formatValues(values);
     document.getElementById(`show-dataset-${target}`).checked = true;
+    document.getElementById("preset-select").value = "custom";
     activeMessage = `Generated ${shape.replace("-", " ")} values for Dataset ${target.toUpperCase()}.`;
     draw();
 }
@@ -367,6 +367,8 @@ function draw() {
 
     ctx.clearRect(0, 0, dimensions.width, dimensions.height);
 
+    document.getElementById("dataset-a").removeAttribute("aria-invalid");
+    document.getElementById("dataset-b").removeAttribute("aria-invalid");
     if (activeSeries.length === 0) {
         message.textContent = "Choose at least one dataset to display.";
         message.classList.add("error");
@@ -376,19 +378,21 @@ function draw() {
         return;
     }
 
-    const invalidSeries = activeSeries.find(series => activeValues[series.key].length < 2);
+    const invalidSeries = activeSeries.find(series =>
+        activeValues[series.key].length < 2 || !activeValues[series.key].every(Number.isFinite));
     if (invalidSeries) {
-        message.textContent = `${invalidSeries.label} needs at least two numeric values.`;
+        document.getElementById("dataset-" + invalidSeries.key).setAttribute("aria-invalid", "true");
+        message.textContent = `${invalidSeries.label} needs at least two values. Use only finite numbers.`;
         message.classList.add("error");
-        drawMessage(ctx, dimensions, `${invalidSeries.label} needs at least two numeric values.`);
+        drawMessage(ctx, dimensions, "Check the dataset values.");
         renderStats({});
         renderLegend([], false, false, false);
         return;
     }
 
     const summaries = {
-        a: valuesA.length >= 2 ? summarize(valuesA) : null,
-        b: valuesB.length >= 2 ? summarize(valuesB) : null
+        a: activeSeries.some(series => series.key === "a") ? summarize(valuesA) : null,
+        b: activeSeries.some(series => series.key === "b") ? summarize(valuesB) : null
     };
 
     message.textContent = currentPresetNote();
@@ -1105,7 +1109,7 @@ document.addEventListener("DOMContentLoaded", function() {
     const drawButton = document.querySelector(".draw-button");
     const generateButton = document.getElementById("generate-button");
     const presetSelect = document.getElementById("preset-select");
-    const inputs = document.querySelectorAll("textarea, input[type='checkbox']");
+    const inputs = document.querySelectorAll(".controls-panel textarea, .controls-panel input[type='checkbox']");
 
     if (drawButton) {
         drawButton.addEventListener("click", draw);
@@ -1123,7 +1127,10 @@ document.addEventListener("DOMContentLoaded", function() {
 
     inputs.forEach(function(input) {
         input.addEventListener("input", function() {
-            if (input.tagName === "TEXTAREA") activeMessage = "";
+            if (input.tagName === "TEXTAREA") {
+                activeMessage = "";
+                presetSelect.value = "custom";
+            }
             clearTimeout(input.drawTimeout);
             input.drawTimeout = setTimeout(draw, 120);
         });
