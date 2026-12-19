@@ -541,8 +541,9 @@ function parsePoints(raw) {
         .split(/[\s,;]+/)
         .map(value => value.trim())
         .filter(Boolean)
-        .map(Number)
-        .filter(Number.isFinite);
+        .map(Number);
+    // A dropped coordinate would shift every subsequent pair.
+    if (numbers.length % 2 || !numbers.every(Number.isFinite)) return null;
     const points = [];
 
     for (let i = 0; i + 1 < numbers.length; i += 2) {
@@ -643,6 +644,7 @@ function generateFromControls() {
     const points = generateDataset(shape, count, centerX, centerY, slope, noise, outliers);
 
     document.getElementById("dataset-points").value = formatPoints(points);
+    document.getElementById("preset-select").value = "custom";
     activeMessage = `Generated ${shape.replace("-", " ")} data.`;
     draw();
 }
@@ -722,11 +724,12 @@ function draw() {
 
     ctx.clearRect(0, 0, dimensions.width, dimensions.height);
 
-    if (points.length < 3) {
-        message.textContent = "Enter at least three x,y pairs.";
+    document.getElementById("dataset-points").setAttribute("aria-invalid", String(!points || points.length < 3));
+    if (!points || points.length < 3) {
+        message.textContent = points ? "Enter at least three x,y pairs." : "Check the data. Each pair needs two finite numbers.";
         message.classList.add("error");
         drawBackground(ctx, dimensions);
-        drawMessage(ctx, dimensions, "Enter at least three x,y pairs.");
+        drawMessage(ctx, dimensions, "Check the x,y pairs.");
         renderSpearmanVisualGuide(null, measures);
         renderStats(null, measures);
         return;
@@ -1724,7 +1727,7 @@ document.addEventListener("DOMContentLoaded", function() {
     const drawButton = document.querySelector(".draw-button");
     const generateButton = document.getElementById("generate-button");
     const presetSelect = document.getElementById("preset-select");
-    const inputs = document.querySelectorAll("textarea, input[type='checkbox']");
+    const inputs = document.querySelectorAll(".controls-panel textarea, .controls-panel input[type='checkbox']");
     const generatorInputs = document.querySelectorAll(".generator-grid input, .generator-grid select");
 
     renderLegend();
@@ -1740,7 +1743,10 @@ document.addEventListener("DOMContentLoaded", function() {
 
     inputs.forEach(function(input) {
         input.addEventListener("input", function() {
-            if (input.tagName === "TEXTAREA") activeMessage = "";
+            if (input.tagName === "TEXTAREA") {
+                activeMessage = "";
+                presetSelect.value = "custom";
+            }
             clearTimeout(input.drawTimeout);
             input.drawTimeout = setTimeout(draw, 120);
         });

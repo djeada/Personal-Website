@@ -22,6 +22,10 @@
     const geometryCanvas = document.getElementById("matrix-geometry-canvas");
     const geometryContext = geometryCanvas.getContext("2d");
     const geometryMessage = document.getElementById("geometry-message");
+    const stageButtons = document.querySelectorAll("[data-geometry-stage]");
+    const presetButtons = document.querySelectorAll("[data-preset]");
+    const playButton = document.getElementById("play-geometry");
+    const playLabel = playButton.textContent;
     let geometryStage = 0;
     let geometryTweenMatrix = null;
     let geometryAnimationFrame = 0;
@@ -99,8 +103,7 @@
     }
 
     function fmt(value) {
-        if (!Number.isFinite(value)) return "NaN";
-        if (Math.abs(value) < 1e-10) return "0";
+        if (value !== 0 && Math.abs(value) < 1e-6) return Number(value.toPrecision(6)).toString();
         return Number(value.toFixed(6)).toString();
     }
 
@@ -126,6 +129,7 @@
         input.dataset.col = String(col);
         input.addEventListener("input", () => {
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
             clearResult("Matrix edited. Multiply again to refresh the result.");
         });
         input.addEventListener("keydown", event => {
@@ -169,12 +173,14 @@
         compatibilityMessage.textContent = compatible ? `A has ${colsA} column${colsA === 1 ? "" : "s"} and B has ${rowsB} row${rowsB === 1 ? "" : "s"}. The matrices are compatible.` : `A has ${colsA} column${colsA === 1 ? "" : "s"}, but B has ${rowsB} row${rowsB === 1 ? "" : "s"}. These must match.`;
         compatibilityMessage.classList.toggle("is-error", !compatible);
         document.getElementById("submit").disabled = !compatible;
+        document.getElementById("swap").disabled = !compatible;
 
         forEachInput(matrixATable, (input, row, col) => {
             const active = row < rowsA && col < colsA;
             input.disabled = !active;
             input.classList.toggle("is-inactive", !active);
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
             if (!active) input.value = "";
         });
         forEachInput(matrixBTable, (input, row, col) => {
@@ -182,6 +188,7 @@
             input.disabled = !active;
             input.classList.toggle("is-inactive", !active);
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
             if (!active) input.value = "";
         });
 
@@ -199,6 +206,7 @@
                 const value = raw === "" ? 0 : Number(raw);
                 if (!Number.isFinite(value)) {
                     input.classList.add("has-error");
+                    input.setAttribute("aria-invalid", "true");
                     errors.push(`${name}${row + 1}${col + 1}`);
                 }
                 values.push(value);
@@ -217,16 +225,12 @@
         ));
     }
 
-    function drawGeometricProduct(A, B, C) {
-        const valid = A.length === 2 && A[0].length === 2 && B.length === 2 && B[0].length === 2;
-        const wrap = geometryCanvas.parentElement;
-        wrap.classList.toggle("is-unavailable", !valid);
-        const width = Math.max(900, wrap.clientWidth - 16);
-        const height = parseFloat(getComputedStyle(geometryCanvas).height) || 520;
+    function drawGeometricProduct() {
+        const width = geometryCanvas.clientWidth;
+        const height = geometryCanvas.clientHeight;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        geometryCanvas.width = Math.round(width * dpr);
-        geometryCanvas.height = Math.round(height * dpr);
-        geometryCanvas.style.width = `${width}px`;
+        if (geometryCanvas.width !== Math.round(width * dpr)) geometryCanvas.width = Math.round(width * dpr);
+        if (geometryCanvas.height !== Math.round(height * dpr)) geometryCanvas.height = Math.round(height * dpr);
         geometryContext.setTransform(dpr, 0, 0, dpr, 0, 0);
         const ctx = geometryContext;
         const colors = window.ToolShared ? window.ToolShared.palette() : {};
@@ -245,16 +249,15 @@
         ctx.clearRect(0, 0, width, height);
         ctx.fillStyle = surface;
         ctx.fillRect(0, 0, width, height);
-        if (!valid) {
+        if (!lastProductPlot?.available) {
             ctx.fillStyle = muted;
             ctx.font = `14px ${sansFont}`;
             ctx.textAlign = "center";
-            ctx.fillText("Geometric grid composition requires A and B to both be 2 × 2.", width / 2, height / 2);
-            geometryMessage.textContent = "This product is still valid algebraically, but its input and output spaces cannot all be drawn on one 2D plane.";
-            geometryCanvas.dataset.available = "false";
+            ctx.fillText("Multiply two 2 × 2 matrices to plot.", width / 2, height / 2, width - 12);
             return;
         }
 
+        const { B, C } = lastProductPlot;
         const apply = (M, point) => [M[0][0] * point[0] + M[0][1] * point[1], M[1][0] * point[0] + M[1][1] * point[1]];
         const stages = [{
                 title: "1. Input",
@@ -279,9 +282,10 @@
             }
         ];
         const panelGap = 18;
-        const panelWidth = (width - 40 - panelGap * 2) / 3;
+        const singleStage = width < 820;
+        const panelWidth = singleStage ? width : (width - panelGap * 2) / 3;
         const plotTop = 82;
-        const plotHeight = height - 126;
+        const plotHeight = height - 163;
 
 
         const shapePoints = [
@@ -292,6 +296,7 @@
         ];
         const determinant = M => M[0][0] * M[1][1] - M[0][1] * M[1][0];
         const drawArrow = (from, to, color, offset = 0) => {
+            if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 1) return;
             const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
             const normal = [-Math.sin(angle) * offset, Math.cos(angle) * offset];
             from = [from[0] + normal[0], from[1] + normal[1]];
@@ -315,8 +320,9 @@
             ctx.restore();
         };
         stages.forEach((stage, index) => {
+            if (singleStage && index !== geometryStage) return;
             const matrix = index === geometryStage && geometryTweenMatrix ? geometryTweenMatrix : stage.matrix;
-            const left = 20 + index * (panelWidth + panelGap);
+            const left = singleStage ? 0 : index * (panelWidth + panelGap);
             const origin = [left + panelWidth / 2, plotTop + plotHeight / 2];
 
 
@@ -342,7 +348,7 @@
             ctx.fillText(stage.formula, left + panelWidth / 2, 55);
             ctx.fillStyle = muted;
             ctx.font = `12px ${sansFont}`;
-            ctx.fillText(`${stage.note} · upright auto-fit view`, left + panelWidth / 2, 73);
+            ctx.fillText(`${stage.note} · auto-fit`, left + panelWidth / 2, 73);
             ctx.save();
             ctx.beginPath();
             ctx.rect(left + 7, plotTop, panelWidth - 14, plotHeight);
@@ -350,7 +356,7 @@
             for (let k = -6; k <= 6; k++) {
                 let p1 = map([k, -6]),
                     p2 = map([k, 6]);
-                ctx.strokeStyle = k === 0 ? firstColor : gridLine;
+                ctx.strokeStyle = k === 0 ? secondColor : gridLine;
                 ctx.globalAlpha = k === 0 ? .45 : 1;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -359,7 +365,7 @@
                 ctx.stroke();
                 p1 = map([-6, k]);
                 p2 = map([6, k]);
-                ctx.strokeStyle = k === 0 ? secondColor : gridLine;
+                ctx.strokeStyle = k === 0 ? firstColor : gridLine;
                 ctx.globalAlpha = k === 0 ? .45 : 1;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -407,45 +413,44 @@
             drawArrow(origin, secondEnd, secondColor, nearlyOverlapping ? 5 : 0);
             ctx.restore();
 
-            const det = determinant(stage.matrix);
-            const first = apply(stage.matrix, [1, 0]);
-            const second = apply(stage.matrix, [0, 1]);
+            const det = determinant(matrix);
+            const first = apply(matrix, [1, 0]);
+            const second = apply(matrix, [0, 1]);
             const prefix = index === 0 ? "" : index === 1 ? "B" : "AB";
             ctx.font = `500 12px ${monoFont}`;
             ctx.textAlign = "center";
             ctx.fillStyle = firstColor;
-            ctx.fillText(`${prefix}e₁ = (${fmt(first[0])}, ${fmt(first[1])})`, left + panelWidth * .27, height - 50);
+            ctx.fillText(`${prefix}e₁ = (${fmt(first[0])}, ${fmt(first[1])})`, left + panelWidth / 2, height - 64, panelWidth - 14);
             ctx.fillStyle = secondColor;
-            ctx.fillText(`${prefix}e₂ = (${fmt(second[0])}, ${fmt(second[1])})`, left + panelWidth * .73, height - 50);
+            ctx.fillText(`${prefix}e₂ = (${fmt(second[0])}, ${fmt(second[1])})`, left + panelWidth / 2, height - 46, panelWidth - 14);
             ctx.fillStyle = Math.abs(det) < 1e-8 ? accent : muted;
             ctx.font = `12px ${sansFont}`;
-            ctx.fillText(Math.abs(det) < 1e-8 ? "The square collapses to a line (area = 0)" : `Gold area scales by |det| = ${fmt(Math.abs(det))}`, left + panelWidth / 2, height - 25);
-            if (index < 2) {
+            const area = det === 0 ? "The square collapses (area = 0)" : `Area = |det| = ${fmt(Math.abs(det))}`;
+            ctx.fillText(area, left + panelWidth / 2, height - 25, panelWidth - 14);
+            if (!singleStage && index < 2) {
                 ctx.fillStyle = accent;
                 ctx.font = `20px ${sansFont}`;
                 ctx.fillText("→", left + panelWidth + panelGap / 2, height / 2);
             }
         });
-        geometryMessage.textContent = geometryStage === 0 ? "Start: the gold unit square has area 1." : geometryStage === 1 ? "B acts first. The rose and blue-green arrows are B's columns; they show where the original basis vectors land." : "A now acts on Bx. The last panel is the single transformation C = AB.";
-        geometryCanvas.dataset.available = "true";
-        geometryCanvas.dataset.product = JSON.stringify(C);
-        geometryCanvas.dataset.stage = String(geometryStage);
     }
 
-    function renderProductPlot(A, B, C, selectedRow = 0, selectedCol = 0) {
-        lastProductPlot = {
-            A,
-            B,
-            C,
-            selectedRow,
-            selectedCol
-        };
-        drawGeometricProduct(A, B, C);
-    }
-
-    function clearProductPlot() {
-        lastProductPlot = null;
-        drawGeometricProduct([], [], []);
+    function setProductPlot(A, B, C) {
+        const available = Boolean(A && A.length === 2 && A[0].length === 2 && B.length === 2 && B[0].length === 2);
+        lastProductPlot = A ? { B, C, available } : null;
+        geometryCanvas.parentElement.classList.toggle("is-unavailable", !available);
+        geometryCanvas.dataset.available = String(available);
+        if (available) {
+            geometryCanvas.dataset.product = JSON.stringify(C);
+        } else {
+            delete geometryCanvas.dataset.product;
+            delete geometryCanvas.dataset.stage;
+            geometryMessage.textContent = lastProductPlot
+                ? "This product is valid, but its input and output spaces cannot all be drawn on one 2D plane."
+                : "Choose the 2D geometry preset or multiply two 2 × 2 matrices.";
+        }
+        stageButtons.forEach(button => button.disabled = !available);
+        setGeometryStage(0);
     }
 
     function renderResult(result, A, B) {
@@ -458,23 +463,33 @@
                 cell.className = "result-cell";
                 cell.type = "button";
                 cell.textContent = fmt(value);
-                cell.setAttribute("aria-label", `Show calculation for result row ${rowIndex + 1} column ${colIndex + 1}`);
+                cell.setAttribute("aria-label", `Result row ${rowIndex + 1} column ${colIndex + 1}, ${fmt(value)}. Show calculation`);
                 cell.addEventListener("click", () => showBreakdown(rowIndex, colIndex, A, B, result));
+                cell.addEventListener("keydown", event => {
+                    const offset = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+                    if (!offset) return;
+                    event.preventDefault();
+                    const next = resultTable.rows[rowIndex + offset[0]]?.cells[colIndex + offset[1]]?.querySelector(".result-cell");
+                    next?.focus();
+                    next?.click();
+                });
                 td.appendChild(cell);
                 tr.appendChild(td);
             });
             resultTable.appendChild(tr);
         });
         showBreakdown(0, 0, A, B, result);
+        setProductPlot(A, B, result);
     }
 
     function showBreakdown(row, col, A, B, result) {
-        resultTable.querySelectorAll(".result-cell").forEach(cell => cell.classList.remove("is-highlighted"));
+        const selected = resultTable.rows[row].cells[col].querySelector(".result-cell");
+        resultTable.querySelectorAll(".result-cell").forEach(cell => {
+            cell.classList.toggle("is-highlighted", cell === selected);
+            cell.setAttribute("aria-pressed", String(cell === selected));
+        });
         forEachInput(matrixATable, input => input.classList.remove("is-contributor"));
         forEachInput(matrixBTable, input => input.classList.remove("is-contributor"));
-        const selected = resultTable.rows[row]?.cells[col]?.querySelector(".result-cell");
-        if (selected) selected.classList.add("is-highlighted");
-        renderProductPlot(A, B, result, row, col);
 
         A[row].forEach((_, innerIndex) => {
             matrixATable
@@ -485,7 +500,8 @@
                 ?.classList.add("is-contributor");
         });
 
-        const terms = A[row].map((value, index) => `${fmt(value)} × ${fmt(B[index][col])}`);
+        const factor = value => value < 0 ? `(${fmt(value)})` : fmt(value);
+        const terms = A[row].map((value, index) => `${factor(value)} × ${factor(B[index][col])}`);
         const expression = terms.join(" + ");
         breakdownCard.innerHTML = `
             <strong>C${row + 1}${col + 1} = row ${row + 1} of A dot column ${col + 1} of B</strong>
@@ -499,7 +515,9 @@
         forEachInput(matrixBTable, input => input.classList.remove("is-contributor"));
         breakdownCard.innerHTML = "<strong>Dot product preview</strong><span>Run multiplication to see how a result cell is formed.</span>";
         setStatus(message);
-        clearProductPlot();
+        presetButtons.forEach(button => button.setAttribute("aria-pressed", "false"));
+        setTeaching("Each output cell pairs one row of A with one column of B. Multiply to inspect a dot product.", ["Output shape: —", "Dot products: —", "Terms per cell: —", "Scalar operations: —"]);
+        setProductPlot();
     }
 
     function processMatrices() {
@@ -516,13 +534,19 @@
             const A = readMatrix(matrixATable, rowsA, colsA, "A");
             const B = readMatrix(matrixBTable, rowsB, colsB, "B");
             const result = multiply(A, B);
+            if (result.some(row => row.some(value => !Number.isFinite(value)))) {
+                throw new Error("The product is too large to represent. Try smaller values.");
+            }
             renderResult(result, A, B);
             const scalarMultiplications = rowsA * colsA * colsB;
             setTeaching(`The ${rowsA} by ${colsB} product contains ${rowsA * colsB} dot products. Select any result cell to see its ${colsA}-term calculation.`, [`Output shape: ${rowsA} × ${colsB}`, `Dot products: ${rowsA * colsB}`, `Terms per cell: ${colsA}`, `Scalar operations: ${scalarMultiplications} multiply, ${rowsA * colsB * Math.max(0, colsA - 1)} add`]);
-            setStatus("Multiplication complete.", "success");
+            setStatus("Multiplication complete. Select a result or use the arrow keys to inspect it.", "success");
+            return true;
         } catch (error) {
             clearResult(error.message);
             setStatus(error.message, "error");
+            document.querySelector(".matrix input.has-error")?.focus();
+            return false;
         }
     }
 
@@ -532,12 +556,12 @@
             const col = Number(input.dataset.col);
             input.value = values[row]?.[col] ?? "";
             input.classList.remove("has-error");
+            input.removeAttribute("aria-invalid");
         });
     }
 
     function applyPreset(name) {
         const preset = presets[name];
-        if (name === "geometric") geometryStage = 0;
         rowsASelect.value = String(preset.dims[0]);
         colsASelect.value = String(preset.dims[1]);
         rowsBSelect.value = String(preset.dims[2]);
@@ -546,24 +570,38 @@
         writeMatrix(matrixATable, preset.A);
         writeMatrix(matrixBTable, preset.B);
         processMatrices();
+        presetButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.preset === name)));
+    }
+
+    function selectStage(stage) {
+        geometryStage = stage;
+        if (lastProductPlot?.available) {
+            geometryCanvas.dataset.stage = String(stage);
+            geometryMessage.textContent = [
+                "The blue unit square has area 1.",
+                "B acts first. Its columns show where the two basis vectors land.",
+                "A acts on Bx. The result is the single transformation C = AB."
+            ][stage];
+        }
+        stageButtons.forEach(button => {
+            const active = !button.disabled && Number(button.dataset.geometryStage) === stage;
+            button.classList.toggle("is-active", active);
+            button.setAttribute("aria-pressed", String(active));
+        });
     }
 
     function setGeometryStage(stage) {
-        geometryStage = stage;
+        cancelAnimationFrame(geometryAnimationFrame);
         geometryTweenMatrix = null;
-        document.querySelectorAll("[data-geometry-stage]").forEach(button =>
-            button.classList.toggle("is-active", Number(button.dataset.geometryStage) === stage)
-        );
-        if (lastProductPlot) drawGeometricProduct(lastProductPlot.A, lastProductPlot.B, lastProductPlot.C);
+        playButton.disabled = !lastProductPlot?.available;
+        playButton.textContent = playLabel;
+        selectStage(stage);
+        drawGeometricProduct();
     }
 
     function animateGeometry() {
-        if (!lastProductPlot || lastProductPlot.A.length !== 2 || lastProductPlot.A[0].length !== 2 || lastProductPlot.B.length !== 2 || lastProductPlot.B[0].length !== 2) {
-            setStatus("Choose the 2D geometry preset before animating.", "error");
-            return;
-        }
+        if (!lastProductPlot?.available) return;
         cancelAnimationFrame(geometryAnimationFrame);
-        const playButton = document.getElementById("play-geometry");
         playButton.disabled = true;
         playButton.textContent = "Animating…";
         const identity = [
@@ -577,36 +615,26 @@
         const frame = now => {
             const raw = Math.max(0, Math.min(1, (now - started) / duration));
             const t = raw * raw * (3 - 2 * raw);
-            geometryStage = transition + 1;
+            if (geometryStage !== transition + 1) selectStage(transition + 1);
             geometryTweenMatrix = stages[transition].map((row, r) => row.map((value, c) => value + (stages[transition + 1][r][c] - value) * t));
-            document.querySelectorAll("[data-geometry-stage]").forEach(button => button.classList.toggle("is-active", Number(button.dataset.geometryStage) === geometryStage));
-            drawGeometricProduct(lastProductPlot.A, lastProductPlot.B, lastProductPlot.C);
+            drawGeometricProduct();
             if (raw < 1) geometryAnimationFrame = requestAnimationFrame(frame);
             else if (transition === 0) {
                 transition = 1;
                 started = now + 900;
                 geometryAnimationFrame = requestAnimationFrame(frame);
             } else {
-                geometryTweenMatrix = null;
                 setGeometryStage(2);
-                playButton.disabled = false;
-                playButton.textContent = "↻ Replay I → B → AB";
+                playButton.textContent = "Replay I → B → AB";
             }
         };
         geometryAnimationFrame = requestAnimationFrame(frame);
     }
 
     function clearAll() {
-        forEachInput(matrixATable, input => {
-            input.value = "";
-            input.classList.remove("has-error");
-        });
-        forEachInput(matrixBTable, input => {
-            input.value = "";
-            input.classList.remove("has-error");
-        });
+        writeMatrix(matrixATable, []);
+        writeMatrix(matrixBTable, []);
         clearResult("Cleared. Empty active cells count as zero.");
-        setTeaching("Each output cell is a dot product: one row from A paired with one column from B. Choose a preset to see the full calculation immediately.", ["Output shape: —", "Dot products: —", "Terms per cell: —", "Scalar operations: —"]);
     }
 
     function transposeProduct() {
@@ -626,8 +654,7 @@
         updateActiveCells();
         writeMatrix(matrixATable, B[0].map((_, col) => B.map(row => row[col])));
         writeMatrix(matrixBTable, A[0].map((_, col) => A.map(row => row[col])));
-        processMatrices();
-        setStatus("Inputs changed to B^T and A^T, producing (A x B)^T.", "success");
+        if (processMatrices()) setStatus("Swapped and transposed the inputs to calculate (A × B)ᵀ.", "success");
     }
 
     buildInputGrid(matrixATable, "A");
@@ -646,33 +673,16 @@
             setStatus(error.message, "error");
         }
     });
-    document.querySelectorAll("[data-preset]").forEach(button => {
+    presetButtons.forEach(button => {
         button.addEventListener("click", () => applyPreset(button.dataset.preset));
     });
-    document.querySelectorAll("[data-geometry-stage]").forEach(button =>
+    stageButtons.forEach(button =>
         button.addEventListener("click", () => setGeometryStage(Number(button.dataset.geometryStage)))
     );
-    document.getElementById("play-geometry").addEventListener("click", animateGeometry);
+    playButton.addEventListener("click", animateGeometry);
 
-    window.addEventListener("resize", () => {
-        if (lastProductPlot) renderProductPlot(
-            lastProductPlot.A,
-            lastProductPlot.B,
-            lastProductPlot.C,
-            lastProductPlot.selectedRow,
-            lastProductPlot.selectedCol
-        );
-    });
-    if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(() => {
-        if (lastProductPlot) renderProductPlot(
-            lastProductPlot.A,
-            lastProductPlot.B,
-            lastProductPlot.C,
-            lastProductPlot.selectedRow,
-            lastProductPlot.selectedCol
-        );
-    });
+    window.addEventListener("resize", drawGeometricProduct);
+    if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(drawGeometricProduct);
 
-    updateActiveCells();
     applyPreset("geometric");
 })();

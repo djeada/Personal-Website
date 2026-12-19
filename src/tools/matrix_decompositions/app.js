@@ -85,12 +85,12 @@
 
     function n(value) {
         const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : null;
+        return value !== "" && Number.isFinite(parsed) ? parsed : null;
     }
 
     function fmt(value) {
         if (!Number.isFinite(value)) return "NaN";
-        if (Math.abs(value) < 1e-10) return "0";
+        if (value && Math.abs(value) < 1e-5) return Number(value.toPrecision(5)).toString();
         return Number(value.toFixed(5)).toString();
     }
 
@@ -132,7 +132,7 @@
             .split(/\n+/)
             .map(line => line.trim())
             .filter(Boolean)
-            .map(line => line.split(/[,\s]+/).map(Number));
+            .map(line => line.split(/\s*,\s*|\s+/).map(n));
         if (points.length < 2 || points.some(point => point.length !== 2 || point.some(value => !Number.isFinite(value)))) {
             throw new Error("Enter at least two valid x,y points.");
         }
@@ -153,17 +153,13 @@
         return A.map(row => row.reduce((sum, value, index) => sum + value * v[index], 0));
     }
 
-    function dot(a, b) {
-        return a.reduce((sum, value, index) => sum + value * b[index], 0);
-    }
-
     function norm(v) {
         return Math.hypot(...v);
     }
 
     function normalize(v) {
         const length = norm(v);
-        return length < 1e-12 ? [0, 0] : v.map(value => value / length);
+        return length === 0 ? [0, 0] : v.map(value => value / length);
     }
 
     function perpendicular(v) {
@@ -175,16 +171,15 @@
         const b = (A[0][1] + A[1][0]) / 2;
         const d = A[1][1];
         const trace = a + d;
-        const delta = Math.sqrt((a - d) * (a - d) + 4 * b * b);
-        const values = [(trace + delta) / 2, (trace - delta) / 2];
-        const vectors = values.map(value => {
-            if (Math.abs(b) > 1e-12) return normalize([b, value - a]);
-            return value >= d ? [1, 0] : [0, 1];
-        });
-        return {
-            values,
-            vectors
-        };
+        const delta = Math.hypot(a - d, 2 * b);
+        if (!Number.isFinite(trace + delta)) throw new Error("Values are too large. Try smaller numbers.");
+        // Both uses (AᵀA and covariance) are positive semidefinite. Build an
+        // orthonormal basis even for a diagonal matrix or equal eigenvalues.
+        const first = (trace + delta) / 2;
+        const values = [first, Math.max(0, (trace - delta) / 2)];
+        const direction = a >= d ? [first - d, b] : [b, first - a];
+        const primary = delta === 0 ? [1, 0] : normalize(direction);
+        return { values, vectors: [primary, perpendicular(primary)] };
     }
 
     function eigen2x2(A) {
@@ -193,22 +188,25 @@
         const c = A[1][0];
         const d = A[1][1];
         const trace = a + d;
-        const determinant = a * d - b * c;
-        const discriminant = trace * trace - 4 * determinant;
-        if (discriminant < -1e-12) {
+        const discriminant = (a - d) ** 2 + 4 * b * c;
+        if (!Number.isFinite(discriminant) || !Number.isFinite(trace)) throw new Error("Values are too large. Try smaller numbers.");
+        if (discriminant < 0) {
             return {
                 real: false,
                 values: [],
                 vectors: []
             };
         }
-        const root = Math.sqrt(Math.max(discriminant, 0));
-        const values = discriminant < 1e-12 ? [trace / 2] : [(trace + root) / 2, (trace - root) / 2];
+        if (a === d && b === 0 && c === 0) {
+            return { real: true, values: [a, a], vectors: [[1, 0], [0, 1]] };
+        }
+        const root = Math.sqrt(discriminant);
+        const values = root === 0 ? [trace / 2] : [(trace + root) / 2, (trace - root) / 2];
         const vectors = values.map(lambda => {
             const row1 = [a - lambda, b];
             const row2 = [c, d - lambda];
             const row = norm(row1) > norm(row2) ? row1 : row2;
-            return normalize(Math.abs(row[0]) + Math.abs(row[1]) < 1e-12 ? [1, 0] : [-row[1], row[0]]);
+            return normalize(perpendicular(row));
         });
         return {
             real: true,
@@ -220,23 +218,16 @@
     function svd2x2(A) {
         const ata = matMul(transpose(A), A);
         const eig = symmetricEigen2x2(ata);
-        const order = eig.values.map((value, index) => ({
-            value,
-            index
-        })).sort((a, b) => b.value - a.value);
-        const singularValues = order.map(item => Math.sqrt(Math.max(item.value, 0)));
-        const V = order.map(item => eig.vectors[item.index]);
-        const U = V.map((v, index) => {
-            if (singularValues[index] < 1e-10) return index === 0 ? [1, 0] : perpendicular(V[0]);
-            return normalize(matVec(A, v).map(value => value / singularValues[index]));
-        });
-        if (Math.abs(dot(U[0], U[1])) > 1e-6) U[1] = perpendicular(U[0]);
-        return {
-            singularValues,
-            U,
-            V,
-            ata
-        };
+        const V = eig.vectors;
+        const images = V.map(v => matVec(A, v));
+        const singularValues = images.map(norm);
+        const U = images.map(normalize);
+        if (singularValues[0] === 0) U[0] = [1, 0];
+        if (singularValues[1] <= Number.EPSILON * 8 * singularValues[0]) {
+            singularValues[1] = 0;
+            U[1] = perpendicular(U[0]);
+        }
+        return { singularValues, U, V };
     }
 
     function pca2d(points) {
@@ -251,7 +242,8 @@
             [centered.reduce((sum, point) => sum + point[1] * point[0], 0) / denom, centered.reduce((sum, point) => sum + point[1] * point[1], 0) / denom]
         ];
         const eig = symmetricEigen2x2(covariance);
-        const total = eig.values[0] + eig.values[1] || 1;
+        const total = eig.values[0] + eig.values[1];
+        if (!total) throw new Error("All points coincide. Add a different point to measure variance.");
         return {
             mean,
             covariance,
@@ -289,7 +281,6 @@
         resultGrid.innerHTML = "";
         nodes.forEach(node => resultGrid.appendChild(node));
         resultSummary.textContent = summary;
-        if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([resultGrid]);
     }
 
     function setLegend(items) {
@@ -304,8 +295,9 @@
     }
 
     function clearCanvas() {
-        const width = Math.max(280, canvasContainer.clientWidth);
-        const height = Math.max(340, Math.min(620, Math.round(width * 0.68)));
+        const width = canvasContainer.clientWidth || 280;
+        const minHeight = parseFloat(getComputedStyle(canvas).minHeight) || 340;
+        const height = Math.max(minHeight, Math.min(620, Math.round(width * 0.68)));
         const dpr = window.devicePixelRatio || 1;
         canvas.width = Math.floor(width * dpr);
         canvas.height = Math.floor(height * dpr);
@@ -338,13 +330,23 @@
         ctx.globalAlpha = 0.8;
         ctx.strokeStyle = gridColor;
         ctx.lineWidth = 1;
-        for (let x = cx % scale; x < width; x += scale) {
+        // A unit-by-unit loop can lock up the page for large coordinates.
+        // Choose a 1/2/5 tick interval with a minimum spacing in screen pixels.
+        const target = 44 / scale;
+        const magnitude = 10 ** Math.floor(Math.log10(target));
+        const step = [1, 2, 5, 10].find(factor => factor * magnitude >= target) * magnitude;
+        const spacing = step * scale;
+        const maxX = Math.floor(cx / spacing);
+        const maxY = Math.floor(cy / spacing);
+        for (let i = -maxX; i <= maxX; i++) {
+            const x = cx + i * spacing;
             ctx.beginPath();
             ctx.moveTo(x, 0);
             ctx.lineTo(x, height);
             ctx.stroke();
         }
-        for (let y = cy % scale; y < height; y += scale) {
+        for (let i = -maxY; i <= maxY; i++) {
+            const y = cy + i * spacing;
             ctx.beginPath();
             ctx.moveTo(0, y);
             ctx.lineTo(width, y);
@@ -360,32 +362,30 @@
         ctx.lineTo(cx, height);
         ctx.stroke();
 
-        const labelStep = scale >= 42 ? 1 : scale >= 22 ? 2 : 5;
-        const maxX = Math.floor(width / (2 * scale));
-        const maxY = Math.floor(height / (2 * scale));
+        const tickLabel = i => Number((i * step).toPrecision(4)).toString();
         ctx.fillStyle = textColor;
         ctx.font = "11px 'IBM Plex Mono', ui-monospace, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
-        for (let value = -maxX; value <= maxX; value += labelStep) {
+        for (let value = -maxX; value <= maxX; value++) {
             if (value === 0) continue;
-            const x = cx + value * scale;
+            const x = cx + value * spacing;
             ctx.beginPath();
             ctx.moveTo(x, cy - 4);
             ctx.lineTo(x, cy + 4);
             ctx.stroke();
-            ctx.fillText(String(value), x, cy + 7);
+            ctx.fillText(tickLabel(value), x, cy + 7, spacing - 6);
         }
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
-        for (let value = -maxY; value <= maxY; value += labelStep) {
+        for (let value = -maxY; value <= maxY; value++) {
             if (value === 0) continue;
-            const y = cy - value * scale;
+            const y = cy - value * spacing;
             ctx.beginPath();
             ctx.moveTo(cx - 4, y);
             ctx.lineTo(cx + 4, y);
             ctx.stroke();
-            ctx.fillText(String(value), cx - 8, y);
+            ctx.fillText(tickLabel(value), cx - 8, y);
         }
         ctx.font = "italic 15px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif";
         ctx.textAlign = "right";
@@ -406,6 +406,7 @@
     function drawVector(vector, color, width, height, scale, label = "") {
         const [x, y] = toCanvas(vector, width, height, scale);
         const [cx, cy] = toCanvas([0, 0], width, height, scale);
+        if (Math.hypot(x - cx, y - cy) < 1) return;
         ctx.save();
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
@@ -425,9 +426,9 @@
         ctx.fill();
         if (label) {
             ctx.font = "500 13px 'IBM Plex Mono', ui-monospace, monospace";
-            const labelX = x + 9;
-            const labelY = y - 10;
             const metrics = ctx.measureText(label);
+            const labelX = Math.min(x + 9, width - metrics.width - 6);
+            const labelY = Math.max(y - 10, 16);
             ctx.fillStyle = plotColors.canvas;
             ctx.fillRect(labelX - 4, labelY - 14, metrics.width + 8, 20);
             ctx.fillStyle = color;
@@ -483,10 +484,9 @@
             width,
             height
         } = clearCanvas();
-        const centeredExtent = Math.max(...result.points.flatMap(point => [
-            Math.abs(point[0] - result.mean[0]),
-            Math.abs(point[1] - result.mean[1])
-        ]), Math.sqrt(Math.max(result.values[0], 0)) * 2, 1);
+        const centeredExtent = result.points.reduce((extent, point) =>
+            Math.max(extent, Math.abs(point[0] - result.mean[0]), Math.abs(point[1] - result.mean[1])),
+            Math.sqrt(result.values[0]) * 2);
         const scale = Math.min(width, height) / (centeredExtent * 2.35);
         drawGrid(width, height, scale, ["centered x", "centered y"]);
         ctx.fillStyle = plotColors.base;
@@ -554,8 +554,7 @@
             [plotColors.transformed, "A applied"],
             [plotColors.column1, "A e₁ (column 1)"],
             [plotColors.column2, "A e₂ (column 2)"],
-            [plotColors.direction2, "eigen direction 1"],
-            [plotColors.direction1, "eigen direction 2"]
+            ...result.vectors.map((_, i) => [i ? plotColors.direction1 : plotColors.direction2, `eigendirection ${i + 1}`])
         ]);
     }
 
@@ -566,14 +565,17 @@
         drawSvd(A, result);
         renderResults([
             metricsCard("How much A stretches", [
-                ["\\(\\sigma_1\\)", fmt(result.singularValues[0])],
-                ["\\(\\sigma_2\\)", fmt(result.singularValues[1])]
+                ["σ₁", fmt(result.singularValues[0])],
+                ["σ₂", fmt(result.singularValues[1])]
             ]),
             card("Output directions (U)", matrixFmt(transpose(result.U)), true),
             card("Input directions (V)", matrixFmt(transpose(result.V)), true)
-        ], "The two singular values are the stretch along the gold and blue-green directions.");
-        const ratio = result.singularValues[1] < 1e-9 ? Infinity : result.singularValues[0] / result.singularValues[1];
-        setTeaching(Number.isFinite(ratio) ? `The first singular direction is stretched ${fmt(ratio)} times as strongly as the second.` : "The second singular value is zero, so the transformation collapses the plane onto a line.", ["Mode: SVD", `Primary strength: ${fmt(result.singularValues[0])}`, `Secondary strength: ${fmt(result.singularValues[1])}`, `Condition ratio: ${Number.isFinite(ratio) ? fmt(ratio) : "infinite"}`]);
+        ], "Each singular value measures how far A stretches the corresponding input direction.");
+        const ratio = result.singularValues[1] === 0 ? Infinity : result.singularValues[0] / result.singularValues[1];
+        const insight = result.singularValues[0] === 0 ? "The zero matrix sends every point to the origin." :
+            Number.isFinite(ratio) ? `The first singular direction is stretched ${fmt(ratio)} times as strongly as the second.` :
+            "The second singular value is zero, so the transformation collapses the plane onto a line.";
+        setTeaching(insight, ["Mode: SVD", `Primary strength: ${fmt(result.singularValues[0])}`, `Secondary strength: ${fmt(result.singularValues[1])}`, `Condition ratio: ${Number.isFinite(ratio) ? fmt(ratio) : "infinite"}`]);
         setStatus("SVD complete.", "success");
     }
 
@@ -583,12 +585,12 @@
         drawPca(result);
         renderResults([
             metricsCard("Variance along each axis", [
-                ["\\(\\mathrm{PC}_1\\)", `${fmt(result.explained[0] * 100)}%`],
-                ["\\(\\mathrm{PC}_2\\)", `${fmt(result.explained[1] * 100)}%`]
+                ["PC1", `${fmt(result.explained[0] * 100)}%`],
+                ["PC2", `${fmt(result.explained[1] * 100)}%`]
             ]),
             card("Dataset center (mean)", vectorFmt(result.mean)),
             card("Covariance matrix", matrixFmt(result.covariance), true)
-        ], "PC1 is the direction in which your points spread out the most.");
+        ], `PC1 points along ${vectorFmt(result.vectors[0])} and PC2 along ${vectorFmt(result.vectors[1])}.`);
         setTeaching(`PC1 explains ${fmt(result.explained[0] * 100)}% of the observed variance. The closer this is to 100%, the more nearly the data follows one line.`, ["Mode: PCA", `PC1 variance: ${fmt(result.explained[0] * 100)}%`, `PC2 variance: ${fmt(result.explained[1] * 100)}%`, `Samples: ${result.points.length}`]);
         setStatus("PCA complete.", "success");
     }
@@ -602,27 +604,38 @@
             renderResults([
                 card("Real EVD unavailable", "This 2x2 matrix has complex eigenvalues, so no real eigenvector basis exists.")
             ], "No real eigendecomposition for this matrix.");
-            setStatus("Complex eigenvalues detected.", "error");
-            setTeaching("This transform rotates invariant directions out of the real plane, so a real eigenvector basis does not exist.", ["Mode: EVD", "Real eigenvalues: none", "Eigenvectors: complex", "Interpretation: rotation-like"]);
+            setStatus("The eigenvalues form a complex conjugate pair.");
+            setTeaching("Every nonzero real vector moves off its original line. Try SVD to examine the stretch instead.", ["Mode: EVD", "Real eigenvalues: none", "Eigenvectors: complex", "Interpretation: rotation-like"]);
             return;
         }
+        const defective = result.vectors.length === 1;
         renderResults([
-            metricsCard("Scale on each fixed direction", result.values.map((value, index) => [`\\(\\lambda_${index + 1}\\)`, fmt(value)])),
+            metricsCard("Scale on each fixed direction", result.values.map((value, index) => [index === 0 ? "λ₁" : "λ₂", fmt(value)])),
             card("Directions that stay on their line", result.vectors.map((vector, index) => `v${index + 1} = ${vectorFmt(vector)}`).join("\n"), true),
             card("Your matrix A", matrixFmt(A), true)
-        ], "These are the directions that matrix A scales without turning away from their line.");
-        setTeaching("Each eigenvector stays on its original line after the transformation. Its eigenvalue gives the signed scale along that line.", ["Mode: EVD", `Eigenvalue 1: ${fmt(result.values[0])}`, `Eigenvalue 2: ${fmt(result.values[1])}`, `Real directions: ${result.vectors.length}`]);
-        setStatus("EVD complete.", "success");
+        ], defective ? "The repeated eigenvalue has only one independent eigenvector. The matrix is not diagonalizable." :
+            "These are the directions that matrix A scales without turning away from their line.");
+        const insight = defective ? "A full eigendecomposition needs two independent eigenvectors. Try SVD to see how this matrix stretches the plane." :
+            result.values[0] === result.values[1] ? "Every direction is invariant. The two coordinate axes are one possible basis." :
+            "Each eigenvector stays on its original line after the transformation. Its eigenvalue gives the signed scale along that line.";
+        setTeaching(insight, ["Mode: EVD", `Eigenvalue 1: ${fmt(result.values[0])}`, `Eigenvalue 2: ${fmt(result.values[1] ?? result.values[0])}`, `Independent eigenvectors: ${result.vectors.length}`]);
+        if (defective) setStatus("Only one independent eigenvector. Full EVD unavailable.");
+        else setStatus("EVD complete.", "success");
     }
 
     function runAnalysis() {
+        window.clearTimeout(updateTimer);
         try {
             if (currentMode === "svd") runSvd();
             if (currentMode === "pca") runPca();
             if (currentMode === "evd") runEvd();
         } catch (error) {
+            clearCanvas();
+            setLegend([]);
+            plotNote.textContent = "The plot will update when the input is valid.";
+            setTeaching(error.message, [`Mode: ${currentMode.toUpperCase()}`]);
             setStatus(error.message, "error");
-            renderResults([card("Input error", error.message)], "Fix the input and run analysis again.");
+            renderResults([], error.message);
         }
     }
 
@@ -643,9 +656,9 @@
             "This matrix moves, rotates, stretches, or flips every point in the plane.";
         visualHeading.textContent = mode === "pca" ? "Your points and their main directions" : "Before and after applying matrix A";
         visualDescription.textContent = {
-            svd: "Blue is the original unit circle. Rose is the same circle after your matrix transforms it.",
-            pca: "Blue dots are your data, moved so their mean is at the center. Rose PC1 shows the strongest spread.",
-            evd: "Blue is the original square. Rose is that square after applying your matrix. The arrows are directions that stay on the same line."
+            svd: "Compare the violet unit circle with its image in rose. The longest axis shows the greatest stretch.",
+            pca: "The violet points are centered on their mean. The rose arrow shows the direction of greatest spread.",
+            evd: "Compare the original square in violet with its image in rose. Eigenvectors stay on their original lines."
         } [mode];
         const story = {
             svd: ["Unit circle", "Your matrix A", "Ellipse + stretch axes"],
@@ -653,13 +666,11 @@
             evd: ["Unit square", "Your matrix A", "Transformed square"]
         } [mode];
         [storyInput.textContent, storyAction.textContent, storyOutput.textContent] = story;
-        const formula = document.getElementById("decomposition-formula");
-        formula.textContent = {
-            svd: "\\(A=U\\Sigma V^{\\mathsf T}\\)",
-            pca: "\\(C=\\frac{1}{n-1}X^{\\mathsf T}X\\)",
-            evd: "\\(A=V\\Lambda V^{-1}\\)"
+        document.getElementById("decomposition-formula").textContent = {
+            svd: "A = UΣVᵀ",
+            pca: "C = XᵀX / (n − 1)",
+            evd: "A = VΛV⁻¹"
         } [mode];
-        if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([formula]);
         setStatus(`${mode.toUpperCase()} mode active.`);
         runAnalysis();
     }

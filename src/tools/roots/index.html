@@ -26,14 +26,13 @@
     <title>Polynomial Roots | Adam Djellouli</title>
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="IE=edge" http-equiv="X-UA-Compatible" />
-    <meta content="Polynomial Roots" name="description" />
+    <meta content="Calculate real and complex polynomial roots from coefficients. Explore the curve, repeated roots and the complex plane." name="description" />
     <meta content="polynomial, roots, calculator, coefficients, mathematics, Adam Djellouli" name="keywords" />
     <link href="/favicon.ico" rel="icon" />
     <link href="../../resources/style.css" rel="stylesheet" type="text/css" />
     <link href="../shared/base.css" rel="stylesheet" type="text/css" />
     <link href="../shared/math.css" rel="stylesheet" type="text/css" />
     <link href="style.css" rel="stylesheet" type="text/css" />
-    <link href="../shared/math-fantasy-theme.css" rel="stylesheet" type="text/css" />
     <link href="../shared/math-reference.css" rel="stylesheet" type="text/css" />
     <link href="../shared/math-fantasy-theme.css" rel="stylesheet" type="text/css" />
     <link href="../shared/grimoire.css" rel="stylesheet" type="text/css" />
@@ -48,7 +47,7 @@
             "@type": "WebPage",
             "name": "Polynomial Roots",
             "url": "https://adamdjellouli.com/tools/roots/",
-            "description": "Polynomial Roots",
+            "description": "Calculate real and complex polynomial roots from coefficients. Explore the curve, repeated roots and the complex plane.",
             "inLanguage": "en"
         }
     </script>
@@ -56,7 +55,7 @@
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/roots/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="Polynomial Roots" property="og:description" />
+    <meta content="Calculate real and complex polynomial roots from coefficients. Explore the curve, repeated roots and the complex plane." property="og:description" />
     <meta content="summary" name="twitter:card" />
 </head>
 
@@ -112,63 +111,77 @@
             </ol>
         </div>
         <header class="math-app-header">
-            <p class="math-eyebrow">Numerical calculator</p>
             <h1>Polynomial Roots</h1>
-            <p>Find every real and complex root, then inspect the polynomial on an interactive plot.</p>
+            <p>Find the zeros of a polynomial and see where they lie on the curve or in the complex plane.</p>
         </header>
         <section aria-labelledby="coefficients-heading" class="math-control-card">
-            <h2 id="coefficients-heading">Polynomial input</h2>
-            <div aria-label="Example polynomials" class="preset-bar">
-                <button class="secondary-button" data-coefficients="1, -5, 6" type="button">Quadratic</button>
-                <button class="secondary-button" data-coefficients="1, 0, -4, 0" type="button">Cubic</button>
-                <button class="secondary-button" data-coefficients="1, 0, 0, 0, -1" type="button">Quartic</button>
+            <h2 id="coefficients-heading">Polynomial</h2>
+            <div class="preset-bar" role="group" aria-label="Example polynomials">
+                <button data-coefficients="1, -5, 6" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 32 22"><path d="M1 14H31"/><path d="M2 2Q16 38 30 2"/></svg>Quadratic
+                </button>
+                <button data-coefficients="1, 0, -4, 0" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 32 22"><path d="M1 11H31"/><path d="M2 21C9 -16 23 38 30 1"/></svg>Cubic
+                </button>
+                <button data-coefficients="1, 0, 0, 0, -1" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 32 22"><path d="M1 11H31"/><path d="M2 2C5 20 9 19 16 19S27 20 30 2"/></svg>Quartic
+                </button>
+                <button data-coefficients="1, -2, 1" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 32 22"><path d="M1 18H31"/><path d="M2 2Q16 34 30 2"/></svg>Double root
+                </button>
             </div>
-            <div class="col">
-                <label for="coefficients">Coefficients (comma-separated):</label>
-                <input aria-describedby="coefficient-hint" id="coefficients" inputmode="decimal" placeholder="Example: 1, -5, 6" type="text" />
-                <small id="coefficient-hint">Enter values from the highest power to the constant term.</small>
-            </div>
-            <div class="row">
-                <button class="primary" id="calculate">Calculate roots</button>
-                <button class="ghost-button" id="clear">Clear</button>
-            </div>
-            <p aria-live="polite" class="status-message" id="root-status" role="status">Ready for coefficients.</p>
-            <div class="col">
-                <label for="output-roots">Calculated roots</label>
-                <textarea autocomplete="off" cols="50" id="output-roots" readonly="" rows="5"></textarea>
+            <form id="root-form">
+                <label for="coefficients">Coefficients</label>
+                <input aria-describedby="coefficient-hint root-status" id="coefficients" autocomplete="off" spellcheck="false" placeholder="1, 0, -4, 0" type="text" value="1, 0, -4, 0" />
+                <small id="coefficient-hint">Separate with commas, highest power first. Use 0 for missing terms.</small>
+                <div class="root-actions">
+                    <button class="primary" id="calculate" type="submit">Calculate roots</button>
+                    <button id="clear" type="button">Clear</button>
+                </div>
+                <p class="status-message" id="root-status" role="status"></p>
+            </form>
+            <div class="root-results">
+                <div class="root-heading">
+                    <h2 id="roots-heading">Roots</h2>
+                    <button id="copy-roots" type="button" disabled>
+                        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4 10H2V2H10V4M6 6H14V14H6Z"/></svg>Copy
+                    </button>
+                </div>
+                <ul id="output-roots" aria-labelledby="roots-heading"></ul>
             </div>
         </section>
         <section aria-labelledby="plot-heading" class="math-visual-card">
-            <div class="math-card-heading">
-                <div>
-                    <h2 id="plot-heading">Polynomial plot</h2>
-                    <p>Real roots appear where the curve crosses the horizontal axis.</p>
+            <div class="root-heading">
+                <h2 id="plot-heading">P(x)</h2>
+                <div class="plot-switch" role="group" aria-label="Plot view">
+                    <button type="button" data-view="curve" aria-pressed="true">Real curve</button>
+                    <button type="button" data-view="plane" aria-pressed="false">Complex plane</button>
                 </div>
             </div>
-            <div class="outer">
-                <canvas height="800" id="canvas" width="800"></canvas>
+            <div class="root-graph">
+                <canvas aria-describedby="plot-hint" aria-label="Polynomial plot" id="canvas" role="img"></canvas>
+            </div>
+            <div class="plot-footer">
+                <div class="root-legend">
+                    <span id="curve-key">P(x)</span>
+                    <span class="real">Real root</span>
+                    <span class="nonreal" id="complex-key" hidden>Non-real root</span>
+                </div>
+                <p id="plot-hint"></p>
             </div>
         </section>
         <section aria-labelledby="roots-insight-heading" class="teaching-panel">
             <div>
-                <h2 id="roots-insight-heading">What to look for</h2>
-                <p id="roots-insight">Real roots lie on the plotted x-axis. Non-real roots occur in conjugate pairs for real coefficients and do not appear as x-axis crossings.</p>
+                <h2 id="roots-insight-heading">Reading the graph</h2>
+                <p id="roots-insight"></p>
             </div>
-            <div aria-live="polite" class="concept-list" id="roots-metrics"><span>Degree: —</span><span>Real roots: —</span><span>Complex roots: —</span><span>Repeated roots: —</span></div>
+            <dl class="root-metrics" id="roots-metrics">
+                <div><dt>Degree</dt><dd>–</dd></div>
+                <div><dt>Real</dt><dd>–</dd></div>
+                <div><dt>Non-real</dt><dd>–</dd></div>
+                <div><dt>Distinct</dt><dd>–</dd></div>
+            </dl>
         </section>
-        <!-- Help Box -->
-        <div class="help-box">
-            <strong>How to use this calculator</strong>
-            <ul>
-                <li>Enter coefficients in <strong>comma-separated</strong> form, highest degree first (e.g. <code>1,-5,6</code> for x²–5x+6).</li>
-                <li>Supports integers and decimals (e.g. <code>0.5, -2.3, 4</code>).</li>
-                <li>Click “Calculate” to compute all roots (real and complex).</li>
-                <li>Complex roots are shown in a + bj format.</li>
-                <li>Click “Clear” to reset the input and output fields.</li>
-                <li>If your polynomial has leading zeros (e.g. <code>0,1,-3</code>), they’ll be ignored.</li>
-                <li>Make sure you enter at least two coefficients, otherwise there’s nothing to solve.</li>
-            </ul>
-        </div>
     </main>
     <!-- Mathematical Background Section -->
     <section class="explanation-section">
@@ -177,7 +190,7 @@
         </div>
         <div class="explanation-content">
             <div class="explanation-card">
-                <h3>Polynomial Roots - Introduction</h3>
+                <h3>What is a root?</h3>
                 <p>
                     A <strong>root</strong> (or <strong>zero</strong>) of a polynomial is a value of x that makes the polynomial equal to zero.
                     Finding polynomial roots is one of the most fundamental problems in mathematics, with applications spanning from
@@ -239,7 +252,7 @@
                         <li><strong>Newton's Method:</strong> Iterative approach using derivatives</li>
                         <li><strong>Durand-Kerner Method:</strong> Finds all roots simultaneously</li>
                         <li><strong>Jenkins-Traub Algorithm:</strong> Robust method used in many software packages</li>
-                        <li><strong>Eigenvalue Method:</strong> Converts to matrix eigenvalue problem (used in this tool)</li>
+                        <li><strong>Eigenvalue Method:</strong> Converts to matrix eigenvalue problem</li>
                     </ul>
                 </div>
             </div>
@@ -302,10 +315,9 @@
                 </ul>
                 <p><strong>This Tool's Approach:</strong></p>
                 <ul>
-                    <li>Uses eigenvalue method: converts polynomial to companion matrix</li>
-                    <li>Finds eigenvalues of the matrix (these are the polynomial roots)</li>
-                    <li>Robust for moderate-degree polynomials</li>
-                    <li>Handles both real and complex roots</li>
+                    <li>Enter up to 101 real coefficients. Leading zeros are ignored. A trailing zero contributes a root at zero.</li>
+                    <li>The calculator solves linear and quadratic factors directly. For higher degrees, it checks for repeated factors and uses the Durand–Kerner method.</li>
+                    <li>The calculator checks roots by substitution. Close roots can still be hard to distinguish at machine precision.</li>
                 </ul>
             </div>
             <div class="explanation-card">
@@ -404,6 +416,7 @@
         <script src="/app.js"></script>
     </footer>
     <script src="../shared/base.js"></script>
+    <script src="solver.js"></script>
     <script src="app.js"></script>
 </body>
 
