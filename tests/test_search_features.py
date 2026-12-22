@@ -54,6 +54,7 @@ class SearchFeatures(unittest.TestCase):
             self.assertLessEqual(len(blocks), 1, name)
             for match in re.finditer(r"<(section|aside)\b[^>]*data-search-block.*?</\1>", text, re.S):
                 for href in re.findall(r'href="(/[^"]*)"', match[0]):
+                    href = href.split("#")[0]
                     target = SRC / href[1:]
                     self.assertTrue((target / "index.html" if href.endswith("/") else target).exists(), href)
 
