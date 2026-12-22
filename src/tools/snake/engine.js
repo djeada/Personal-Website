@@ -252,7 +252,7 @@
         function beginStep() {
             if (activeDir) return;
             const ahead = peek();
-            // Once the head leaves its cell, input can only change the following step.
+
             if (!ahead.fatal) activeDir = ahead.dir;
         }
 

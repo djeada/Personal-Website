@@ -200,7 +200,7 @@
         clearBtn = $("clearBtn");
     let rowRefs = [];
 
-    function makeSlider(labelText, min, max, step, value, unit, onValue, ariaLabel) {
+    function makeSlider(id, labelText, min, max, step, value, unit, onValue, ariaLabel) {
         const group = document.createElement("div");
         group.className = "control-group";
         const lab = document.createElement("div");
@@ -210,6 +210,7 @@
         lab.appendChild(span);
         const input = document.createElement("input");
         input.type = "range";
+        input.id = id;
         input.min = String(min);
         input.max = String(max);
         input.step = String(step);
@@ -303,16 +304,16 @@
                 finishers.push(s.finish);
             };
             const T = TYPES[el.type];
-            if (T.angleLabel) add(makeSlider(T.angleLabel, -90, 90, 0.5, el.a, "°", (v) => {
+            if (T.angleLabel) add(makeSlider(`el${i + 1}a`, T.angleLabel, -90, 90, 0.5, el.a, "°", (v) => {
                 el.a = v;
             }, `Element ${i + 1} ${T.angleLabel} (degrees)`));
-            if (el.type === "retarder") add(makeSlider("Retardance Γ", 0, 360, 1, el.g, "°", (v) => {
+            if (el.type === "retarder") add(makeSlider(`el${i + 1}g`, "Retardance Γ", 0, 360, 1, el.g, "°", (v) => {
                 el.g = v;
             }, `Element ${i + 1} retardance (degrees)`));
-            if (el.type === "rotator") add(makeSlider("Rotation ρ", -180, 180, 1, el.rho, "°", (v) => {
+            if (el.type === "rotator") add(makeSlider(`el${i + 1}rho`, "Rotation ρ", -180, 180, 1, el.rho, "°", (v) => {
                 el.rho = v;
             }, `Element ${i + 1} rotation (degrees)`));
-            if (el.type === "depolarizer") add(makeSlider("Depolarization D", 0, 1, 0.01, el.D, "", (v) => {
+            if (el.type === "depolarizer") add(makeSlider(`el${i + 1}D`, "Depolarization D", 0, 1, 0.01, el.D, "", (v) => {
                 el.D = v;
             }, `Element ${i + 1} depolarization`));
             let derived = null;
@@ -342,7 +343,7 @@
                 });
                 g.append(l, cs);
                 li.appendChild(g);
-                add(makeSlider("Thickness d", 0.1, 300, 0.01, el.d, "µm", (v) => {
+                add(makeSlider(`el${i + 1}d`, "Thickness d", 0.1, 300, 0.01, el.d, "µm", (v) => {
                     el.d = v;
                 }, `Element ${i + 1} thickness (micrometres)`));
                 const qbtn = document.createElement("button");
@@ -537,7 +538,8 @@
         },
     };
     const presetButtons = Array.from(document.querySelectorAll("[data-preset]"));
-    const presetNote = $("presetNote");
+    const presetNote = $("presetNote"),
+        NOTE_IDLE = presetNote.textContent;
     let activePreset = null;
 
     function clearPreset() {
@@ -547,6 +549,7 @@
             b.classList.remove("active");
             b.setAttribute("aria-pressed", "false");
         });
+        presetNote.textContent = NOTE_IDLE;
     }
 
     function applyPreset(key) {
@@ -1018,10 +1021,7 @@
             cy = h / 2 + 6;
         const R = Math.min(w, h) * 0.36;
 
-        const grad = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R);
-        grad.addColorStop(0, tint(PAL.series[2], 0.16));
-        grad.addColorStop(1, tint(PAL.series[2], 0.03));
-        ctx.fillStyle = grad;
+        ctx.fillStyle = tint(PAL.series[2], 0.07);
         ctx.beginPath();
         ctx.arc(cx, cy, R, 0, 2 * Math.PI);
         ctx.fill();
@@ -1145,6 +1145,25 @@
     }
 
 
+
+
+    function drawRandomPart(ctx, proj, theta, z0, z1, cy, amp) {
+        ctx.strokeStyle = tint(PAL.textMuted, 0.6);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let z = z0 + 3; z < z1 - 1; z += 5) {
+            const t = theta(z),
+                n = Math.floor(t / Math.PI),
+                turn = 0.618034 * n + 0.2 * Math.sin(12.9898 * n),
+                dir = Math.PI * (turn - Math.floor(turn)),
+                r = amp * Math.sin(t),
+                p = proj(r * Math.cos(dir), r * Math.sin(dir), z);
+            ctx.moveTo(z, cy);
+            ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+    }
+
     function drawBench(ctx, w, h) {
         fillBg(ctx, w, h);
         const fs = w < 520 ? 11 : 12;
@@ -1152,7 +1171,7 @@
         const left = 34,
             right = w - 22;
         const cy = h * 0.58;
-        const A = Math.min(h * 0.26, 70);
+        const A = Math.min(h * 0.26, 84);
         const ox = A * 0.42 * Math.cos(35 * DEG),
             oy = A * 0.42 * Math.sin(35 * DEG);
         const proj = (x, y, zpx) => ({
@@ -1161,7 +1180,7 @@
         });
         const segs = n + 1,
             segW = (right - left) / segs;
-        const cyclesPerSeg = segW > 120 ? 1.5 : 1;
+        const cyclesPerSeg = Math.max(1, Math.round(segW / 85) / 2);
 
         arrow(ctx, left - 10, cy, right + 12, cy, PAL.axis, 1.2, 8);
         ctx.fillStyle = PAL.textMuted;
@@ -1188,17 +1207,19 @@
                 z1 = z0 + segW;
             const color = stageColor(k);
             const Sp = Math.hypot(st.S.S1, st.S.S2, st.S.S3);
+            const theta = (zpx) => 2 * Math.PI * cyclesPerSeg * (zpx - left) / segW + ph;
+            if (st.S.S0 - Sp > 1e-6) drawRandomPart(ctx, proj, theta, z0, z1, cy, Math.sqrt(st.S.S0 - Sp));
             if (Sp > 1e-9) {
                 const J = stageJones(st);
                 const m = Math.max(40, Math.round(segW));
 
                 ctx.strokeStyle = color;
-                ctx.globalAlpha = 0.28;
+                ctx.globalAlpha = 0.45;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 for (let i = 0; i <= m; i += 4) {
                     const zpx = z0 + (z1 - z0) * i / m;
-                    const e = Pol.fieldAt(J, 2 * Math.PI * cyclesPerSeg * (zpx - left) / segW + ph);
+                    const e = Pol.fieldAt(J, theta(zpx));
                     const p = proj(e.x, e.y, zpx);
                     ctx.moveTo(zpx, cy);
                     ctx.lineTo(p.x, p.y);
@@ -1208,7 +1229,7 @@
                 ctx.beginPath();
                 for (let i = 0; i <= m; i++) {
                     const zpx = z0 + (z1 - z0) * i / m;
-                    const e = Pol.fieldAt(J, 2 * Math.PI * cyclesPerSeg * (zpx - left) / segW + ph);
+                    const e = Pol.fieldAt(J, theta(zpx));
                     const p = proj(e.x, e.y, zpx);
                     i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
                 }
@@ -1219,7 +1240,8 @@
                 ctx.fillStyle = PAL.textMuted;
                 ctx.font = font(fs);
                 ctx.textAlign = "center";
-                ctx.fillText(st.S.S0 > 1e-9 ? "unpolarized" : "no light", (z0 + z1) / 2, cy - 8);
+                if (st.S.S0 > 1e-9) ctx.fillText("unpolarized", (z0 + z1) / 2, h - 12 - fs);
+                else ctx.fillText("no light", (z0 + z1) / 2, cy - 8);
             }
 
             const d = st.desc;
@@ -1280,7 +1302,10 @@
             ctx.fillStyle = PAL.textMuted;
             ctx.font = font(fs);
             ctx.textAlign = "center";
-            ctx.fillText("Add elements in the Optical bench card; each appears here as a plane.", w / 2, fs + 6);
+            const msg = "Nothing in the beam yet. Pick an experiment, or add an element under “Optical bench”.",
+                room = w - 260;
+            if (ctx.measureText(msg).width < room) ctx.fillText(msg, w / 2, fs + 6);
+            else ctx.fillText("Nothing in the beam yet. Pick an experiment.", w / 2, h - 12 - fs);
         }
     }
 
@@ -1320,7 +1345,7 @@
             ctx.fillStyle = PAL.textMuted;
             ctx.font = font(fs + 1);
             ctx.textAlign = "center";
-            const msg = info && info.g ? "Γ = 0: the retarder delays neither component, so there is no o/e lag to show." : state.bench.length ? "Inspect a wave plate, retarder or crystal plate to see its o/e decomposition." : "Add a crystal plate or wave plate to the bench.";
+            const msg = info && info.g ? "Γ = 0: the retarder delays neither component, so there is no o/e lag to show." : state.bench.length ? "The inspected element does not delay the light, so there is nothing to split. Inspect a wave plate instead, or press “QWP → circular”." : "Shows the two waves inside a plate, one falling behind the other. Press “QWP → circular” or “Quartz QWP (crystal)” to see it.";
             wrapText(ctx, msg, w / 2, h / 2, w - 40, fs + 5);
             return;
         }
@@ -1608,7 +1633,7 @@
             ctx.fillStyle = PAL.textMuted;
             ctx.font = font(fs + 1);
             ctx.textAlign = "center";
-            wrapText(ctx, "Inspect a bench element to sweep its angle and measure I/I₀.", w / 2, h / 2, w - 40, fs + 5);
+            wrapText(ctx, "Shows how much light gets through at every angle of one element. Press “Malus analyzer”, or add a polarizer to the bench.", w / 2, h / 2, w - 40, fs + 5);
             return;
         }
         const {
@@ -1669,7 +1694,7 @@
             ctx.fillStyle = PAL.textMuted;
             ctx.font = font(fs + 1);
             ctx.textAlign = "center";
-            wrapText(ctx, "Inspect a birefringent crystal plate to plot its retardance against wavelength (ideal wave plates are defined by Γ alone).", w / 2, h / 2, w - 40, fs + 5);
+            wrapText(ctx, "Shows why a real wave plate works for only one colour. Press “Quartz QWP (crystal)”, or inspect a crystal plate. Ideal wave plates give the same delay at every wavelength.", w / 2, h / 2, w - 40, fs + 5);
             return;
         }
         const g = info.g;
@@ -1759,10 +1784,25 @@
             label: "Plate retardance versus wavelength"
         }),
     };
-    let ready = false;
+    let ready = false,
+        lastShape = "";
     const guard = (fn) => (ctx, w, h) => {
         if (ready && result) fn(ctx, w, h);
         else fillBg(ctx, w, h);
+    };
+
+
+    const EMPTY_H = 96;
+    const isEmpty = {
+        scan: () => !scanSpec(),
+        crystal: () => {
+            const info = crystalInfo();
+            return !(info && info.g && info.g.thickness > 0);
+        },
+        disp: () => {
+            const info = crystalInfo();
+            return !(info && info.g && !info.equivalent);
+        }
     };
 
     const narrowSquare = (cv, opts) => Object.defineProperty(opts, "height", {
@@ -1785,8 +1825,8 @@
     }));
     const cvBench = UI.setupCanvas(benchCv, {
         aspect: 3.2,
-        minHeight: 200,
-        maxHeight: 300,
+        minHeight: 210,
+        maxHeight: 330,
         draw: guard(drawBench)
     });
 
@@ -1800,20 +1840,27 @@
     Object.defineProperty(crystalOpts, "height", {
         get: () => {
             const cw = crystalCv.clientWidth || 600;
+            if (isEmpty.crystal()) return EMPTY_H;
             return cw < 560 ? Math.round(Math.min(560, Math.max(380, cw * 1.3))) : null;
         }
     });
     const cvCrystal = UI.setupCanvas(crystalCv, crystalOpts);
     const cvScan = UI.setupCanvas(scanCv, {
+        get height() {
+            return isEmpty.scan() ? EMPTY_H : null;
+        },
         aspect: 1.45,
         minHeight: 230,
-        maxHeight: 360,
+        maxHeight: 300,
         draw: guard(drawScan)
     });
     const cvDisp = UI.setupCanvas(dispCv, {
+        get height() {
+            return isEmpty.disp() ? EMPTY_H : null;
+        },
         aspect: 1.45,
         minHeight: 230,
-        maxHeight: 360,
+        maxHeight: 300,
         draw: guard(drawDisp)
     });
     const allCanvases = [cvField, cvSphere, cvBench, cvCrystal, cvScan, cvDisp];
@@ -1915,7 +1962,7 @@
         redrawAnimated();
     }, {
         onChange: (running) => {
-            startBtn.textContent = running ? "Pause animation" : "Start animation";
+            startBtn.textContent = running ? "Pause" : "Start";
             startBtn.setAttribute("aria-pressed", String(running));
         },
     });
@@ -2004,7 +2051,11 @@
         compute();
         updateReadouts();
         ready = true;
-        allCanvases.forEach((c) => c.redraw());
+        const shape = [isEmpty.scan(), isEmpty.crystal(), isEmpty.disp()].join();
+        const reshaped = shape !== lastShape;
+        lastShape = shape;
+        [cvField, cvSphere, cvBench].forEach((c) => c.redraw());
+        [cvCrystal, cvScan, cvDisp].forEach((c) => (reshaped ? c.resize() : c.redraw()));
         updateDescriptions();
         url.update();
     }

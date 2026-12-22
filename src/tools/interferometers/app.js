@@ -303,6 +303,20 @@
         }
     });
 
+
+    const waveBtn = $("waveBtn");
+    const waveLoop = UI.createLoop((dt) => {
+        wavePhase = (wavePhase + 2 * Math.PI * 0.8 * dt) % (2 * Math.PI);
+        cDiagram.redraw();
+        cPhasor.redraw();
+    }, {
+        onChange: (running) => {
+            waveBtn.textContent = running ? "Pause" : "Start";
+            waveBtn.setAttribute("aria-pressed", String(running));
+        }
+    });
+    waveBtn.addEventListener("click", () => waveLoop.toggle());
+
     function advance(nSixteenths) {
         const S = ctl.get();
         const lamUm = (S.spec === "sodium" ? M.spec.lambda0 * 1e6 : S.lam * 1e-3);
@@ -638,15 +652,49 @@
         }
         ctx.save();
         ctx.strokeStyle = color;
-        ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, power);
-        ctx.lineWidth = 1.2 + 6 * Math.min(1, power);
-        ctx.lineCap = "round";
+        ctx.globalAlpha = 0.12 + 0.3 * Math.min(1, power);
+        ctx.lineWidth = 2 + 14 * Math.min(1, power);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
         ctx.restore();
     }
+
+
+    const WAVE_PX = 26,
+        WAVE_K = 2 * Math.PI / WAVE_PX;
+    let wavePhase = 0;
+
+
+    function waveBeam(ctx, x1, y1, x2, y2, power, color, phase) {
+        beam(ctx, x1, y1, x2, y2, power, color);
+        const len = Math.hypot(x2 - x1, y2 - y1),
+            ux = (x2 - x1) / len,
+            uy = (y2 - y1) / len;
+        if (power > 1e-4) {
+            const amp = 7 * Math.sqrt(Math.min(1, power));
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let s = 0; s <= len; s += 1.5) {
+                const v = amp * Math.cos(phase + WAVE_K * s - wavePhase);
+                ctx.lineTo(x1 + ux * s - uy * v, y1 + uy * s + ux * v);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+        return phase + WAVE_K * len;
+    }
+
+
+    function portPhase(p) {
+        const [c1, c2] = M.mono.contributions[p].map((c) => c[0]);
+        const arg = core.complex.arg;
+        return core.complex.abs(c1) > 1e-9 ? arg(core.complex.add(c1, c2)) - arg(c1) : arg(c2);
+    }
+    const armPhase = () => 2 * Math.PI * ((M.opd / M.lam0) % 1) + M.cfg.phi;
 
     function arrowHead(ctx, x, y, ang, size, color) {
         ctx.save();
@@ -691,6 +739,8 @@
 
     function box(ctx, x, y, w, h, label, active) {
         ctx.save();
+        ctx.fillStyle = PAL.background;
+        ctx.fillRect(x - w / 2, y - h / 2, w, h);
         ctx.fillStyle = active ? tint(PAL.marker, 0.22) : tint(PAL.textMuted, 0.12);
         ctx.strokeStyle = active ? PAL.marker : PAL.axis;
         ctx.lineWidth = 1;
@@ -761,38 +811,40 @@
             m2y = by - len2;
         const sx = 26;
 
-        beam(ctx, sx, by, bx, by, 1, col);
-        beam(ctx, bx, by - 3, m1x, by - 3, T, col);
-        beam(ctx, bx, by + 3, m1x, by + 3, T * cfg.eta1, col);
-        beam(ctx, bx - 3, by, bx - 3, m2y, R, col);
-        beam(ctx, bx + 3, by, bx + 3, m2y, R * cfg.eta2, col);
-        beam(ctx, bx, by, bx, h - 40, det.P[0], col);
-        beam(ctx, bx, by + 7, sx + 30, by + 7, det.P[1], col);
-        arrowHead(ctx, sx + 30, by + 7, Math.PI, 8, PAL.textMuted);
+
+        const g = 9;
+        const atBS = waveBeam(ctx, sx, by - g, bx, by - g, 1, col, 0);
+        const back1 = waveBeam(ctx, bx, by - g, m1x, by - g, T, col, atBS);
+        const end1 = waveBeam(ctx, m1x, by + g, bx, by + g, T * cfg.eta1, col, back1);
+        waveBeam(ctx, bx - g, by, bx - g, m2y, R, col, atBS);
+        waveBeam(ctx, bx + g, m2y, bx + g, by, R * cfg.eta2, col, end1 + armPhase() - WAVE_K * len2);
+        waveBeam(ctx, bx, by, bx, h - 40, det.P[0], col, end1 + portPhase(0));
+        waveBeam(ctx, bx, by + g, sx + 30, by + g, det.P[1], col, end1 + portPhase(1));
+        arrowHead(ctx, sx + 24, by + g, Math.PI, 8, PAL.textMuted);
 
         ctx.save();
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.arc(sx - 4, by, 8, 0, 2 * Math.PI);
+        ctx.arc(sx - 4, by - g, 8, 0, 2 * Math.PI);
         ctx.fill();
         ctx.restore();
-        text(ctx, "Source", sx - 12, by - 20, {
+        text(ctx, "Source", sx - 12, by - 30, {
             size: 11,
             color: PAL.textMuted
         });
 
-        splitter(ctx, bx, by, 16, "");
-        text(ctx, "BS R = " + S.R1 + " %", bx + 20, by + 22, {
+        splitter(ctx, bx, by, 21, "");
+        text(ctx, "BS R = " + S.R1 + " %", bx + 22, by + 32, {
             size: 11,
             color: PAL.textMuted
         });
-        mirrorLine(ctx, m1x, by - 18, m1x, by + 18);
-        text(ctx, "M₁", m1x + 6, by - 26, {
+        mirrorLine(ctx, m1x, by - 20, m1x, by + 20);
+        text(ctx, "M₁", m1x + 6, by - 28, {
             size: 11,
             color: PAL.textMuted
         });
-        mirrorLine(ctx, bx - 18, m2y, bx + 18, m2y);
-        text(ctx, "M₂", bx + 24, m2y - 2, {
+        mirrorLine(ctx, bx - 20, m2y, bx + 20, m2y);
+        text(ctx, "M₂", bx + 26, m2y - 2, {
             size: 11,
             color: PAL.textMuted
         });
@@ -815,13 +867,13 @@
         });
 
         const ey = (by + m2y) / 2;
-        box(ctx, bx, ey - 16, 30, 20, "φ", Math.abs(S.phi) > 0);
-        box(ctx, bx, ey + 12, 30, 20, "ψ", Math.abs(S.psi) > 0);
-        text(ctx, "L₂ = " + S.L2.toFixed(3) + " mm", bx + 22, m2y + 26, {
+        box(ctx, bx, ey - 16, 38, 20, "φ", Math.abs(S.phi) > 0);
+        box(ctx, bx, ey + 12, 38, 20, "ψ", Math.abs(S.psi) > 0);
+        text(ctx, "L₂ = " + S.L2.toFixed(3) + " mm", bx + 28, m2y + 26, {
             size: 11,
             color: PAL.textMuted
         });
-        text(ctx, "L₁ = " + S.L1.toFixed(3) + " mm", (bx + m1x) / 2 + 12, by - 16, {
+        text(ctx, "L₁ = " + S.L1.toFixed(3) + " mm", (bx + m1x) / 2 + 12, by - 28, {
             align: "center",
             size: 11,
             color: PAL.textMuted
@@ -851,13 +903,14 @@
             yb = h * 0.76,
             yt = h * 0.26;
         const sx = 20;
-        beam(ctx, sx, yb, x1, yb, 1, col);
-        beam(ctx, x1, yb, x2, yb, T1, col);
-        beam(ctx, x2, yb, x2, yt, T1 * cfg.eta1, col);
-        beam(ctx, x1, yb, x1, yt, R1, col);
-        beam(ctx, x1, yt, x2, yt, R1 * cfg.eta2, col);
-        beam(ctx, x2, yt, x2, 26, det.P[0], col);
-        beam(ctx, x2, yt, w - 30, yt, det.P[1], col);
+        const seam = (x1 + x2) / 2 - 8;
+        const atBS = waveBeam(ctx, sx, yb, x1, yb, 1, col, 0);
+        const corner = waveBeam(ctx, x1, yb, x2, yb, T1, col, atBS);
+        const end1 = waveBeam(ctx, x2, yb, x2, yt, T1 * cfg.eta1, col, corner);
+        waveBeam(ctx, x1, yt, seam, yt, R1, col, waveBeam(ctx, x1, yb, x1, yt, R1, col, atBS));
+        waveBeam(ctx, seam, yt, x2, yt, R1 * cfg.eta2, col, end1 + armPhase() - WAVE_K * (x2 - seam));
+        waveBeam(ctx, x2, yt, x2, 26, det.P[0], col, end1 + portPhase(0));
+        waveBeam(ctx, x2, yt, w - 30, yt, det.P[1], col, end1 + portPhase(1));
         ctx.save();
         ctx.fillStyle = col;
         ctx.beginPath();
@@ -965,7 +1018,7 @@
                 t2 = P(sum);
             vec(o, t1, PAL.series[0], 2.5);
             vec(t1, t2, PAL.series[1], 2.5, [6, 3]);
-            vec(o, t2, PAL.cursor, 1.5, [2, 2]);
+            vec(o, t2, PAL.text, 2, [2, 2]);
             const ph = deg(core.complex.arg(u2) - core.complex.arg(u1));
             let phn = ((ph + 540) % 360) - 180;
             if (phn <= -179.5) phn = 180;
@@ -985,6 +1038,29 @@
                 size: 11,
                 color: PAL.textMuted
             });
+
+            const top = ly + (perp > 1e-6 ? 60 : 44),
+                bottom = h - (w >= 420 ? 24 : 38),
+                half = (bottom - top) / 2,
+                left = cxp - cw * 0.44,
+                width = cw * 0.88;
+            if (half >= 14) {
+                const wave = (z, color, lw, dash) => {
+                    const mag = core.complex.abs(z),
+                        arg = core.complex.arg(z);
+                    ctx.save();
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = lw;
+                    ctx.setLineDash(dash);
+                    ctx.beginPath();
+                    for (let s = 0; s <= width; s += 2) ctx.lineTo(left + s, top + half - half * mag * Math.cos(2 * Math.PI * s / 52 + arg - wavePhase));
+                    ctx.stroke();
+                    ctx.restore();
+                };
+                wave(u1, PAL.series[0], 1.5, []);
+                wave(u2, PAL.series[1], 1.5, [6, 3]);
+                wave(sum, PAL.text, 2.5, []);
+            }
         }
         if (w >= 420) text(ctx, "λ₀ = " + fmt(M.lam0, "m", 5) + ", monochromatic, on axis; arm 1 rotated to 0°", w / 2, h - 10, {
             align: "center",
@@ -1416,7 +1492,7 @@
     });
     const cPhasor = UI.setupCanvas($("phasorCanvas"), {
         aspect: 1.25,
-        minHeight: 280,
+        minHeight: 330,
         maxHeight: 420,
         draw: drawPhasors
     });

@@ -126,3 +126,30 @@ Include at least one limiting-case exercise. State what the solver models and wh
 - Check the browser with Playwright (`@playwright/test` is installed, and the server is `python3 -m http.server 8000 --directory src`). Test at 390, 768 and 1440 px and at deviceScaleFactor 2 in both themes: set the cookie `darkMode=true` for dark. Check for no console errors, no horizontal scroll (`scrollWidth ≤ clientWidth`), and `canvas.width ≈ clientWidth × dpr`. Also check presets, reset and pause, URL restore, and that readouts match the rendered minima and peaks. Look at the screenshots.
 - `npx playwright test tests/tool-layout.spec.js` must still pass.
 - **Do not edit `src/core/tools.html` or the sitemap.** The lead registers new tools there.
+
+
+## Lab layout and guided tour (`lab.css`, `lab.js`)
+
+Every optics tool has `optics-lab` in its body class, loads `../shared/optics/lab.css` just before `grimoire.css`, and loads `../shared/optics/lab.js` right after `app.js`. The rules:
+
+- **The lab is on the first screen.** The header is a title and one plain sentence (`.subtitle`, no formulas, no bold). There is no `.keyboard-hint`; put such tips in the "How to use this tool" `<details class="help-box">`.
+- `.canvas-area` starts with the guided tour, then the `.action-bar` with the play button when the main plot is animated, then the main plot. On a 1440 x 900 screen the first canvas starts above 620 px.
+- The play button carries `data-play`. Add `data-autoplay` when the animation only moves time. Never autoplay something that changes a setting. Autoplay respects reduced motion.
+- Every slider with a number box gets a sweep button by itself. `data-no-sweep` on the range opts out (random seeds, sample counts, animation speed).
+
+### Tour markup
+
+Copy it from `interference/index.html`. Four to six `<li>` steps, each with an `h2`, a `.guide-ask` and a `.guide-see`:
+
+| attribute on `<li>` | meaning |
+| --- | --- |
+| `data-use="beating"` | press this preset first (not `data-preset`: the tools treat every such element as a button) |
+| `data-set="id=value, box=on"` | then set these controls (range, select, or checkbox with `on`/`off`) |
+| `data-sweep="id:from:to:seconds"` | then glide this slider once, 3 to 7 seconds |
+| `data-view="#canvasId"` | the plot to watch; it is scrolled into view when it is off screen |
+
+`.guide-ask` sets up one change and asks for a prediction, without giving the answer away. `.guide-see` says what happened, with the number the reader can find on the page, and why. Both are two or three short sentences for a curious reader who has not met the symbols yet: say what a thing is before you name it. Every number must match a readout in that state. All steps share one grid cell, so the panel keeps the height of its longest step.
+
+### `.optics-idea`
+
+The first block after the "What is going on" heading: two or three short paragraphs in plain words, no formulas, and one `.idea-trap` paragraph with the most common mistake. The formal objectives, model, exercises, limits and references follow.

@@ -167,9 +167,9 @@ function refreshTheme() {
     const pick = (key, fallback) => palette[key] || fallback;
     const moon = pick("moon", "#6d4fd0");
     const gold = pick("gold", "#1f4fd1");
-    const verdigris = pick("verdigris", "#137a55");
+    const verdigris = pick("verdigris", "#0f6c4b");
     const rose = pick("rose", "#c23b3b");
-    const ember = pick("ember", "#b25a0c");
+    const ember = pick("ember", "#9c4c08");
     const isDark = Boolean(palette.isDark);
 
     COLORS = {
@@ -542,7 +542,7 @@ function parsePoints(raw) {
         .map(value => value.trim())
         .filter(Boolean)
         .map(Number);
-    // A dropped coordinate would shift every subsequent pair.
+
     if (numbers.length % 2 || !numbers.every(Number.isFinite)) return null;
     const points = [];
 
@@ -1244,7 +1244,6 @@ function renderSpearmanVisualGuide(summary, measures = selectedCorrelationMeasur
     guide.hidden = false;
     guide.innerHTML = `
         <div class="spearman-guide-heading">
-            <p class="eyebrow">Why the axes changed</p>
             <h3>Spearman plots the same observations using positions instead of measurements</h3>
             <p>The original plot uses the entered x and y units. The rank plot sorts x and y separately, replaces each value by its position from 1 to n, and discards the original units and gap sizes. Point 1 is outlined and named in both plots so you can follow the same observation.</p>
         </div>

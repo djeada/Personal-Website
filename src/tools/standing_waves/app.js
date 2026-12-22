@@ -265,7 +265,10 @@
             p.bufRef = new Float64Array(N);
 
 
-            const xRef = p.maxima.length ? p.maxima[0] : (st.mode === "single" ? st.L : 0);
+
+            const theta = ((-p.cfg.r.phase % TWO_PI) + TWO_PI) % TWO_PI;
+            const xRef = st.mode === "single" ? st.L - theta * p.wavelength / (4 * Math.PI) :
+                (p.maxima.length ? p.maxima[0] : 0);
             const ref = SW.phasors(p.cfg, xRef);
             p.timeOriginPhase = -Math.atan2(ref.eIm, ref.eRe);
 
@@ -368,6 +371,26 @@
         ctx.textBaseline = "alphabetic";
         ctx.fillStyle = color || PAL.text;
         ctx.fillText(text, x, y);
+    }
+
+    function arrow(ctx, x, y0, y1, color) {
+        const len = Math.abs(y1 - y0),
+            head = Math.min(7, len),
+            dir = Math.sign(y1 - y0);
+        if (len < 1) return;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x, y0);
+        ctx.lineTo(x, y1 - dir * head);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y1);
+        ctx.lineTo(x - 4, y1 - dir * head);
+        ctx.lineTo(x + 4, y1 - dir * head);
+        ctx.fill();
     }
 
     function diamond(ctx, x, y, s) {
@@ -604,6 +627,24 @@
 
 
         const pxp = X(xp);
+        const short = w < 420,
+            waves = [
+                [showIncidentCheck.checked, COLORS.inc, single ? (short ? "in →" : "incident →") : "← −x wave"],
+                [showReflectedCheck.checked, COLORS.ref, single ? (short ? "← back" : "← reflected") : "+x wave →"]
+            ].filter((v) => v[0]);
+        let tx = single ? P.x : wallL + 100;
+        for (const [, color, name] of waves) {
+            textStrip(ctx, name, tx, P.y - 9, "left", color, true);
+            tx += ctx.measureText(name).width + 12;
+        }
+        if (waves.length === 2) {
+            const p = SW.phasors(pr.cfg, probeX()),
+                i = Math.min(N - 1, Math.round(probeFrac * (N - 1)));
+            const inc = SW.instantaneous(pr.incRe[i], pr.incIm[i], wt, phi);
+            const sum = SW.instantaneous(p.eRe, p.eIm, wt, phi);
+            arrow(ctx, pxp - 4, Y(0), Y(inc), COLORS.inc);
+            arrow(ctx, pxp + 4, Y(inc), Y(sum), COLORS.ref);
+        }
         if (pxp >= P.x && pxp <= P.x + P.w) {
             const label = "xₚ = " + xp.toFixed(3) + " µm";
             ctx.font = "12px " + PAL.mono;
@@ -1100,7 +1141,9 @@
 
     function updateAll() {
         repairSelects();
+        const cycles = opticalTime * state.nu;
         state = readState();
+        opticalTime = cycles / state.nu;
         pr = getProfile(state);
         updateVisibility();
         updateLabels();
@@ -1338,7 +1381,7 @@
         drawDynamic();
     }, {
         onChange: (running) => {
-            startStopBtn.innerHTML = running ? 'Pause' : 'Start Animation';
+            startStopBtn.innerHTML = running ? "Pause" : "Start";
             startStopBtn.setAttribute("aria-pressed", running ? "true" : "false");
         },
     });
@@ -1364,6 +1407,5 @@
     url.ready.then((restored) => {
         if (restored) setActivePreset(null);
         updateAll();
-        if (!UI.prefersReducedMotion()) loop.start();
     });
 })();

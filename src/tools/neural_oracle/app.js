@@ -37,7 +37,7 @@
     try {
         best = Math.max(0, Math.min(3000, Number(localStorage.getItem(storageKey)) || 0));
     } catch (_) {}
-    $('challenge-label').textContent = `BRAIN ${challenge} · v1`;
+    $('challenge-label').textContent = `Brain ${challenge}, v1`;
     const fixed = value => value.toFixed(3);
     const signed = value => `${value >= 0 ? '+' : ''}${fixed(value)}`;
     const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -571,7 +571,7 @@
         delete $('pick-symbol').dataset.symbol;
         $('guess-detail').textContent = game.results.length ? 'Next guess locked' : 'Locked before you click';
         $('pick-detail').textContent = 'Your move';
-        $('verdict').textContent = 'VS';
+        $('verdict').textContent = 'vs';
         $('verdict').className = '';
     }
 
@@ -778,7 +778,7 @@
         });
         const escapes = game.results.filter(result => result.escaped).length;
         const [title, line] = rank(game.score);
-        $('result-rank').textContent = `EXPERIMENT COMPLETE · ${title}`;
+        $('result-rank').textContent = `Experiment complete: ${title}`;
         $('result-title').textContent = `${game.score.toLocaleString()} points. ${line}`;
         let summary = `${escapes}/30 escapes · Longest escape streak: ${game.bestStreak}. Clicking truly at random averages about 2,000.`;
         if (rival !== null) summary += game.score > rival ? ` You beat your friend’s ${rival.toLocaleString()} by ${(game.score - rival).toLocaleString()}.` : ` Your friend’s ${rival.toLocaleString()} still stands. Restart the same brain and try again.`;

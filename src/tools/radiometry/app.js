@@ -58,7 +58,7 @@
     const PRESETS = {
         lamp: {
             set: {},
-            note: "Lamp → lens: Φ_c = 0.389 % of the emitted power, S ≈ 2.5×10⁵ e⁻, SNR ≈ 497 ≈ √S (shot-noise limited). This is the worked example."
+            note: "A glowing disk seen through a lens. Only 0.389 % of its light enters the aperture, yet that is enough for S ≈ 2.5×10⁵ electrons and SNR ≈ 497 ≈ √S (shot-noise limited). This is the worked example."
         },
         starved: {
             set: {
@@ -76,7 +76,7 @@
                 fw: 5,
                 trials: 20000
             },
-            note: "Photon-starved: S ≈ 20 e⁻ but σ_r² = 25 e⁻². Expect variance ≈ S + D + σ_r² and SNR ≈ 3, read-noise limited."
+            note: "Very faint light. The signal is only S ≈ 20 e⁻, while the read noise adds a variance σ_r² = 25 e⁻². Expect variance ≈ S + D + σ_r² and SNR ≈ 3, read-noise limited."
         },
         poisson: {
             set: {
@@ -96,7 +96,7 @@
                 Tf: 1,
                 coat: true
             },
-            note: "Ideal counter (η = 1, no dark current, no read noise, S ≈ 12 e⁻): the histogram follows the Poisson pmf and variance = mean within the Monte Carlo standard error."
+            note: "A perfect counter still scatters (η = 1, no dark current, no read noise, S ≈ 12 e⁻). The histogram follows the Poisson pmf and variance = mean within the Monte Carlo standard error."
         },
         laser: {
             set: {
@@ -114,7 +114,7 @@
                 idark: 100,
                 fw: 6
             },
-            note: "Laser clipping: a 0.1 mm waist diverges to w ≈ 1.01 mm at the stop, about D/2, so the aperture passes ≈ 1 − e⁻² = 86 %. Try D = 4 mm (≈ 100 %) and D = 1 mm (≈ 39 %)."
+            note: "A laser beam cut by a small opening. A 0.1 mm waist diverges to w ≈ 1.01 mm at the stop, about D/2, so the aperture passes ≈ 1 − e⁻² = 86 %. Try D = 4 mm (≈ 100 %) and D = 1 mm (≈ 39 %)."
         },
         immersion: {
             set: {
@@ -131,7 +131,7 @@
                 Tf: 1,
                 rd: 1
             },
-            note: "Immersion: L/n² is the same in object and image space except for the two coated surfaces (×0.995); the radiance L in air is 1/1.515² = 0.44 of that in oil."
+            note: "The source sits in oil, not air. L/n² is the same in object and image space except for the two coated surfaces (×0.995); the radiance L in air is 1/1.515² = 0.44 of that in oil."
         },
         saturate: {
             set: {
@@ -141,7 +141,7 @@
                 fw: 5,
                 trials: 5000
             },
-            note: "Full well: S + D ≫ 10⁵ e⁻, so every exposure is clipped at the well. The histogram collapses onto the well and the SNR curve stops."
+            note: "Far too much light. S + D ≫ 10⁵ e⁻, so every exposure is clipped at the well. The histogram collapses onto the well and the SNR curve stops."
         }
     };
 
@@ -510,6 +510,197 @@
         return P.lambda0 * 1e9 > 720 || P.lambda0 * 1e9 < 380 ? tint(PAL.series[3], alpha) : UI.wavelengthToCSS(nm, alpha);
     }
 
+
+
+    const photonRng = core.createRng(7).next;
+    const photons = [];
+    const dice = () => Array.from({
+        length: 6
+    }, () => photonRng());
+    let photonGeom = null;
+
+    const filterX = (g) => g.xL + 0.32 * (g.xD - g.xL);
+
+
+
+    function drawnShare(g) {
+        const share = E.collectedFraction;
+        if (share >= 0.1 || P.source === "laser") return share;
+        const half = Math.atan2(E.R * g.sy, g.xL - g.x0);
+        const seen = P.source === "point" ? half / Math.PI : Math.sin(half);
+        return Math.min(0.2, Math.max(0.02, share, seen));
+    }
+
+    const normal = (u, v) => Math.sqrt(-2 * Math.log(1 - 0.999999 * u)) * Math.cos(2 * Math.PI * v);
+
+
+    function photonPath(u, g) {
+        const {
+            x0,
+            xL,
+            xD,
+            yc,
+            sy
+        } = g, R = E.R * sy, enters = u[0] < drawnShare(g);
+        const pts = [];
+        let yL;
+        if (P.source === "laser") {
+
+            const w = E.wLens * sy;
+            let y = normal(u[1], u[2]) * w / 2;
+            if (enters && Math.abs(y) > R) y = (2 * u[3] - 1) * R;
+            else if (!enters && Math.abs(y) <= R) y = (u[4] < 0.5 ? -1 : 1) * (R + 2 + 0.6 * u[3] * w);
+            yL = y;
+            for (let i = 0; i <= 12; i++) {
+                const z = P.so * i / 12;
+                pts.push([x0 + (xL - x0) * i / 12, yc - y * RM.gaussianBeamRadius(P.w0, z, P.lambda0, P.no) / E.wLens]);
+            }
+            if (!enters) return {
+                pts,
+                end: "stop"
+            };
+        } else {
+            let ys = P.source === "lambert" ? (2 * u[1] - 1) * P.a : 0;
+            const caught = u[5] < E.fill;
+            if (P.source === "lambert" && enters && g.real && E.fill < 1) {
+                const edge = P.rd / Math.abs(E.img.m);
+                ys = Math.sign(ys || 1) * (caught ? Math.abs(ys) / P.a * edge : edge + (P.a - edge) * Math.abs(ys) / P.a);
+            }
+            pts.push([x0, yc - ys * sy]);
+            if (!enters) {
+                const up = Math.atan2(R - ys * sy, xL - x0),
+                    down = Math.atan2(R + ys * sy, xL - x0),
+                    above = u[2] < 0.5,
+                    limit = above ? up : down;
+                const angle = P.source === "point" ? limit + (Math.PI - limit) * u[3] :
+                    Math.asin(Math.sin(limit) + (1 - Math.sin(limit)) * u[3]);
+                const dx = Math.cos(angle),
+                    dy = above ? -Math.sin(angle) : Math.sin(angle);
+
+                const reach = Math.min(dx > 1e-6 ? (xL - x0) / dx : Infinity, dx < -1e-6 ? x0 / -dx : Infinity,
+                    dy < 0 ? (pts[0][1] - g.top) / -dy : (g.bottom - pts[0][1]) / Math.max(1e-6, dy));
+                pts.push([x0 + dx * reach, pts[0][1] + dy * reach]);
+                return {
+                    pts,
+                    end: dx > 1e-6 && reach === (xL - x0) / dx ? "stop" : "gone"
+                };
+            }
+            yL = (2 * u[3] - 1) * R * 0.98;
+            pts.push([xL, yc - yL]);
+        }
+        if (u[4] > E.Tlens) {
+            pts.push([xL - 70, yc - yL * 0.8]);
+            return {
+                pts,
+                end: "gone"
+            };
+        }
+
+        let yD;
+        if (!g.real) yD = yL * (1 + 0.4 * g.si / P.so);
+        else if (P.source === "lambert") yD = E.img.m * (yc - pts[0][1]);
+        else {
+            const spot = Math.min(E.imgRadius, P.rd) * sy;
+            yD = u[5] < E.fill ? spot * (2 * u[1] - 1) : P.rd * sy * (u[2] < 0.5 ? -1 : 1) * (1.2 + u[1]);
+        }
+        if (u[4] > E.Tlens * P.Tf) {
+            const x = filterX(g);
+            pts.push([x, yc - yL - (yD - yL) * (x - xL) / (xD - xL)]);
+            return {
+                pts,
+                end: "stop"
+            };
+        }
+        pts.push([xD, yc - yD]);
+        return {
+            pts,
+            end: g.real && u[5] < E.fill ? "hit" : "gone"
+        };
+    }
+
+    function pathPoint(pts, s) {
+        for (let i = 1; i < pts.length; i++) {
+            const len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            if (s <= len) return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * s / len, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * s / len];
+            s -= len;
+        }
+        return null;
+    }
+
+    function advancePhotons(dt) {
+        const g = photonGeom;
+        if (!g) return;
+        for (const p of photons) {
+            p.age += dt;
+            const {
+                pts
+            } = photonPath(p.u, g);
+            let len = 0;
+            for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            if (p.age > len / g.speed + 0.3) {
+                p.age = 0;
+                p.u = dice();
+            }
+        }
+    }
+
+    function drawPhotons(ctx, g) {
+        const first = !photonGeom;
+        photonGeom = g;
+        if (first) {
+            const n = g.speed < 130 ? 60 : 110;
+            for (let i = 0; i < n; i++) photons.push({
+                age: -3 * photonRng(),
+                u: dice()
+            });
+            for (let i = 0; i < 160; i++) advancePhotons(0.05);
+        }
+        ctx.lineCap = "round";
+        const trail = beamColor(0.75);
+        for (const p of photons) {
+            if (p.age < 0) continue;
+            const {
+                pts,
+                end
+            } = photonPath(p.u, g);
+            const s = p.age * g.speed,
+                a = pathPoint(pts, s);
+            if (!a) {
+                if (end === "gone") continue;
+                const [x, y] = pts[pts.length - 1];
+                ctx.strokeStyle = end === "hit" ? PAL.text : tint(PAL.textMuted, 0.6);
+                ctx.lineWidth = end === "hit" ? 2 : 1;
+                ctx.beginPath();
+                ctx.arc(x, y, end === "hit" ? 5 : 3, 0, 2 * Math.PI);
+                ctx.stroke();
+                continue;
+            }
+            const b = pathPoint(pts, Math.max(0, s - 11)) || a;
+            ctx.strokeStyle = trail;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(b[0], b[1]);
+            ctx.lineTo(a[0], a[1]);
+            ctx.stroke();
+            ctx.fillStyle = PAL.text;
+            ctx.beginPath();
+            ctx.arc(a[0], a[1], 1.8, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+        ctx.lineCap = "butt";
+    }
+
+    const oneIn = (share) => (share > 0.95 ? "nearly all" : share >= 0.02 && share !== E.collectedFraction || share >= 0.1 ? Math.round(share * 100) + " in 100" : "about 1 in " + Math.round(1 / share).toLocaleString("en"));
+
+    function updatePhotonNote() {
+        if (!photonGeom) return;
+        const real = E.collectedFraction,
+            drawn = drawnShare(photonGeom);
+        setText("photonNote", drawn === real ?
+            "The share that gets through is the computed one: " + oneIn(real) + "." :
+            "In reality only " + oneIn(real) + " gets through. That is too few to draw, so here " + oneIn(drawn) + " do, as an illustration.");
+    }
+
     function drawBench(ctx, w, h) {
         ctx.fillStyle = PAL.background;
         ctx.fillRect(0, 0, w, h);
@@ -527,12 +718,27 @@
         const sx = (w - ml - mr) / total;
         const imgR = real ? E.imgRadius : 0;
         const srcH = P.source === "lambert" ? P.a : P.source === "laser" ? P.w0 : 0;
-        const ymax = Math.max(E.R, srcH, P.rd, imgR, P.source === "laser" ? E.wLens : 0) * 1.12;
+
+        const floor = P.source === "laser" ? 1.9 * E.wLens : P.source === "lambert" ? 3 * P.a : 0.04 * P.so;
+        const ymax = Math.max(Math.hypot(1.1 * E.R, floor), 1.12 * Math.max(srcH, P.rd, imgR));
         const sy = (h - mt - mb) / 2 / ymax;
         const X = (z) => ml + z * sx,
             Y = (y) => mt + (h - mt - mb) / 2 - y * sy;
         const zL = P.so,
             zD = P.so + si;
+        const geom = {
+            x0: X(0),
+            xL: X(zL),
+            xD: X(zD),
+            yc: Y(0),
+            sy,
+            sx,
+            top: Y(ymax * 1.05),
+            bottom: Y(-ymax * 1.05),
+            real,
+            si,
+            speed: w / 4.2
+        };
 
 
         if (P.no > 1.0001) {
@@ -554,7 +760,7 @@
         ctx.setLineDash([]);
 
 
-        ctx.fillStyle = beamColor(0.2);
+        ctx.fillStyle = beamColor(0.13);
         if (P.source === "laser") {
 
             ctx.beginPath();
@@ -611,20 +817,21 @@
             ctx.lineTo(X(zL), Y(-E.R));
             ctx.stroke();
         }
+        const rOut = P.source === "laser" ? Math.min(E.R, E.wLens) : E.R;
         if (real) {
-            ctx.fillStyle = beamColor(0.2);
+            ctx.fillStyle = beamColor(0.13);
             ctx.beginPath();
-            ctx.moveTo(X(zL), Y(E.R));
+            ctx.moveTo(X(zL), Y(rOut));
             ctx.lineTo(X(zD), Y(0));
-            ctx.lineTo(X(zL), Y(-E.R));
+            ctx.lineTo(X(zL), Y(-rOut));
             ctx.closePath();
             ctx.fill();
             ctx.strokeStyle = beamColor(0.9);
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(X(zL), Y(E.R));
+            ctx.moveTo(X(zL), Y(rOut));
             ctx.lineTo(X(zD), Y(0));
-            ctx.lineTo(X(zL), Y(-E.R));
+            ctx.lineTo(X(zL), Y(-rOut));
             ctx.stroke();
 
             if (P.source === "lambert") {
@@ -703,6 +910,22 @@
             ctx.stroke();
         }
 
+        if (P.Tf < 0.999) {
+            const xF = filterX(geom);
+            ctx.strokeStyle = tint(PAL.textMuted, 0.8);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(xF, geom.top + 18);
+            ctx.lineTo(xF, geom.bottom);
+            ctx.stroke();
+            ctx.fillStyle = PAL.textMuted;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("filter", xF, geom.top + 15);
+        }
+
+        drawPhotons(ctx, geom);
+
         if (P.source !== "laser") {
             const rArc = Math.min(60, X(zL) - X(0) - 10) * 0.7;
             const ang = Math.atan2(E.R * sy, P.so * sx);
@@ -718,20 +941,20 @@
         }
 
         ctx.textBaseline = "top";
-        const srcLabel = P.source === "lambert" ? "Lambertian disk" : P.source === "point" ? "point source" : "laser waist";
+        const srcLabel = P.source === "lambert" ? "glowing disk" : P.source === "point" ? "point source" : "laser";
         const lh = fs + 3;
         ctx.textAlign = "left";
         ctx.fillStyle = PAL.text;
         ctx.fillText(srcLabel, 4, 4);
         ctx.fillStyle = PAL.textMuted;
-        ctx.fillText("Φ = " + fmt(E.Pemit, "W"), 4, 4 + lh);
+        ctx.fillText("emits " + fmt(E.Pemit, "W"), 4, 4 + lh);
         ctx.textAlign = "right";
         ctx.fillStyle = PAL.text;
         ctx.fillText("detector", w - 4, 4);
         ctx.fillStyle = PAL.textMuted;
-        ctx.fillText("Φ_d = " + fmt(E.Pdet, "W"), w - 4, 4 + lh);
-        const lensTxt = "stop + lens, D = " + (P.D * 1e3).toFixed(1) + " mm";
-        const collTxt = "Φ_c = " + fmt(E.Pcoll, "W");
+        ctx.fillText("receives " + fmt(E.Pdet, "W"), w - 4, 4 + lh);
+        const lensTxt = "aperture + lens, D = " + (P.D * 1e3).toFixed(1) + " mm";
+        const collTxt = "collects " + fmt(E.Pcoll, "W");
         ctx.textAlign = "center";
         if (small) {
             const t = lensTxt + " · " + collTxt;
@@ -808,7 +1031,7 @@
             },
             y: {
                 log: true,
-                label: "Φ_c / Φ_emit",
+                label: "share collected",
                 min: Math.max(1e-12, Math.min(...naSweep.map((d) => d.frac)) * 0.8),
                 max: Math.min(30, Math.max(...naSweep.map((d) => d.frac)) * 60)
             },
@@ -841,7 +1064,7 @@
             },
             y: {
                 log: true,
-                label: "δ (µm)"
+                label: "detail (µm)"
             },
             series: [{
                 xs,
@@ -1090,7 +1313,7 @@
         }];
         if (Number.isFinite(d.xCross) && d.xCross > d.lo && d.xCross < d.hi) markers.push({
             x: d.xCross,
-            label: "S = σ_r² + D",
+            label: "crossover",
             color: PAL.series[3]
         });
         if (Number.isFinite(d.xSat) && d.xSat > d.lo && d.xSat < d.hi) markers.push({
@@ -1390,6 +1613,7 @@
         updateReadouts();
         updateTables();
         bench.redraw();
+        updatePhotonNote();
         naCv.redraw();
         irrCv.redraw();
         histCv.redraw();
@@ -1432,6 +1656,22 @@
         caption: () => `radiometry: ${S.src}, λ0 = ${S.lam} nm, D = ${S.D} mm, so = ${S.so} mm, t = ${fmt(P.t, "s")}, seed ${Math.round(S.seed)}`
     });
 
+    const playBtn = $("#startStopBtn");
+    const photonLoop = UI.createLoop((dt) => {
+        advancePhotons(dt);
+        bench.redraw();
+    }, {
+        onChange(running) {
+            playBtn.textContent = running ? "Pause" : "Start";
+            playBtn.setAttribute("aria-pressed", String(running));
+        }
+    });
+    playBtn.addEventListener("click", () => photonLoop.toggle());
+
+    if (!location.search && !location.hash) {
+        $("[data-preset=lamp]").classList.add("active");
+        $("#presetNote").textContent = PRESETS.lamp.note;
+    }
     render();
     url.ready.then(() => schedule());
 })();

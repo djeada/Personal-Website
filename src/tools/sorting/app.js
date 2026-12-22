@@ -34,7 +34,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ink2: "#3a4452",
         ink3: "#5b6676",
         gold: "#1f4fd1",
-        verdigris: "#137a55",
+        verdigris: "#0f6c4b",
         moon: "#6d4fd0"
     };
     const palette = () => Object.assign({}, fallbackPalette, window.ToolShared?.palette?.() || {});
@@ -194,7 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         resize() {
             const wrapper = canvas.closest(".canvas-wrapper");
-            const cssSize = Math.max(260, Math.min(760, wrapper.clientWidth - 24));
+            const cssSize = Math.max(260, Math.min(760, wrapper.clientWidth - 2 * parseFloat(getComputedStyle(wrapper).paddingLeft)));
             const ratio = Math.min(window.devicePixelRatio || 1, 2);
             canvas.style.width = `${cssSize}px`;
             canvas.style.height = `${cssSize}px`;

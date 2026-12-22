@@ -1,30 +1,6 @@
 "use strict";
 
-/*
- * Data Structure Lab
- *
- * URL parameters (all optional):
- *   structure=graph       any structure key or name: array, linkedList, stack, queue, deque,
- *                         hashTable, set, map, bst, heap, graph, dsu (Disjoint Set), trie
- *   speed=normal          slow | normal | fast, or an interval in ms (one animation step)
- *   op=find               the selected operation tab; a=..., b=... fill its two inputs
- *                         (Disjoint Set: union | find | makeset | connected, or add | search | remove | special)
- * Disjoint Set only:
- *   preset=redundant      redundant (Redundant Connection: 1..5, edges 1-2, 2-3, 3-4, 1-4, 1-5)
- *                         tall (a chain 5 -> 4 -> 3 -> 2 -> 1 and 7 -> 6; find(5), then union(7, 5))
- *                         singletons (1..5, no queued operations)
- *   run=3                 apply the first 3 queued items at once (run=all applies every item)
- *   step=4                then show 4 more animation frames, one at a time, and stop there
- *   play=all              then play the rest of the queue; play=item plays only the next
- *                         item, play=3 the next three; Speed sets the time per frame
- *
- * For recorders (Disjoint Set): #structure-visual and .dsu-view carry data-state
- * (idle | running | paused | done), data-components, data-cursor (queued items finished),
- * data-total, data-answer (the redundant edge, e.g. "1-4") and data-frame (the kind of the
- * frame on screen: find-walk, find-root, compress, compressed, compare, link, redundant,
- * connected, make-set). window.DisjointSetLab has load(preset), step(), next(), play(),
- * pause(), runItems(n) and snapshot(); see the end of this file.
- */
+
 
 const structureSelect = document.getElementById("structure-select");
 const valueInput = document.getElementById("value-input");
@@ -88,8 +64,8 @@ let animationRun = 0;
 let lastAnimationTargets = [];
 let lastOutcome = null;
 
-// Disjoint Set presets. `parent` maps a label to its parent's label (missing: its own root);
-// `items` are queued operations that Step, Next and Play work through in order.
+
+
 const DSU_PRESETS = {
     redundant: {
         title: "Redundant Connection",
@@ -525,8 +501,8 @@ function addTrace(message) {
     trace = trace.slice(0, 8);
 }
 
-// Graph search can run as BFS (the default) or DFS; the DFS variant only changes
-// the search operation's name and note, its cost is the same O(V + E).
+
+
 const GRAPH_DFS_SEARCH = ["DFS search", "O(1)", "O(V + E)", "O(V + E)", "Go deep through unvisited neighbors, backtrack at dead ends."];
 
 function graphTraversal() {
@@ -784,7 +760,7 @@ function updateCommandUI() {
     secondaryField.classList.toggle("is-required", needsSecondary);
     secondaryField.classList.toggle("is-muted", !needsSecondary && !optionalSecondary);
     primaryField.classList.toggle("is-muted", (["stack", "queue"].includes(currentKey) && ["remove", "special"].includes(operation)) || (["array", "deque", "heap", "bst", "hashTable", "trie"].includes(currentKey) && operation === "special"));
-    // Lower-case ordinary words but keep acronyms such as BFS and DFS.
+    
     executeOperationButton.querySelector("span").textContent = `Run ${op[0].replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase())}`;
     dockOperation.textContent = op[0];
     const primary = valueInput.value || (graphSearch || (dsu && operation === "remove") ? "" : dsu ? "a" : "value");
@@ -1120,7 +1096,7 @@ function buildOutcome(operation, requestedValue, beforeSize) {
     let title = trace[0] || `${operationConfig(operation)[0]} completed.`;
     let returned = "void";
     if (operation === "search" && highlight.traversal) {
-        // A full traversal has no target, so it cannot "miss"; a cycle is its finding.
+        
         const summary = highlight.traversal;
         return {
             success: true,
@@ -1874,8 +1850,8 @@ function sinkDown(startIndex) {
 }
 
 function performGraphOperation(operation) {
-    // An empty "Vertex to find" turns graph search into a full traversal from the
-    // first vertex: no target, every reachable vertex is visited.
+    
+    
     const fullTraversal = operation === "search" && !normalizeValue(valueInput.value);
     const value = fullTraversal ? "" : getPrimaryValue().toUpperCase();
     const secondary = (getSecondaryValue() || state.nodes[0] || "A").toUpperCase();
@@ -1918,7 +1894,7 @@ function performGraphOperation(operation) {
         } else if (!found && order.length) {
             note = `No edge led back to a visited vertex other than the parent: no cycle in ${start}'s component.`;
         }
-        // Newest trace entries sit on top, so the note goes in first and reads below the order.
+        
         if (note) addTrace(note);
         addTrace(line);
         setHighlight(fullTraversal ? {
@@ -2041,8 +2017,8 @@ function bfsOrder(start, target) {
     };
 }
 
-// Iterative DFS with (vertex, parent, neighbor cursor) frames, neighbors in insertion
-// order. A visited neighbor that is not the vertex's parent is an undirected cycle.
+
+
 function dfsOrder(start, target) {
     if (!state.nodes.includes(start)) return {
         order: [],
@@ -2272,7 +2248,7 @@ function render() {
         modelView.classList.remove("is-adjacency");
         modelView.textContent = JSON.stringify(typedModel(), null, 2);
     }
-    // Keep each "->" together so a long traversal order never wraps inside an arrow.
+    
     traceList.innerHTML = trace.map((item) => `<li>${escapeHTML(item).replace(/-&gt;/g, '<span class="trace-arrow">-&gt;</span>')}</li>`).join("");
     refreshSelectedFromState();
     renderSelection();
@@ -2572,9 +2548,9 @@ function renderTree(root, includeArray) {
 
 const GRAPH_NODE_RADIUS = 34;
 
-// Each connected component is laid out in BFS layers from its first vertex, and the
-// components sit side by side. A tree drawn this way has no crossing edges, its rows
-// are the BFS levels, and a disconnected piece is visibly apart from the rest.
+
+
+
 function graphComponents() {
     const components = [];
     const seen = new Set();
@@ -2641,7 +2617,7 @@ function renderGraph() {
     const count = state.nodes.length;
     let layout = graphLayout();
     if (!layout) {
-        // Too wide for layers (a star, or a big random graph): fall back to a ring.
+        
         const naturalRing = Math.max(150, (GRAPH_NODE_RADIUS + 26) / Math.sin(Math.PI / Math.max(3, count)));
         const naturalSize = (naturalRing + GRAPH_NODE_RADIUS + 20) * 2;
         const ratio = Math.max(0.6, Math.min(1, availableStageWidth() / naturalSize));
@@ -2674,8 +2650,8 @@ function renderGraph() {
 
     const highlightedEdges = new Set();
     if (highlight.edge) highlightedEdges.add([highlight.edge[0], highlight.edge[1]].sort().join("\u0000"));
-    // Traversal order (BFS or DFS) as small numbers; CSS reveals each one as the
-    // animation reaches that vertex.
+    
+    
     const visitOrder = new Map((highlight.scan || []).map((node, index) => [String(node), index + 1]));
     const cycleKey = highlight.cycleEdge ? [highlight.cycleEdge[0], highlight.cycleEdge[1]].sort().join("\u0000") : null;
 
@@ -2799,29 +2775,7 @@ function buildTrie(words) {
     return root;
 }
 
-/* ---------------------------------------------------------------------------
- * Disjoint Set (Union-Find)
- *
- * The model is one parent array and one size array over the elements' positions,
- * exactly like the course code:
- *
- *     def find(x):
- *         if parent[x] != x:
- *             parent[x] = find(parent[x])
- *         return parent[x]
- *
- *     def union(a, b):
- *         ra, rb = find(a), find(b)
- *         if ra == rb: return False
- *         if size[ra] < size[rb]: ra, rb = rb, ra
- *         parent[rb] = ra
- *         size[ra] += size[rb]
- *         return True
- *
- * Every operation is turned into a list of frames up front. A frame is a full copy
- * of the state after that step plus what to highlight, so Step, Play, Replay and the
- * URL setup all show exactly the same pictures.
- * ------------------------------------------------------------------------- */
+
 
 const DSU_RADIUS = 27;
 const DSU_SLOT = 96;
@@ -2858,7 +2812,7 @@ function dsuBuildState(key, preset) {
         const target = preset.parent[label];
         return target !== undefined && elements.includes(target) ? elements.indexOf(target) : index;
     });
-    // A preset's sizes are its subtree sizes: every element adds one to each ancestor.
+    
     const size = elements.map(() => 1);
     elements.forEach((unused, index) => {
         let node = index;
@@ -2897,7 +2851,7 @@ function dsuPresetState(key) {
     return dsuBuildState(name, DSU_PRESETS[name]);
 }
 
-// A random tree over 6 to 8 elements plus one extra edge, shuffled: a fresh Redundant Connection.
+
 function dsuRandomState() {
     const n = randomInt(6, 8);
     const elements = Array.from({
@@ -2952,8 +2906,8 @@ function dsuRecorder(work) {
     };
 }
 
-// Recursive find, shown as the walk up (one frame per parent read) and then the unwind:
-// parent[x] = find(parent[x]) re-points the nodes from the one nearest the root down to x.
+
+
 function dsuFindFrames(work, rec, x, opText, extra = {}) {
     const L = (index) => work.elements[index];
     const layout = work.parent.slice();
@@ -3102,8 +3056,8 @@ function dsuUnionFrames(work, rec, a, b, opText) {
     };
 }
 
-// Frames for one operation on a copy of `source`. `index` is the queue position for a
-// queued item, or null for a command typed into the controls.
+
+
 function dsuOperationFrames(source, op, aLabel, bLabel, index) {
     const work = cloneInitial(source);
     const rec = dsuRecorder(work);
@@ -3243,7 +3197,7 @@ function dsuItemFrames(index) {
     return dsuOperationFrames(state, item.op, item.a, item.b, index);
 }
 
-/* ---- player ---- */
+
 
 function dsuInterval() {
     return Math.max(60, Number(animationSpeed.value) || 500);
@@ -3331,7 +3285,7 @@ function dsuShowOutcome(frame) {
     });
 }
 
-// One frame forward; a new queued item starts when the previous one has been shown in full.
+
 function dsuStep() {
     if (!dsuPending.length && !dsuBeginNextItem()) {
         dsuSync();
@@ -3342,8 +3296,8 @@ function dsuStep() {
     return true;
 }
 
-// Play to the end of the queue, or with `untilItemEnd` to the end of the item on screen
-// (or the next one); `items` caps how many queued items are played.
+
+
 function dsuPlay(untilItemEnd = false, items = Infinity) {
     window.clearTimeout(dsuTimer);
     if (!dsuMore()) {
@@ -3372,7 +3326,7 @@ function dsuTick() {
     dsuTimer = window.setTimeout(dsuTick, dsuInterval());
 }
 
-// Apply every remaining frame of the item on screen at once (before a typed command).
+
 function dsuFinishPending() {
     if (!dsuPending.length) return;
     const last = dsuPending[dsuPending.length - 1];
@@ -3380,7 +3334,7 @@ function dsuFinishPending() {
     dsuApply(last);
 }
 
-// Apply `count` queued items at once, without animation (URL run=, runItems()).
+
 function dsuRunInstant(count) {
     dsuStopTimer();
     dsuFinishPending();
@@ -3527,10 +3481,10 @@ function dsuModelHTML() {
         `<span class="model-heading">Groups (${state.components})</span><span class="adj-edges">${groups}</span>`;
 }
 
-/* ---- drawing ---- */
 
-// Each group is drawn as a tree, root on top; groups sit side by side, ordered by
-// their smallest element so a group keeps its place as it grows.
+
+
+
 function dsuForestLayout(parent) {
     const n = parent.length;
     const children = parent.map(() => []);
@@ -3586,7 +3540,7 @@ function dsuArrowHead(tip, ux, uy, size = 9) {
     return `<path class="dsu-arrow" d="M${tip.x.toFixed(1)} ${tip.y.toFixed(1)}L${(bx + px).toFixed(1)} ${(by + py).toFixed(1)}L${(bx - px).toFixed(1)} ${(by - py).toFixed(1)}Z" />`;
 }
 
-// A parent pointer: from the child's rim to the parent's rim, arrowhead at the parent.
+
 function dsuStraight(from, to, radius, className, data) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -3600,9 +3554,9 @@ function dsuStraight(from, to, radius, className, data) {
     return `<g class="dsu-wire ${className}" ${data}><line x1="${(from.x + ux * radius).toFixed(1)}" y1="${(from.y + uy * radius).toFixed(1)}" x2="${(tip.x - ux * 7).toFixed(1)}" y2="${(tip.y - uy * 7).toFixed(1)}" />${dsuArrowHead(tip, ux, uy)}</g>`;
 }
 
-// A bent line, so it never lies on top of a straight parent pointer. Re-pointed
-// pointers bow to the left of the chain (or upward for a nearly horizontal pair);
-// the redundant edge and a connected() query bow outward: up, or right when vertical.
+
+
+
 function dsuCurveGeometry(from, to, bowScale = 1, outer = false) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -3698,8 +3652,8 @@ function renderDisjointSet() {
     const moved = new Set(focus.moved || []);
     const found = new Set(focus.found || []);
     if (focus.root !== undefined) found.add(focus.root);
-    // The red answer curve belongs to the frame where union returns False; afterwards the
-    // answer stays in the Redundant edge stat and the queue, out of the way of new links.
+    
+    
     const redundant = focus.redundant || null;
     const answerPair = redundant ? state.answerPair || null : null;
 
@@ -3752,7 +3706,7 @@ function renderDisjointSet() {
         const point = pos[index];
         return `<button class="${classes.join(" ")}" data-kind="dsu" data-index="${index}" data-value="${escapeHTML(label)}" style="left:${(point.x - radius).toFixed(1)}px; top:${(point.y - radius).toFixed(1)}px" title="${escapeHTML(dsuSelectionLabel(label))}" type="button"><span>${escapeHTML(label)}</span></button>`;
     }).join("");
-    // Above every root: its size, and during union the code's name for it (ra, rb).
+    
     const tags = state.elements.map((label, index) => {
         const point = pos[index];
         const tag = focus.tags && focus.tags[index] ? `<b class="dsu-tag">${escapeHTML(focus.tags[index])}</b>` : "";
@@ -3797,8 +3751,8 @@ function renderDisjointSet() {
                 ${nodes}${tags}${labels.join("")}
             </div>${queue}`;
 
-    // The controls are built once and kept across frames, so a click on Pause or Step
-    // never lands on a button that the next frame has just replaced.
+    
+    
     let view = visual.querySelector(".dsu-view");
     if (!view) {
         visual.innerHTML = `<div class="dsu-view">

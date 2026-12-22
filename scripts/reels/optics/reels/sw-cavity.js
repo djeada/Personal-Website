@@ -30,7 +30,8 @@ function build() {
         music: { pattern: 1, seed: 71 },
         css: `.optics-caption, .action-bar, .sw-readouts, #presetExpect, .optics-warning, #swWarn, .optics-panel:has(#energyCanvas), .optics-panel:has(#traceCanvas) { display: none !important; }`,
         setup: [
-            { act: "click", target: '[data-preset="cavity1"]' }
+            { act: "click", target: '[data-preset="cavity1"]' },
+            { act: "click", target: "#startStopBtn" }
         ],
         captions: [
             { t: 0.4, end: 5.4, lines: ["Trap light between", "<em>two mirrors</em>…"], sub: `${(L * 1e6).toFixed(1)} µm apart` },

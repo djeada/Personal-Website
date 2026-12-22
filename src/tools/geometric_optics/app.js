@@ -63,6 +63,10 @@
     let rafPending = false;
     let labelBounds = null;
     let placedLabels = null;
+    let labelQueue = null;
+    let flowPhase = 0,
+        flowShown = false;
+    const TIR_STUB = 0.08;
 
 
     const fmt = (v, d = 4) => {
@@ -538,6 +542,7 @@
         const showLegend = w >= 520 && items.length > 0;
 
         placedLabels = [];
+        labelQueue = [];
         if (showLegend) {
             ctx.save();
             ctx.font = "12px " + TH.font;
@@ -730,6 +735,7 @@
 
         if (r.empty) {
             drawObject(ctx, map, r);
+            flushLabels(ctx);
             ctx.restore();
             labelBounds = null;
             placedLabels = null;
@@ -765,7 +771,7 @@
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.globalAlpha = 1;
-                label(ctx, n, p.x + (i ? 8 : -8), q.y + 14, COL.cardinal);
+                label(ctx, n, p.x + (i ? 12 : -12), q.y + 14, COL.cardinal);
             });
             [
                 ["F", cp.zF],
@@ -785,6 +791,7 @@
 
         drawObject(ctx, map, r);
         drawImage(ctx, map, r);
+        flushLabels(ctx);
         ctx.restore();
 
         labelBounds = null;
@@ -818,11 +825,34 @@
                 h: 16
             });
         }
-        ctx.fillStyle = tint(TH.background, 0.72);
-        ctx.fillRect(lx - 3, y - 12, w + 6, 16);
-        ctx.fillStyle = color;
-        ctx.fillText(text, x, y);
         ctx.restore();
+        const item = {
+            text,
+            color,
+            x: lx,
+            y,
+            w
+        };
+        if (labelQueue) labelQueue.push(item);
+        else paintLabel(ctx, item);
+    }
+
+    function paintLabel(ctx, l) {
+        ctx.save();
+        ctx.font = "12px " + TH.font;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = tint(TH.background, 0.72);
+        ctx.fillRect(l.x - 3, l.y - 12, l.w + 6, 16);
+        ctx.fillStyle = l.color;
+        ctx.fillText(l.text, l.x, l.y);
+        ctx.restore();
+    }
+
+
+    function flushLabels(ctx) {
+        (labelQueue || []).forEach((l) => paintLabel(ctx, l));
+        labelQueue = null;
     }
 
     function legend(ctx, P, items) {
@@ -976,10 +1006,10 @@
                     const e = pts[pts.length - 1];
                     pts.push(extendToEdge(e[0], e[1], tr.d[2], tr.d[1]));
                 }
-                polyline(ctx, map, pts, c, 1.4, [], 0.85);
+                polyline(ctx, map, pts, c, 1.4, [], flowShown ? 0.5 : 0.85);
                 const endP = pts[pts.length - 1];
                 if (tr.status === "tir") {
-                    const L = 0.08 * span;
+                    const L = TIR_STUB * span;
                     const q = [endP[0] + tr.d[2] * L, endP[1] + tr.d[1] * L * 1];
                     polyline(ctx, map, [endP, q], COL.tir, 1.6, [], 0.95);
                 }
@@ -2006,6 +2036,231 @@
     }
 
 
+
+
+
+    const FLOW_ROWS = 3,
+        FLOW_SECONDS = 7,
+        FLOW_CYCLE = 1.08;
+    const unit2 = (dz, dy) => {
+        const l = Math.hypot(dz, dy);
+        return l > 0 ? [dz / l, dy / l] : null;
+    };
+
+
+
+
+    function thinDelays(rows, n) {
+        let sum = 0;
+        const rise = (dy, a, b) => dy * (a + b) / (Math.hypot(1, a) + Math.hypot(1, b));
+        const out = rows.map((q, i) => {
+            if (i) {
+                const p = rows[i - 1];
+                sum += n * (rise(q.y - p.y, p.tOut, q.tOut) - rise(q.y - p.y, p.tIn, q.tIn));
+            }
+            return sum;
+        });
+        const lo = Math.min(...out);
+        return out.map((v) => v - lo);
+    }
+
+
+
+    function flowPaths(r) {
+        const S = r.sys.surfaces,
+            lastIsDet = hasDetectorAtEnd();
+        let total = 0;
+        const fans = r.fans.map(({
+            lambda,
+            rays
+        }) => {
+            const ix = GO.indicesAt(r.sys, lambda);
+            const dirs = rays.map((tr) => tr.points.map((q, k) => {
+                const next = tr.points[k + 1];
+                return (next && unit2(next[2] - q[2], next[1] - q[1])) || [tr.d[2], tr.d[1]];
+            }));
+            const delay = rays.map(() => ({}));
+            S.forEach((surf, k) => {
+                if (surf.kind !== "thin") return;
+                const rows = [];
+                rays.forEach((tr, i) => {
+                    if (tr.at >= 0 && tr.at <= k) return;
+                    const a = dirs[i][k],
+                        b = dirs[i][k + 1];
+                    rows.push({
+                        i,
+                        y: tr.points[k + 1][1],
+                        tIn: a[1] / Math.abs(a[0]),
+                        tOut: b[1] / Math.abs(b[0])
+                    });
+                });
+                thinDelays(rows, ix.list[k].nBefore).forEach((v, j) => {
+                    delay[rows[j].i][k] = v;
+                });
+            });
+
+            const starts = rays.map((tr, i) => (r.obj.atInfinity ? ix.nObj * dirs[i][0][1] * tr.points[0][1] : 0));
+            const s0 = Math.min(...starts);
+            const paths = rays.map((tr, i) => {
+                const pts = [
+                    [tr.points[0][2], tr.points[0][1]]
+                ];
+                const s = [starts[i] - s0];
+                const go = (z, y, n) => {
+                    const p = pts[pts.length - 1];
+                    s.push(s[s.length - 1] + n * Math.hypot(z - p[0], y - p[1]));
+                    pts.push([z, y]);
+                };
+                for (let k = 1; k < tr.points.length; k++) {
+                    go(tr.points[k][2], tr.points[k][1], ix.list[k - 1].nBefore);
+                    if (delay[i][k - 1]) {
+                        s.push(s[s.length - 1] + delay[i][k - 1]);
+                        pts.push(pts[pts.length - 1]);
+                    }
+                }
+                const e = pts[pts.length - 1];
+                if (tr.status === "ok" && !lastIsDet) {
+                    const q = extendToEdge(e[0] / MM, e[1] / MM, tr.d[2], tr.d[1]);
+                    go(q[0] * MM, q[1] * MM, tr.n);
+                } else if (tr.status === "tir") {
+                    const L = TIR_STUB * (view.zMax - view.zMin) * MM;
+                    go(e[0] + tr.d[2] * L, e[1] + tr.d[1] * L, tr.n);
+                }
+                const end = s[s.length - 1];
+                if (tr.status === "ok") total = Math.max(total, end);
+                return {
+                    pts,
+                    s,
+                    end,
+                    lands: tr.status === "ok" && lastIsDet
+                };
+            });
+            return {
+                lambda,
+                paths
+            };
+        });
+        if (!(total > 0)) total = Math.max(1e-6, ...fans.flatMap((f) => f.paths.map((p) => p.end)));
+        return {
+            fans,
+            total
+        };
+    }
+
+
+    function stretch(path, a, b) {
+        const {
+            pts,
+            s
+        } = path, at = (v, k) => {
+            const f = (v - s[k]) / (s[k + 1] - s[k] || 1);
+            return [pts[k][0] + f * (pts[k + 1][0] - pts[k][0]), pts[k][1] + f * (pts[k + 1][1] - pts[k][1])];
+        };
+        const out = [];
+        for (let k = 0; k + 1 < s.length; k++) {
+            if (s[k + 1] < a) continue;
+            if (!out.length) out.push(at(Math.max(a, s[k]), k));
+            if (s[k + 1] >= b) {
+                out.push(at(b, k));
+                break;
+            }
+            out.push(pts[k + 1]);
+        }
+        return out;
+    }
+
+    function drawFlow(ctx, map, flow) {
+        const P = map.plot,
+            tail = 0.022 * flow.total,
+            fade = (FLOW_CYCLE - 1) * flow.total;
+        const px = (q) => map.toPx(q[0] / MM, q[1] / MM);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(P.x, P.y, P.w, P.h);
+        ctx.clip();
+        ctx.lineJoin = "round";
+        for (let row = 0; row < FLOW_ROWS; row++) {
+            const s = ((flowPhase + row / FLOW_ROWS) % 1) * FLOW_CYCLE * flow.total;
+            flow.fans.forEach((fan) => {
+                const color = flow.fans.length > 1 ? nmColor(fan.lambda) : TH.text;
+                const heads = fan.paths.map((path) => (s <= path.s[0] || s > path.end ? null : stretch(path, Math.max(path.s[0], s - tail), s).map(px)));
+                ctx.strokeStyle = tint(TH.text, 0.4);
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                heads.forEach((h, i) => {
+                    const g = heads[i - 1];
+                    if (!h || !g) return;
+                    ctx.moveTo(g[g.length - 1].x, g[g.length - 1].y);
+                    ctx.lineTo(h[h.length - 1].x, h[h.length - 1].y);
+                });
+                ctx.stroke();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                heads.forEach((h) => h && h.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))));
+                ctx.stroke();
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                heads.forEach((h) => {
+                    if (!h) return;
+                    const q = h[h.length - 1];
+                    ctx.moveTo(q.x + 2.6, q.y);
+                    ctx.arc(q.x, q.y, 2.6, 0, 2 * Math.PI);
+                });
+                ctx.fill();
+
+                fan.paths.forEach((path) => {
+                    const late = s - path.end;
+                    if (!path.lands || late < 0 || late > fade) return;
+                    const q = px(path.pts[path.pts.length - 1]);
+                    ctx.globalAlpha = 1 - late / fade;
+                    ctx.beginPath();
+                    ctx.arc(q.x, q.y, 4, 0, 2 * Math.PI);
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                });
+            });
+        }
+        ctx.restore();
+    }
+
+
+    const still = document.createElement("canvas");
+    let benchStale = true;
+
+    function drawBenchFrame(ctx, w, h) {
+        const flow = flowShown && result && result.flow && result.st.showExact ? result.flow : null;
+        const c = ctx.canvas;
+        if (benchStale || still.width !== c.width || still.height !== c.height) {
+            drawBench(ctx, w, h);
+            benchStale = !result;
+            still.width = c.width;
+            still.height = c.height;
+            still.getContext("2d").drawImage(c, 0, 0);
+        } else ctx.drawImage(still, 0, 0, w, h);
+        if (flow && benchMap) drawFlow(ctx, benchMap, flow);
+    }
+
+    function advanceFlow(dt) {
+        flowPhase = (flowPhase + dt / FLOW_SECONDS) % 1;
+        if (!flowShown) {
+            flowShown = true;
+            benchStale = true;
+        }
+        if (!rafPending) bench.redraw();
+    }
+    const flowLoop = UI.createLoop(advanceFlow, {
+        onChange: (on) => {
+            $("startStopBtn").textContent = on ? "Pause light" : "Start light";
+            $("startStopBtn").setAttribute("aria-pressed", String(on));
+        }
+    });
+    $("startStopBtn").addEventListener("click", () => flowLoop.toggle());
+    $("stepBtn").addEventListener("click", () => {
+        flowLoop.stop();
+        flowLoop.stepOnce(FLOW_SECONDS / 60);
+    });
+
     const benchCanvas = $("benchCanvas");
     const benchDesc = UI.describeCanvas(benchCanvas, "Optical bench", {
         label: "Optical bench: elements, exact and paraxial rays, object and image"
@@ -2027,7 +2282,7 @@
         aspect: 2.3,
         minHeight: 300,
         maxHeight: 560,
-        draw: (ctx, w, h) => drawBench(ctx, w, h)
+        draw: (ctx, w, h) => drawBenchFrame(ctx, w, h)
     });
     const spotC = UI.setupCanvas($("spotCanvas"), {
         aspect: 1.25,
@@ -2067,6 +2322,8 @@
         if (ensureVisible(result)) {
 
         }
+        result.flow = result.empty ? null : flowPaths(result);
+        benchStale = true;
         [bench, spotC, lsaC, fieldC, distC].forEach((c) => c.redraw());
         updateReadouts(result);
         describe(result);

@@ -57,7 +57,7 @@
             id: "circFresnel",
             label: "Circle: Fresnel",
             set: {},
-            note: "N_F ≈ 3.95 (almost 4 Fresnel zones): the centre is nearly dark. Compare “On-axis |U|²” with the exact Rayleigh–Sommerfeld value. The rings are Fresnel fringes, not the Airy pattern."
+            note: "Fresnel number ≈ 3.95 (almost 4 Fresnel zones): the centre is nearly dark. Compare “On-axis |U|\u2060²” with the exact Rayleigh–Sommerfeld value. The rings are Fresnel fringes, not the Airy pattern."
         },
         {
             id: "airy",
@@ -70,7 +70,7 @@
                 pad: "4",
                 zm: "8"
             },
-            note: "N_F ≈ 0.008 ≪ 1. Expect the first dark ring at 1.22λz/D ≈ 7.7 mm, with the dashed analytic Airy cut on top of the numerical one."
+            note: "Fresnel number ≈ 0.008 ≪ 1. Expect the first dark ring at 1.22λz/D ≈ 7.7 mm, with the dashed analytic Airy cut on top of the numerical one."
         },
         {
             id: "slit",
@@ -97,7 +97,7 @@
                 z: 0.05,
                 m: "asm"
             },
-            note: "N_F ≈ 7.9 along x: the light still has the rectangle’s shape, with Fresnel fringes inside the edges. Increase z towards a²/λ to watch it become a sinc² far field."
+            note: "Fresnel number ≈ 7.9 along x: the light still has the rectangle’s shape, with Fresnel fringes inside the edges. Increase z towards a²/λ to watch it become a sinc² far field."
         },
         {
             id: "annulus",
@@ -459,15 +459,16 @@
         }
         if (running) {
             pending = job;
-            if (performance.now() - running.t0 > 250) {
 
+
+            if (performance.now() - running.t0 > 250 && !running.replacedSlow) {
                 worker.terminate();
                 worker = spawnWorker();
                 running = null;
-                startJob(pending);
                 pending = null;
+                job.replacedSlow = true;
+                startJob(job);
             }
-            setStatus("busy");
             return;
         }
         startJob(job);
@@ -476,7 +477,11 @@
     function startJob(job) {
         running = job;
         job.t0 = performance.now();
-        setStatus("busy");
+
+        clearTimeout(startJob.t);
+        startJob.t = setTimeout(() => {
+            if (running) setStatus("busy");
+        }, 200);
         worker.postMessage({
             id: job.id,
             spec: job.spec,
@@ -518,8 +523,7 @@
 
 
     const DISPLAY_KEYS = ["sc", "fl", "apv", "view", "zm", "ref"];
-    let computeTimer = 0,
-        analyseTimer = 0,
+    let analyseTimer = 0,
         submitPending = false,
         lastPhysKey = "";
 
@@ -539,12 +543,14 @@
             return;
         }
         lastPhysKey = k;
-        clearTimeout(computeTimer);
+
+
+        if (submitPending) return;
         submitPending = true;
-        computeTimer = setTimeout(() => {
+        setTimeout(() => {
             submitPending = false;
             submit(makeJob());
-        }, 40);
+        }, 12);
     }
 
     function makeJob() {
@@ -641,6 +647,10 @@
         };
     }
 
+    let aperture = {
+        key: ""
+    };
+
     function analyse() {
         if (!cur) return;
         const {
@@ -655,16 +665,25 @@
             full: st.view === "full"
         });
         cur.view = cropView(cur.viewFull, st.zoom);
-        const N = job.N,
-            amp = new Float64Array(N * N),
-            ph = new Float64Array(N * N);
-        for (let i = 0; i < N * N; i++) {
-            const a = Math.hypot(field.re[i], field.im[i]);
-            amp[i] = a;
-            ph[i] = a > 1e-3 ? Math.atan2(field.im[i], field.re[i]) : NaN;
+        const apKey = JSON.stringify([job.spec, job.N, job.L]);
+        const sameAperture = apKey === aperture.key;
+        if (!sameAperture) {
+            const N = job.N,
+                amp = new Float64Array(N * N),
+                ph = new Float64Array(N * N);
+            for (let i = 0; i < N * N; i++) {
+                const a = Math.hypot(field.re[i], field.im[i]);
+                amp[i] = a;
+                ph[i] = a > 1e-3 ? Math.atan2(field.im[i], field.re[i]) : NaN;
+            }
+            aperture = {
+                key: apKey,
+                amp,
+                ph
+            };
         }
-        cur.apAmp = amp;
-        cur.apPhase = ph;
+        cur.apAmp = aperture.amp;
+        cur.apPhase = aperture.ph;
 
         const nf = cur.info.NF;
         cur.refNote = "";
@@ -674,7 +693,12 @@
             cur.refNote = "hidden: N_F = " + nf.toPrecision(3) + " > 1 (Fresnel regime)";
         }
         clampCursor();
-        redrawAll();
+
+        if (!sameAperture || st.apView !== aperture.view) apC.redraw();
+        aperture.view = st.apView;
+        intC.redraw();
+        phC.redraw();
+        cutC.redraw();
         updateReadouts();
     }
 
@@ -1076,13 +1100,6 @@
         ctx.restore();
     }
 
-    function redrawAll() {
-        apC.redraw();
-        intC.redraw();
-        phC.redraw();
-        cutC.redraw();
-    }
-
 
     const descAp = UI.describeCanvas($("apCanvas"), "Aperture amplitude map.", {
         label: "Aperture transmittance map (editable with the brush)"
@@ -1249,6 +1266,7 @@
             N = g.N,
             sp = cur.job.spec;
         const illum = sp.illum === "gauss" ? Math.exp(-(s.x * s.x + s.y * s.y) / (sp.w * sp.w)) : 1;
+        aperture.key = "";
         P.applyStroke(cur.field.re, cur.field.im, g, Object.assign({}, s, {
             t: s.t * illum
         }), 2);
@@ -1399,7 +1417,7 @@
             tool: "probe"
         });
         presetHost.querySelectorAll(".preset-option").forEach((b) => b.classList.toggle("active", b.dataset.preset === p.id));
-        $("presetNote").textContent = "Expected: " + p.note;
+        $("presetNote").textContent = p.note;
         updateStrokeInfo();
         updateLabels();
         url.update();
@@ -1423,6 +1441,67 @@
         });
         applyPreset(PRESETS[0]);
     });
+
+
+
+    const flyBtn = $("flyBtn"),
+        zRange = $("zSlider");
+
+
+    function flyRange() {
+        const st = readState();
+        let near = 0.01,
+            far = 2;
+        if (st.shape === "zonePlate") {
+            near = st.f / 4;
+            far = st.f * 2;
+        } else {
+            const a = P.apertureHalfWidth(makeJob().spec);
+            if (Number.isFinite(a)) {
+                const direct = st.method === "fraunhofer" || st.method === "fresnel";
+                near = a * a / (st.lambda * (direct ? 1 : 30));
+                far = a * a / (st.lambda * (direct ? 0.005 : 0.3));
+            }
+        }
+        const clamp = (v) => Math.max(Number(zRange.min), Math.min(Number(zRange.max), v));
+        const lo = clamp(lg(near));
+        return [lo, Math.max(clamp(lg(far)), clamp(lo + 1))];
+    }
+
+    let fly = null;
+    const flyLoop = UI.createLoop((dt) => {
+        fly.t += dt;
+
+        if (running || pending || submitPending) return;
+        const [lo, hi] = fly.range;
+        zRange.value = String(window.OpticsLab.pingPong(lo, hi, fly.from, 9, fly.t));
+        zRange.dispatchEvent(new Event("input", {
+            bubbles: true
+        }));
+    }, {
+        onChange: (on) => {
+            flyBtn.textContent = on ? "Stop" : "Fly along z";
+            flyBtn.setAttribute("aria-pressed", String(on));
+        }
+    });
+    flyBtn.addEventListener("click", () => {
+        if (flyLoop.isRunning()) return flyLoop.stop();
+        window.OpticsLab.stopMotion();
+        const range = flyRange();
+        fly = {
+            t: 0,
+            range,
+            from: Math.max(range[0], Math.min(range[1], Number(zRange.value)))
+        };
+        flyLoop.start();
+    });
+
+    ["pointerdown", "click"].forEach((type) => document.addEventListener(type, (e) => {
+        if (e.target.closest && e.target.closest(".options-sidebar input, .options-sidebar select, .options-sidebar button, [data-guide], #apCanvas")) flyLoop.stop();
+    }, true));
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab" && e.target.closest && e.target.closest(".options-sidebar input, .options-sidebar select")) flyLoop.stop();
+    }, true);
 
     UI.addExportBar($("exportHost"), {
         name: "aperture-propagation",
@@ -1457,7 +1536,7 @@
 
     const initial = toControls(BASE);
     ctl.set(initial);
-    $("presetNote").textContent = "Expected: " + PRESETS[0].note;
+    $("presetNote").textContent = PRESETS[0].note;
     presetHost.querySelector('[data-preset="circFresnel"]').classList.add("active");
     updateStrokeInfo();
     updateLabels();

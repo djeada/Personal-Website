@@ -1,73 +1,81 @@
-/*
- * Graphs tool, Network mode: nodes and edges instead of the grid.
- *
- * This file is separate from app.js (the grid). It adds a Grid / Network switch,
- * its own canvas, a data panel under the graph and its own sidebar cards. The
- * page's Start / Pause / Step / Reset buttons drive whichever view is showing.
- *
- * Every algorithm is run once, up front, into a list of frames. Step, Back,
- * Play and Reset only move through that list, so any state is reproducible:
- * the same URL and the same number of steps always show the same picture.
- *
- * URL parameters (all optional):
- *   mode=network        open in Network mode (otherwise the grid opens)
- *   preset=NAME         course-schedule | course-schedule-cycle | diamond | diamond-cycle |
- *                       network-delay | cheapest-flights | floyd | square | triangle |
- *                       two-piece | flowers | mst | points
- *   algo=NAME           kahn | dfs3 | dijkstra | bellman-ford | floyd | bipartite | greedy |
- *                       kruskal | prim   (defaults to the preset's own algorithm)
- *   src=LABEL           start node (Dijkstra, Bellman-Ford, Prim, DFS)
- *   k=1                 Bellman-Ford stops (k + 1 passes)
- *   copy=0              Bellman-Ford without the copied row (shows the wrong answer)
- *   build=1             Kahn: start with no arrows and draw one per pair
- *   colors=2            DFS: plain visited / unvisited instead of white / gray / black
- *   edges=0>1:4,1-2     a custom graph ("a>b" directed, "a-b" undirected, ":w" weight)
- *   steps=N | end       jump N steps in (or to the end) as soon as the page loads
- *   speed=5             1..10, shared with the grid
- *
- * For recorders: #network-canvas carries data-state (idle | running | paused | done),
- * data-algorithm, data-preset, data-step, data-steps and data-result; #search-status
- * shows the step's one-line trace. window.GraphsDebug.network (also
- * window.GraphsNetwork) has step(n), back(n), goto(i), end(), reset(), play(),
- * pause(), load({...}) and state(), which returns the current frame as plain data.
- */
-(function () {
+(function() {
     "use strict";
 
     const INF = Infinity;
     const TWEEN_MS = 240;
 
-    // ------------------------------------------------------------------ presets
+
 
     const PRESETS = {
         "course-schedule": {
             title: "Course Schedule",
             algo: "kahn",
             directed: true,
-            nodes: [["0", .05, .5], ["1", .33, .14], ["2", .33, .86], ["3", .6, .5], ["4", .93, .3], ["5", .66, .94]],
-            // LeetCode pairs [a, b]: take b before a, so the arrow is b -> a.
-            pairs: [[1, 0], [2, 0], [3, 1], [3, 2], [4, 3], [5, 2]]
+            nodes: [
+                ["0", .05, .5],
+                ["1", .33, .14],
+                ["2", .33, .86],
+                ["3", .6, .5],
+                ["4", .93, .3],
+                ["5", .66, .94]
+            ],
+
+            pairs: [
+                [1, 0],
+                [2, 0],
+                [3, 1],
+                [3, 2],
+                [4, 3],
+                [5, 2]
+            ]
         },
         "course-schedule-cycle": {
             title: "Course Schedule with a cycle",
             algo: "kahn",
             directed: true,
-            nodes: [["0", .05, .5], ["1", .33, .14], ["2", .33, .86], ["3", .6, .5], ["4", .93, .3], ["5", .66, .94]],
-            pairs: [[1, 0], [2, 0], [3, 1], [3, 2], [4, 3], [5, 2], [1, 4]],
-            bends: { "4>1": .16 }
+            nodes: [
+                ["0", .05, .5],
+                ["1", .33, .14],
+                ["2", .33, .86],
+                ["3", .6, .5],
+                ["4", .93, .3],
+                ["5", .66, .94]
+            ],
+            pairs: [
+                [1, 0],
+                [2, 0],
+                [3, 1],
+                [3, 2],
+                [4, 3],
+                [5, 2],
+                [1, 4]
+            ],
+            bends: {
+                "4>1": .16
+            }
         },
         "diamond": {
             title: "Directed diamond",
             algo: "dfs3",
             directed: true,
-            nodes: [["A", .5, .06], ["B", .26, .5], ["C", .74, .5], ["D", .5, .94]],
+            nodes: [
+                ["A", .5, .06],
+                ["B", .26, .5],
+                ["C", .74, .5],
+                ["D", .5, .94]
+            ],
             edges: ["A>B", "A>C", "B>D", "C>D"]
         },
         "diamond-cycle": {
             title: "Diamond plus D to A",
             algo: "dfs3",
             directed: true,
-            nodes: [["A", .5, .06], ["B", .26, .5], ["C", .74, .5], ["D", .5, .94]],
+            nodes: [
+                ["A", .5, .06],
+                ["B", .26, .5],
+                ["C", .74, .5],
+                ["D", .5, .94]
+            ],
             edges: ["A>B", "A>C", "B>D", "C>D", "D>A"]
         },
         "network-delay": {
@@ -76,7 +84,13 @@
             directed: true,
             weighted: true,
             src: "1",
-            nodes: [["1", .05, .5], ["2", .45, .1], ["3", .45, .9], ["4", .93, .1], ["5", .93, .9]],
+            nodes: [
+                ["1", .05, .5],
+                ["2", .45, .1],
+                ["3", .45, .9],
+                ["4", .93, .1],
+                ["5", .93, .9]
+            ],
             edges: ["1>2:1", "1>3:7", "2>3:3", "2>4:4", "3>5:2", "4>5:3"]
         },
         "cheapest-flights": {
@@ -87,41 +101,76 @@
             src: "0",
             dst: "3",
             k: 1,
-            nodes: [["0", .05, .55], ["1", .36, .1], ["2", .6, .82], ["3", .95, .4]],
-            // Order matters: 1 -> 2 is read before 2 -> 3, so without the copy the
-            // second pass chains both flights.
+            nodes: [
+                ["0", .05, .55],
+                ["1", .36, .1],
+                ["2", .6, .82],
+                ["3", .95, .4]
+            ],
+
+
             edges: ["1>2:100", "2>3:100", "0>1:100", "0>2:300"]
         },
         "floyd": {
             title: "Five cities, all pairs",
             algo: "floyd",
             weighted: true,
-            nodes: [["0", .07, .42], ["1", .5, .07], ["2", .5, .55], ["3", .93, .42], ["4", .5, .95]],
+            nodes: [
+                ["0", .07, .42],
+                ["1", .5, .07],
+                ["2", .5, .55],
+                ["3", .93, .42],
+                ["4", .5, .95]
+            ],
             edges: ["0-1:3", "1-2:1", "2-3:2", "3-4:1", "0-4:2", "1-3:5", "0-2:7"]
         },
         "square": {
             title: "Square",
             algo: "bipartite",
-            nodes: [["0", .3, .1], ["1", .7, .1], ["2", .7, .9], ["3", .3, .9]],
+            nodes: [
+                ["0", .3, .1],
+                ["1", .7, .1],
+                ["2", .7, .9],
+                ["3", .3, .9]
+            ],
             edges: ["0-1", "1-2", "2-3", "3-0"]
         },
         "triangle": {
             title: "Triangle",
             algo: "bipartite",
-            nodes: [["0", .5, .08], ["1", .27, .9], ["2", .73, .9]],
+            nodes: [
+                ["0", .5, .08],
+                ["1", .27, .9],
+                ["2", .73, .9]
+            ],
             edges: ["0-1", "0-2", "1-2"]
         },
         "two-piece": {
             title: "Two pieces",
             algo: "bipartite",
-            nodes: [["0", .06, .12], ["1", .36, .12], ["2", .36, .88], ["3", .06, .88], ["4", .78, .1], ["5", .6, .9], ["6", .96, .9]],
+            nodes: [
+                ["0", .06, .12],
+                ["1", .36, .12],
+                ["2", .36, .88],
+                ["3", .06, .88],
+                ["4", .78, .1],
+                ["5", .6, .9],
+                ["6", .96, .9]
+            ],
             edges: ["0-1", "1-2", "2-3", "3-0", "4-5", "4-6", "5-6"]
         },
         "flowers": {
             title: "Flower Planting",
             algo: "greedy",
-            // A prism: every garden has exactly 3 neighbours, and greedy in label order needs the 4th type.
-            nodes: [["1", .5, .04], ["2", .1, .95], ["3", .9, .95], ["4", .5, .38], ["5", .36, .72], ["6", .64, .72]],
+
+            nodes: [
+                ["1", .5, .04],
+                ["2", .1, .95],
+                ["3", .9, .95],
+                ["4", .5, .38],
+                ["5", .36, .72],
+                ["6", .64, .72]
+            ],
             edges: ["1-2", "1-3", "2-3", "1-4", "2-5", "3-6", "4-5", "4-6", "5-6"]
         },
         "mst": {
@@ -129,41 +178,115 @@
             algo: "kruskal",
             weighted: true,
             src: "A",
-            nodes: [["A", .05, .5], ["B", .27, .07], ["C", .73, .07], ["D", .95, .5], ["E", .73, .93], ["F", .27, .93], ["G", .5, .5]],
+            nodes: [
+                ["A", .05, .5],
+                ["B", .27, .07],
+                ["C", .73, .07],
+                ["D", .95, .5],
+                ["E", .73, .93],
+                ["F", .27, .93],
+                ["G", .5, .5]
+            ],
             edges: ["A-B:4", "B-C:3", "C-D:7", "D-E:6", "E-F:9", "F-A:11", "C-G:1", "B-G:2", "A-G:5", "E-G:8", "F-G:10", "D-G:12"]
         },
         "points": {
             title: "Connect All Points",
             algo: "prim",
             weighted: true,
-            // LeetCode 1584 example: Manhattan distance between every pair, answer 20.
-            points: [[0, 0], [2, 2], [3, 10], [5, 2], [7, 0]]
+
+            points: [
+                [0, 0],
+                [2, 2],
+                [3, 10],
+                [5, 2],
+                [7, 0]
+            ]
         }
     };
 
     const ALGOS = {
-        kahn: { name: "Kahn's algorithm (topological sort)", short: "Kahn", needs: "directed", preset: "course-schedule" },
-        dfs3: { name: "DFS cycle check (three colors)", short: "DFS 3-color", needs: "directed", preset: "diamond" },
-        dijkstra: { name: "Dijkstra (min-heap)", short: "Dijkstra", needs: "any", preset: "network-delay" },
-        "bellman-ford": { name: "Bellman-Ford, at most k stops", short: "Bellman-Ford", needs: "directed", preset: "cheapest-flights" },
-        floyd: { name: "Floyd-Warshall (all pairs)", short: "Floyd-Warshall", needs: "any", preset: "floyd" },
-        bipartite: { name: "Bipartite check (BFS 2-coloring)", short: "Bipartite", needs: "undirected", preset: "square" },
-        greedy: { name: "Greedy coloring", short: "Greedy color", needs: "undirected", preset: "flowers" },
-        kruskal: { name: "Kruskal (MST, union-find)", short: "Kruskal", needs: "undirected", preset: "mst" },
-        prim: { name: "Prim (MST, min-heap)", short: "Prim", needs: "undirected", preset: "mst" }
+        kahn: {
+            name: "Kahn's algorithm (topological sort)",
+            short: "Kahn",
+            needs: "directed",
+            preset: "course-schedule"
+        },
+        dfs3: {
+            name: "DFS cycle check (three colors)",
+            short: "DFS 3-color",
+            needs: "directed",
+            preset: "diamond"
+        },
+        dijkstra: {
+            name: "Dijkstra (min-heap)",
+            short: "Dijkstra",
+            needs: "any",
+            preset: "network-delay"
+        },
+        "bellman-ford": {
+            name: "Bellman-Ford, at most k stops",
+            short: "Bellman-Ford",
+            needs: "directed",
+            preset: "cheapest-flights"
+        },
+        floyd: {
+            name: "Floyd-Warshall (all pairs)",
+            short: "Floyd-Warshall",
+            needs: "any",
+            preset: "floyd"
+        },
+        bipartite: {
+            name: "Bipartite check (BFS 2-coloring)",
+            short: "Bipartite",
+            needs: "undirected",
+            preset: "square"
+        },
+        greedy: {
+            name: "Greedy coloring",
+            short: "Greedy color",
+            needs: "undirected",
+            preset: "flowers"
+        },
+        kruskal: {
+            name: "Kruskal (MST, union-find)",
+            short: "Kruskal",
+            needs: "undirected",
+            preset: "mst"
+        },
+        prim: {
+            name: "Prim (MST, min-heap)",
+            short: "Prim",
+            needs: "undirected",
+            preset: "mst"
+        }
     };
 
     const ALGO_ALIASES = {
-        topo: "kahn", topological: "kahn", "three-color": "dfs3", "dfs-cycle": "dfs3", cycle: "dfs3",
-        bf: "bellman-ford", bellman: "bellman-ford", "bellman-ford-k": "bellman-ford",
-        "floyd-warshall": "floyd", fw: "floyd", "2-color": "bipartite", coloring: "greedy", greedy_coloring: "greedy",
+        topo: "kahn",
+        topological: "kahn",
+        "three-color": "dfs3",
+        "dfs-cycle": "dfs3",
+        cycle: "dfs3",
+        bf: "bellman-ford",
+        bellman: "bellman-ford",
+        "bellman-ford-k": "bellman-ford",
+        "floyd-warshall": "floyd",
+        fw: "floyd",
+        "2-color": "bipartite",
+        coloring: "greedy",
+        greedy_coloring: "greedy",
         mst: "kruskal"
     };
 
     function parseEdgeSpec(spec) {
         const match = /^\s*([\w()]+)\s*([>-])\s*([\w()]+)\s*(?::\s*(-?\d+))?\s*$/.exec(spec);
         if (!match) return null;
-        return { a: match[1], b: match[3], directed: match[2] === ">", w: match[4] === undefined ? 1 : Number(match[4]) };
+        return {
+            a: match[1],
+            b: match[3],
+            directed: match[2] === ">",
+            w: match[4] === undefined ? 1 : Number(match[4])
+        };
     }
 
     function circleLayout(labels) {
@@ -178,7 +301,8 @@
         let nodeDefs = def.nodes;
         let specs = def.edges;
         if (def.points) {
-            const xs = def.points.map((p) => p[0]), ys = def.points.map((p) => p[1]);
+            const xs = def.points.map((p) => p[0]),
+                ys = def.points.map((p) => p[1]);
             const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
             nodeDefs = def.points.map(([x, y], i) => [String(i), (x - x0) / Math.max(1, x1 - x0), 1 - (y - y0) / Math.max(1, y1 - y0)]);
             specs = [];
@@ -190,15 +314,27 @@
             }
         }
         if (!specs && def.pairs) specs = def.pairs.map(([a, b]) => `${b}>${a}`);
-        const nodes = nodeDefs.map(([label, x, y], id) => ({ id, label: String(label), x, y }));
+        const nodes = nodeDefs.map(([label, x, y], id) => ({
+            id,
+            label: String(label),
+            x,
+            y
+        }));
         const byLabel = new Map(nodes.map((node) => [node.label, node.id]));
         const edges = [];
         (specs || []).forEach((spec) => {
             const parsed = parseEdgeSpec(spec);
             if (!parsed || !byLabel.has(parsed.a) || !byLabel.has(parsed.b)) return;
-            const from = byLabel.get(parsed.a), to = byLabel.get(parsed.b);
+            const from = byLabel.get(parsed.a),
+                to = byLabel.get(parsed.b);
             const keyText = `${parsed.a}${parsed.directed ? ">" : "-"}${parsed.b}`;
-            edges.push({ id: edges.length, from, to, w: parsed.w, bend: (def.bends && def.bends[keyText]) || 0 });
+            edges.push({
+                id: edges.length,
+                from,
+                to,
+                w: parsed.w,
+                bend: (def.bends && def.bends[keyText]) || 0
+            });
         });
         const find = (label, fallback) => (label !== undefined && byLabel.has(String(label)) ? byLabel.get(String(label)) : fallback);
         return {
@@ -221,7 +357,9 @@
         const parsed = specs.map(parseEdgeSpec).filter(Boolean);
         if (!parsed.length) return null;
         const labels = [];
-        parsed.forEach((e) => [e.a, e.b].forEach((l) => { if (!labels.includes(l)) labels.push(l); }));
+        parsed.forEach((e) => [e.a, e.b].forEach((l) => {
+            if (!labels.includes(l)) labels.push(l);
+        }));
         const numeric = labels.every((l) => /^\d+$/.test(l));
         if (numeric) labels.sort((a, b) => Number(a) - Number(b));
         return buildGraph("custom", {
@@ -237,7 +375,7 @@
         return g.edges.map((e) => `${g.nodes[e.from].label}${g.directed ? ">" : "-"}${g.nodes[e.to].label}${g.weighted || e.w !== 1 ? ":" + e.w : ""}`).join(",");
     }
 
-    // ------------------------------------------------------------------ helpers
+
 
     const fmt = (v) => (v === INF || v === null || v === undefined ? "inf" : String(v));
     const plain = (v) => (v === INF ? null : v);
@@ -247,8 +385,14 @@
     function outEdges(g) {
         const out = g.nodes.map(() => []);
         g.edges.forEach((e) => {
-            out[e.from].push({ e, to: e.to });
-            if (!g.directed) out[e.to].push({ e, to: e.from });
+            out[e.from].push({
+                e,
+                to: e.to
+            });
+            if (!g.directed) out[e.to].push({
+                e,
+                to: e.from
+            });
         });
         return out;
     }
@@ -256,14 +400,20 @@
     function undirectedAdj(g) {
         const adj = g.nodes.map(() => []);
         g.edges.forEach((e) => {
-            adj[e.from].push({ e, to: e.to });
-            if (e.from !== e.to) adj[e.to].push({ e, to: e.from });
+            adj[e.from].push({
+                e,
+                to: e.to
+            });
+            if (e.from !== e.to) adj[e.to].push({
+                e,
+                to: e.from
+            });
         });
         return adj;
     }
 
-    // Records a run as a list of frames. Node and edge states persist from frame
-    // to frame; "ring" (current node) and "hot" (edges touched this step) do not.
+
+
     class Trace {
         constructor(g) {
             this.g = g;
@@ -271,12 +421,18 @@
             this.ns = {};
             this.es = {};
         }
-        node(id, props) { this.ns[id] = Object.assign({}, this.ns[id], props); }
-        edge(id, props) { this.es[id] = Object.assign({}, this.es[id], props); }
+        node(id, props) {
+            this.ns[id] = Object.assign({}, this.ns[id], props);
+        }
+        edge(id, props) {
+            this.es[id] = Object.assign({}, this.es[id], props);
+        }
         push(status, opts = {}) {
             const clone = (map) => {
                 const out = {};
-                Object.keys(map).forEach((key) => { out[key] = Object.assign({}, map[key]); });
+                Object.keys(map).forEach((key) => {
+                    out[key] = Object.assign({}, map[key]);
+                });
                 return out;
             };
             this.frames.push({
@@ -297,7 +453,7 @@
     const L = (g, id) => g.nodes[id].label;
     const edgeKey = (g, e, from = e.from, to = e.to) => `${L(g, from)}${g.directed ? ">" : "-"}${L(g, to)}`;
 
-    // ------------------------------------------------------------------ Kahn
+
 
     function runKahn(g, opt) {
         const t = new Trace(g);
@@ -334,8 +490,24 @@
                     tone: tones[node.id] || (tones.left && !order.includes(node.id) ? "target" : "") || (showIndeg && indeg[node.id] === 0 && !order.includes(node.id) ? "zero" : (order.includes(node.id) ? "muted" : ""))
                 }))
             });
-            rows.push({ label: "queue", note: "front at the left", cells: queue.map((id) => ({ v: L(g, id), tone: "queued" })), empty: "empty" });
-            rows.push({ label: "order", note: `${order.length} of ${n}`, cells: order.map((id, i) => ({ v: L(g, id), tone: i === order.length - 1 && tones.justOut ? "current" : "done" })), empty: "-" });
+            rows.push({
+                label: "queue",
+                note: "front at the left",
+                cells: queue.map((id) => ({
+                    v: L(g, id),
+                    tone: "queued"
+                })),
+                empty: "empty"
+            });
+            rows.push({
+                label: "order",
+                note: `${order.length} of ${n}`,
+                cells: order.map((id, i) => ({
+                    v: L(g, id),
+                    tone: i === order.length - 1 && tones.justOut ? "current" : "done"
+                })),
+                empty: "-"
+            });
             return rows;
         };
         const data = (extra = {}) => Object.assign({
@@ -343,49 +515,86 @@
             queue: queue.map((id) => L(g, id)),
             indegree: showIndeg ? Object.fromEntries(g.nodes.map((node) => [node.label, indeg[node.id]])) : null
         }, extra);
-        const tag = (id) => t.node(id, { tag: String(indeg[id]), tagTone: indeg[id] === 0 ? "zero" : "" });
+        const tag = (id) => t.node(id, {
+            tag: String(indeg[id]),
+            tagTone: indeg[id] === 0 ? "zero" : ""
+        });
 
-        if (build) g.edges.forEach((e) => t.edge(e.id, { state: "hidden" }));
+        if (build) g.edges.forEach((e) => t.edge(e.id, {
+            state: "hidden"
+        }));
         t.push(build ?
             `${g.title}: ${plural(n, "course")}, ${plural(pairs.length, "pair")}. Each pair [a, b] means take b first, so the arrow goes b to a.` :
-            `${g.title}: ${plural(n, noun)}, ${plural(g.edges.length, "arrow")}. Press Step to count indegrees.`, { panel: panel(), data: data() });
+            `${g.title}: ${plural(n, noun)}, ${plural(g.edges.length, "arrow")}. Press Step to count indegrees.`, {
+                panel: panel(),
+                data: data()
+            });
 
         if (build) {
             pairs.forEach(([a, b], i) => {
                 pairCurrent = i;
                 pairsRead = i + 1;
                 const e = g.edges[i];
-                if (i > 0) t.edge(g.edges[i - 1].id, { state: "" });
-                t.edge(e.id, { state: "" });
+                if (i > 0) t.edge(g.edges[i - 1].id, {
+                    state: ""
+                });
+                t.edge(e.id, {
+                    state: ""
+                });
                 t.push(`Pair [${a}, ${b}]: take ${b} before ${a}, so the arrow goes from ${b} to ${a}.`, {
-                    panel: panel(), data: data(), hot: { [e.id]: "new" }, ring: []
+                    panel: panel(),
+                    data: data(),
+                    hot: {
+                        [e.id]: "new"
+                    },
+                    ring: []
                 });
             });
             pairCurrent = -1;
         }
 
-        g.edges.forEach((e) => { indeg[e.to] += 1; });
+        g.edges.forEach((e) => {
+            indeg[e.to] += 1;
+        });
         showIndeg = true;
         g.nodes.forEach((node) => tag(node.id));
         const zeros = g.nodes.filter((node) => indeg[node.id] === 0).map((node) => node.label);
-        t.push(`Count the arrows coming into each node: that is its indegree. Indegree 0: ${zeros.length ? listText(zeros) : "none"}.`, { panel: panel(), data: data() });
+        t.push(`Count the arrows coming into each node: that is its indegree. Indegree 0: ${zeros.length ? listText(zeros) : "none"}.`, {
+            panel: panel(),
+            data: data()
+        });
 
         queue = g.nodes.filter((node) => indeg[node.id] === 0).map((node) => node.id);
-        queue.forEach((id) => t.node(id, { state: "queued" }));
+        queue.forEach((id) => t.node(id, {
+            state: "queued"
+        }));
         t.push(queue.length ?
             `Queue every node with indegree 0: ${listText(queue.map((id) => L(g, id)))}. Everything else waits.` :
-            "No node has indegree 0, so the queue starts empty.", { panel: panel(), data: data() });
+            "No node has indegree 0, so the queue starts empty.", {
+                panel: panel(),
+                data: data()
+            });
 
         while (queue.length) {
             const u = queue.shift();
             order.push(u);
-            t.node(u, { state: "done", tag: null });
+            t.node(u, {
+                state: "done",
+                tag: null
+            });
             const hot = {};
-            const tones = { justOut: true };
+            const tones = {
+                justOut: true
+            };
             const joined = [];
             const counted = [];
-            out[u].forEach(({ e, to }) => {
-                t.edge(e.id, { state: "used" });
+            out[u].forEach(({
+                e,
+                to
+            }) => {
+                t.edge(e.id, {
+                    state: "used"
+                });
                 hot[e.id] = "used";
                 indeg[to] -= 1;
                 tag(to);
@@ -394,47 +603,65 @@
                 if (indeg[to] === 0) {
                     queue.push(to);
                     joined.push(L(g, to));
-                    t.node(to, { state: "queued" });
+                    t.node(to, {
+                        state: "queued"
+                    });
                 }
             });
             let text = `Take ${L(g, u)} from the queue and add it to the order.`;
             if (out[u].length) text += ` Remove its arrows. Indegree of ${counted.join(", ")}.`;
             else text += " It has no outgoing arrows.";
             if (joined.length) text += ` ${listText(joined)} ${joined.length === 1 ? "reaches" : "reach"} 0 and ${joined.length === 1 ? "joins" : "join"} the queue.`;
-            t.push(text, { panel: panel(tones), data: data(), ring: [u], hot });
+            t.push(text, {
+                panel: panel(tones),
+                data: data(),
+                ring: [u],
+                hot
+            });
         }
 
         const leftover = g.nodes.filter((node) => !order.includes(node.id)).map((node) => node.id);
-        leftover.forEach((id) => t.node(id, { state: "rejected" }));
+        leftover.forEach((id) => t.node(id, {
+            state: "rejected"
+        }));
         g.edges.forEach((e) => {
-            if (leftover.includes(e.from) && leftover.includes(e.to)) t.edge(e.id, { state: "cycle" });
+            if (leftover.includes(e.from) && leftover.includes(e.to)) t.edge(e.id, {
+                state: "cycle"
+            });
         });
         const ok = leftover.length === 0;
         const status = ok ?
             `Queue empty. ${order.length} of ${n} ${noun}s in the order: a valid schedule.` :
             `Queue empty. ${order.length} of ${n} ${noun}s in the order: cycle. ${listText(leftover.map((id) => L(g, id)))} never reach indegree 0.`;
         t.push(status, {
-            panel: panel({ left: !ok }),
-            data: data({ leftover: leftover.map((id) => L(g, id)), cycle: !ok }),
+            panel: panel({
+                left: !ok
+            }),
+            data: data({
+                leftover: leftover.map((id) => L(g, id)),
+                cycle: !ok
+            }),
             result: order.map((id) => L(g, id)).join(",") + (ok ? "" : " cycle"),
             done: true
         });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ DFS, three colors
+
 
     function runDfs3(g, opt) {
         const t = new Trace(g);
         const three = opt.colors !== 2;
         const out = outEdges(g);
         const n = g.nodes.length;
-        const color = Array(n).fill(0); // 0 white, 1 gray, 2 black
+        const color = Array(n).fill(0);
         const parent = Array(n).fill(-1);
         const finished = [];
         const path = [];
         const names = three ? ["white", "gray", "black"] : ["not visited", "visited", "visited"];
-        const paint = (id) => t.node(id, { state: three ? ["", "gray", "black"][color[id]] : (color[id] ? "done" : "") });
+        const paint = (id) => t.node(id, {
+            state: three ? ["", "gray", "black"][color[id]] : (color[id] ? "done" : "")
+        });
 
         const panel = () => {
             const rows = [{
@@ -448,10 +675,21 @@
             }, {
                 label: three ? "on the path" : "call stack",
                 note: three ? "gray nodes, open calls" : "",
-                cells: path.map((id) => ({ v: L(g, id), tone: three ? "gray" : "queued" })),
+                cells: path.map((id) => ({
+                    v: L(g, id),
+                    tone: three ? "gray" : "queued"
+                })),
                 empty: "empty"
             }];
-            if (three) rows.push({ label: "finished", note: "black, in order", cells: finished.map((id) => ({ v: L(g, id), tone: "black" })), empty: "-" });
+            if (three) rows.push({
+                label: "finished",
+                note: "black, in order",
+                cells: finished.map((id) => ({
+                    v: L(g, id),
+                    tone: "black"
+                })),
+                empty: "-"
+            });
             return rows;
         };
         const data = (extra = {}) => Object.assign({
@@ -463,7 +701,10 @@
 
         t.push(three ?
             `${g.title}. White: not visited. Gray: its call is open. Black: finished.` :
-            `${g.title}. DFS marks each node visited, like the undirected cycle test.`, { panel: panel(), data: data() });
+            `${g.title}. DFS marks each node visited, like the undirected cycle test.`, {
+                panel: panel(),
+                data: data()
+            });
 
         const starts = [g.src].concat(g.nodes.map((node) => node.id).filter((id) => id !== g.src));
         for (const s of starts) {
@@ -471,51 +712,95 @@
             color[s] = 1;
             path.push(s);
             paint(s);
-            t.push(three ? `Visit ${L(g, s)}: it turns gray, its call is open.` : `Visit ${L(g, s)} and mark it visited.`, { panel: panel(), data: data(), ring: [s] });
-            const stack = [{ u: s, i: 0 }];
+            t.push(three ? `Visit ${L(g, s)}: it turns gray, its call is open.` : `Visit ${L(g, s)} and mark it visited.`, {
+                panel: panel(),
+                data: data(),
+                ring: [s]
+            });
+            const stack = [{
+                u: s,
+                i: 0
+            }];
             while (stack.length) {
                 const top = stack[stack.length - 1];
                 const u = top.u;
                 if (top.i < out[u].length) {
-                    const { e, to: v } = out[u][top.i++];
+                    const {
+                        e,
+                        to: v
+                    } = out[u][top.i++];
                     if (color[v] === 0) {
                         color[v] = 1;
                         parent[v] = u;
                         path.push(v);
                         paint(v);
-                        t.edge(e.id, { state: "tree" });
+                        t.edge(e.id, {
+                            state: "tree"
+                        });
                         t.push(three ?
                             `${L(g, u)} to ${L(g, v)}: ${L(g, v)} is white. Go deeper, ${L(g, v)} turns gray.` :
-                            `${L(g, u)} to ${L(g, v)}: not visited yet. Go deeper and mark it.`, { panel: panel(), data: data(), ring: [v], hot: { [e.id]: "active" } });
-                        stack.push({ u: v, i: 0 });
+                            `${L(g, u)} to ${L(g, v)}: not visited yet. Go deeper and mark it.`, {
+                                panel: panel(),
+                                data: data(),
+                                ring: [v],
+                                hot: {
+                                    [e.id]: "active"
+                                }
+                            });
+                        stack.push({
+                            u: v,
+                            i: 0
+                        });
                     } else if (color[v] === 1 && three) {
-                        t.edge(e.id, { state: "conflict" });
+                        t.edge(e.id, {
+                            state: "conflict"
+                        });
                         const from = path.indexOf(v);
                         const loop = path.slice(from);
                         const outlineIds = loop.concat([v]);
                         t.push(`${L(g, u)} to ${L(g, v)}: ${L(g, v)} is gray, still on the path ${listText(path.map((id) => L(g, id)))}. That arrow closes a cycle.`, {
                             panel: panel(),
-                            data: data({ cycleEdge: edgeKey(g, e), cycle: true, cycleNodes: loop.map((id) => L(g, id)) }),
+                            data: data({
+                                cycleEdge: edgeKey(g, e),
+                                cycle: true,
+                                cycleNodes: loop.map((id) => L(g, id))
+                            }),
                             ring: [v],
-                            hot: { [e.id]: "conflict" },
+                            hot: {
+                                [e.id]: "conflict"
+                            },
                             outline: outlineIds,
                             result: `cycle ${edgeKey(g, e)}`,
                             done: true
                         });
                         return t.frames;
                     } else if (three) {
-                        t.edge(e.id, { state: "checked" });
+                        t.edge(e.id, {
+                            state: "checked"
+                        });
                         t.push(`${L(g, u)} to ${L(g, v)}: ${L(g, v)} is black, already finished. Reaching a black node is fine: no cycle.`, {
-                            panel: panel(), data: data(), ring: [u], hot: { [e.id]: "checked" }
+                            panel: panel(),
+                            data: data(),
+                            ring: [u],
+                            hot: {
+                                [e.id]: "checked"
+                            }
                         });
                     } else {
                         const isParent = parent[u] === v;
-                        t.edge(e.id, { state: "seen" });
+                        t.edge(e.id, {
+                            state: "seen"
+                        });
                         t.push(isParent ?
                             `${L(g, u)} to ${L(g, v)}: ${L(g, v)} is the parent. Skip.` :
                             `${L(g, u)} to ${L(g, v)}: ${L(g, v)} is visited and is not ${L(g, u)}'s parent. Yet both arrows point down: no cycle here.`, {
-                            panel: panel(), data: data(), ring: [u], hot: { [e.id]: "seen" }
-                        });
+                                panel: panel(),
+                                data: data(),
+                                ring: [u],
+                                hot: {
+                                    [e.id]: "seen"
+                                }
+                            });
                     }
                 } else {
                     stack.pop();
@@ -525,19 +810,28 @@
                     paint(u);
                     t.push(three ?
                         `${L(g, u)} has no arrows left: finished, it turns black.` :
-                        `${L(g, u)} has no arrows left: return.`, { panel: panel(), data: data(), ring: stack.length ? [stack[stack.length - 1].u] : [] });
+                        `${L(g, u)} has no arrows left: return.`, {
+                            panel: panel(),
+                            data: data(),
+                            ring: stack.length ? [stack[stack.length - 1].u] : []
+                        });
                 }
             }
         }
         t.push(three ?
             "Done. Every node is black and no arrow reached a gray node: no cycle." :
             "Done. Every node is visited. No cycle was reported.", {
-            panel: panel(), data: data({ cycle: false }), result: "no cycle", done: true
-        });
+                panel: panel(),
+                data: data({
+                    cycle: false
+                }),
+                result: "no cycle",
+                done: true
+            });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ Dijkstra
+
 
     function runDijkstra(g) {
         const t = new Trace(g);
@@ -563,12 +857,20 @@
             }))
         }, {
             label: "popped",
-            cells: popped ? [{ v: entry(popped), tone: popped.stale ? "stale" : "current", sub: popped.stale ? "stale, skip" : "final" }] : [],
+            cells: popped ? [{
+                v: entry(popped),
+                tone: popped.stale ? "stale" : "current",
+                sub: popped.stale ? "stale, skip" : "final"
+            }] : [],
             empty: "-"
         }, {
             label: "min-heap",
             note: "sorted, smallest first",
-            cells: heap.map((x) => ({ v: entry(x), tone: x.d > dist[x.v] ? "stale" : (changed[x.v] && x.d === dist[x.v] ? "new" : ""), sub: x.d > dist[x.v] ? "stale" : "" })),
+            cells: heap.map((x) => ({
+                v: entry(x),
+                tone: x.d > dist[x.v] ? "stale" : (changed[x.v] && x.d === dist[x.v] ? "new" : ""),
+                sub: x.d > dist[x.v] ? "stale" : ""
+            })),
             empty: "empty"
         }];
         const data = (extra = {}) => Object.assign({
@@ -577,43 +879,86 @@
             popped: popped ? [popped.d, L(g, popped.v), popped.stale] : null
         }, extra);
         const tagAll = () => g.nodes.forEach((node) => {
-            if (dist[node.id] !== INF) t.node(node.id, { tag: String(dist[node.id]), tagTone: final[node.id] ? "done" : "" });
+            if (dist[node.id] !== INF) t.node(node.id, {
+                tag: String(dist[node.id]),
+                tagTone: final[node.id] ? "done" : ""
+            });
         });
 
-        t.push(`${g.title}: start at ${L(g, g.src)}. Every distance starts at inf.` + (negative ? " Warning: a negative weight breaks Dijkstra." : ""), { panel: panel(), data: data() });
+        t.push(`${g.title}: start at ${L(g, g.src)}. Every distance starts at inf.` + (negative ? " Warning: a negative weight breaks Dijkstra." : ""), {
+            panel: panel(),
+            data: data()
+        });
         dist[g.src] = 0;
-        heap.push({ d: 0, v: g.src, seq: seq++ });
-        t.node(g.src, { state: "queued" });
+        heap.push({
+            d: 0,
+            v: g.src,
+            seq: seq++
+        });
+        t.node(g.src, {
+            state: "queued"
+        });
         tagAll();
-        t.push(`dist[${L(g, g.src)}] = 0. Push (0, ${L(g, g.src)}) onto the heap.`, { panel: panel({ [g.src]: true }), data: data(), ring: [g.src] });
+        t.push(`dist[${L(g, g.src)}] = 0. Push (0, ${L(g, g.src)}) onto the heap.`, {
+            panel: panel({
+                [g.src]: true
+            }),
+            data: data(),
+            ring: [g.src]
+        });
 
         while (heap.length) {
             sortHeap();
             const top = heap.shift();
             if (top.d > dist[top.v]) {
-                popped = { d: top.d, v: top.v, stale: true };
+                popped = {
+                    d: top.d,
+                    v: top.v,
+                    stale: true
+                };
                 t.push(`Pop (${top.d}, ${L(g, top.v)}): ${top.d} > dist[${L(g, top.v)}] = ${dist[top.v]}. Stale entry: skip it.`, {
-                    panel: panel(), data: data({ stale: entry(top) }), ring: [top.v]
+                    panel: panel(),
+                    data: data({
+                        stale: entry(top)
+                    }),
+                    ring: [top.v]
                 });
                 continue;
             }
-            popped = { d: top.d, v: top.v, stale: false };
+            popped = {
+                d: top.d,
+                v: top.v,
+                stale: false
+            };
             const u = top.v;
             final[u] = true;
-            t.node(u, { state: "done" });
-            if (via[u] !== null) t.edge(via[u], { state: "tree" });
+            t.node(u, {
+                state: "done"
+            });
+            if (via[u] !== null) t.edge(via[u], {
+                state: "tree"
+            });
             const hot = {};
             const changed = {};
             const notes = [];
-            out[u].forEach(({ e, to: v }) => {
+            out[u].forEach(({
+                e,
+                to: v
+            }) => {
                 if (final[v]) return;
                 const alt = dist[u] + e.w;
                 if (alt < dist[v]) {
                     const before = dist[v];
                     dist[v] = alt;
                     via[v] = e.id;
-                    heap.push({ d: alt, v, seq: seq++ });
-                    t.node(v, { state: "queued" });
+                    heap.push({
+                        d: alt,
+                        v,
+                        seq: seq++
+                    });
+                    t.node(v, {
+                        state: "queued"
+                    });
                     hot[e.id] = "active";
                     changed[v] = true;
                     notes.push(`${L(g, u)} to ${L(g, v)}: ${dist[u]} + ${e.w} = ${alt} < ${fmt(before)}, push (${alt}, ${L(g, v)})`);
@@ -625,7 +970,10 @@
             sortHeap();
             tagAll();
             t.push(`Pop (${top.d}, ${L(g, u)}): dist[${L(g, u)}] = ${dist[u]} is final.` + (notes.length ? ` ${notes.join(". ")}.` : " No edges to relax."), {
-                panel: panel(changed), data: data(), ring: [u], hot
+                panel: panel(changed),
+                data: data(),
+                ring: [u],
+                hot
             });
         }
         popped = null;
@@ -634,12 +982,17 @@
         t.push(answer >= 0 ?
             `Heap empty. Every distance is final. The largest is ${answer}, so the signal reaches every node at time ${answer}.` :
             `Heap empty. Some node is unreachable, so Network Delay Time is -1.`, {
-            panel: panel(), data: data({ answer }), result: String(answer), done: true
-        });
+                panel: panel(),
+                data: data({
+                    answer
+                }),
+                result: String(answer),
+                done: true
+            });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ Bellman-Ford, at most k stops
+
 
     function bellmanFordCore(g, k, copy) {
         const n = g.nodes.length;
@@ -648,7 +1001,8 @@
         dist[g.src] = 0;
         route[g.src] = [g.src];
         for (let pass = 0; pass <= k; pass++) {
-            const prev = dist.slice(), prevRoute = route.slice();
+            const prev = dist.slice(),
+                prevRoute = route.slice();
             g.edges.forEach((e) => {
                 const from = copy ? prev[e.from] : dist[e.from];
                 if (from !== INF && from + e.w < dist[e.to]) {
@@ -657,7 +1011,10 @@
                 }
             });
         }
-        return { dist, route };
+        return {
+            dist,
+            route
+        };
     }
 
     function runBellmanFord(g, opt) {
@@ -669,7 +1026,8 @@
         const dst = g.dst;
         const dist = Array(n).fill(INF);
         const route = Array(n).fill(null);
-        let prev = null, prevRoute = null;
+        let prev = null,
+            prevRoute = null;
         let pass = 0;
         let edgeIndex = -1;
         const truth = bellmanFordCore(g, k, true);
@@ -677,10 +1035,17 @@
         const panel = (opts = {}) => {
             const rows = [{
                 kind: "badges",
-                items: [
-                    { text: `k = ${k}: at most ${k + 1} flight${k + 1 === 1 ? "" : "s"}` },
-                    { text: pass ? `pass ${pass} of ${passes}` : `${passes} pass${passes === 1 ? "" : "es"}`, tone: pass ? "accent" : "" },
-                    { text: copy ? "reads the copy" : "no copy: reads the live row", tone: copy ? "" : "warn" }
+                items: [{
+                        text: `k = ${k}: at most ${k + 1} flight${k + 1 === 1 ? "" : "s"}`
+                    },
+                    {
+                        text: pass ? `pass ${pass} of ${passes}` : `${passes} pass${passes === 1 ? "" : "es"}`,
+                        tone: pass ? "accent" : ""
+                    },
+                    {
+                        text: copy ? "reads the copy" : "no copy: reads the live row",
+                        tone: copy ? "" : "warn"
+                    }
                 ]
             }];
             rows.push({
@@ -706,25 +1071,42 @@
             rows.push({
                 label: "flights",
                 note: "every pass reads them in this order",
-                cells: g.edges.map((e, i) => ({ v: `${L(g, e.from)}>${L(g, e.to)}`, sub: String(e.w), arrow: true, tone: i === edgeIndex ? "current" : (pass && i < edgeIndex ? "done" : "") }))
+                cells: g.edges.map((e, i) => ({
+                    v: `${L(g, e.from)}>${L(g, e.to)}`,
+                    sub: String(e.w),
+                    arrow: true,
+                    tone: i === edgeIndex ? "current" : (pass && i < edgeIndex ? "done" : "")
+                }))
             });
             return rows;
         };
         const data = (extra = {}) => Object.assign({
-            pass, passes, k, copy,
+            pass,
+            passes,
+            k,
+            copy,
             dist: dist.map(plain),
             prev: prev ? prev.map(plain) : null
         }, extra);
         const tagAll = () => g.nodes.forEach((node) => {
-            if (dist[node.id] !== INF) t.node(node.id, { tag: String(dist[node.id]) });
+            if (dist[node.id] !== INF) t.node(node.id, {
+                tag: String(dist[node.id])
+            });
         });
 
-        t.node(g.src, { state: "done" });
-        t.node(dst, { state: "target" });
+        t.node(g.src, {
+            state: "done"
+        });
+        t.node(dst, {
+            state: "target"
+        });
         dist[g.src] = 0;
         route[g.src] = [g.src];
         tagAll();
-        t.push(`${g.title}: from ${L(g, g.src)} to ${L(g, dst)} with k = ${k}. ${k} stop${k === 1 ? "" : "s"} means ${k + 1} flights, so ${passes} passes.`, { panel: panel(), data: data() });
+        t.push(`${g.title}: from ${L(g, g.src)} to ${L(g, dst)} with k = ${k}. ${k} stop${k === 1 ? "" : "s"} means ${k + 1} flights, so ${passes} passes.`, {
+            panel: panel(),
+            data: data()
+        });
 
         for (pass = 1; pass <= passes; pass++) {
             edgeIndex = -1;
@@ -732,14 +1114,18 @@
             prevRoute = route.slice();
             t.push(copy ?
                 `Pass ${pass} of ${passes}: copy dist into prev. Every flight reads prev and writes dist.` :
-                `Pass ${pass} of ${passes}, no copy: every flight reads and writes the same row.`, { panel: panel(), data: data() });
+                `Pass ${pass} of ${passes}, no copy: every flight reads and writes the same row.`, {
+                    panel: panel(),
+                    data: data()
+                });
             for (edgeIndex = 0; edgeIndex < g.edges.length; edgeIndex++) {
                 const e = g.edges[edgeIndex];
                 const source = copy ? prev : dist;
                 const from = source[e.from];
                 const rowName = copy ? "prev" : "dist";
                 const name = `${L(g, e.from)} to ${L(g, e.to)} (${e.w})`;
-                let text, wrote = null, hotTone = "seen";
+                let text, wrote = null,
+                    hotTone = "seen";
                 if (from === INF) {
                     text = `${name}: ${rowName}[${L(g, e.from)}] is inf, skip.`;
                 } else if (from + e.w < dist[e.to]) {
@@ -755,7 +1141,17 @@
                     text = `${name}: ${rowName}[${L(g, e.from)}] + ${e.w} = ${from + e.w}, not below ${dist[e.to]}. No change.`;
                 }
                 tagAll();
-                t.push(text, { panel: panel({ read: e.from, wrote }), data: data(), hot: { [e.id]: hotTone }, ring: [e.to] });
+                t.push(text, {
+                    panel: panel({
+                        read: e.from,
+                        wrote
+                    }),
+                    data: data(),
+                    hot: {
+                        [e.id]: hotTone
+                    },
+                    ring: [e.to]
+                });
             }
         }
         pass = passes;
@@ -767,30 +1163,46 @@
         const wrong = answer !== correct;
         for (let i = 1; i < path.length; i++) {
             const e = g.edges.find((x) => x.from === path[i - 1] && x.to === path[i]);
-            if (e) t.edge(e.id, { state: wrong ? "conflict" : "tree" });
+            if (e) t.edge(e.id, {
+                state: wrong ? "conflict" : "tree"
+            });
         }
-        if (wrong) t.node(dst, { state: "rejected" });
+        if (wrong) t.node(dst, {
+            state: "rejected"
+        });
         const routeText = path.map((id) => L(g, id)).join(", ");
         const status = answer < 0 ?
             `Done after ${passes} passes: ${L(g, dst)} is not reachable within ${k} stops. Answer -1.` :
             wrong ?
-                `Done. dist[${L(g, dst)}] = ${answer}, but the route ${routeText} takes ${flights} flights and k = ${k} allows ${k + 1}. Wrong: the right price is ${correct}.` :
-                `Done after ${passes} passes. dist[${L(g, dst)}] = ${answer}: route ${routeText}, ${plural(flights, "flight")}, ${plural(Math.max(0, flights - 1), "stop")}.`;
+            `Done. dist[${L(g, dst)}] = ${answer}, but the route ${routeText} takes ${flights} flights and k = ${k} allows ${k + 1}. Wrong: the right price is ${correct}.` :
+            `Done after ${passes} passes. dist[${L(g, dst)}] = ${answer}: route ${routeText}, ${plural(flights, "flight")}, ${plural(Math.max(0, flights - 1), "stop")}.`;
         t.push(status, {
-            panel: panel({ wrong }),
-            data: data({ answer, correct, wrong, route: path.map((id) => L(g, id)), flights }),
+            panel: panel({
+                wrong
+            }),
+            data: data({
+                answer,
+                correct,
+                wrong,
+                route: path.map((id) => L(g, id)),
+                flights
+            }),
             result: wrong ? `${answer} wrong` : String(answer),
             done: true
         });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ Floyd-Warshall
+
 
     function runFloyd(g) {
         const t = new Trace(g);
         const n = g.nodes.length;
-        const d = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 0 : INF)));
+        const d = Array.from({
+            length: n
+        }, (_, i) => Array.from({
+            length: n
+        }, (_, j) => (i === j ? 0 : INF)));
         g.edges.forEach((e) => {
             d[e.from][e.to] = Math.min(d[e.from][e.to], e.w);
             if (!g.directed) d[e.to][e.from] = Math.min(d[e.to][e.from], e.w);
@@ -803,7 +1215,11 @@
             k,
             rows: d.map((row, i) => row.map((v, j) => {
                 const change = changes && changes.find((c) => c.i === i && c.j === j);
-                return { v: fmt(v), old: change ? fmt(change.old) : null, tone: change ? "changed" : (i === j ? "diag" : "") };
+                return {
+                    v: fmt(v),
+                    old: change ? fmt(change.old) : null,
+                    tone: change ? "changed" : (i === j ? "diag" : "")
+                };
             }))
         });
         const data = (k, changes) => ({
@@ -813,7 +1229,15 @@
         });
 
         t.push(`${g.title}: the matrix starts with the direct edges, 0 on the diagonal and inf elsewhere.`, {
-            panel: [{ kind: "badges", items: [{ text: "for k: for i: for j:" }, { text: "k loop outermost", tone: "accent" }] }, matrix(-1)],
+            panel: [{
+                kind: "badges",
+                items: [{
+                    text: "for k: for i: for j:"
+                }, {
+                    text: "k loop outermost",
+                    tone: "accent"
+                }]
+            }, matrix(-1)],
             data: data(-1)
         });
         for (let k = 0; k < n; k++) {
@@ -821,28 +1245,57 @@
             for (let i = 0; i < n; i++) {
                 for (let j = 0; j < n; j++) {
                     if (d[i][k] + d[k][j] < d[i][j]) {
-                        changes.push({ i, j, old: d[i][j], now: d[i][k] + d[k][j] });
+                        changes.push({
+                            i,
+                            j,
+                            old: d[i][j],
+                            now: d[i][k] + d[k][j]
+                        });
                         d[i][j] = d[i][k] + d[k][j];
                     }
                 }
             }
-            g.nodes.forEach((node) => t.node(node.id, { state: node.id < k ? "done" : (node.id === k ? "k" : "") }));
+            g.nodes.forEach((node) => t.node(node.id, {
+                state: node.id < k ? "done" : (node.id === k ? "k" : "")
+            }));
             const shown = changes.filter((c) => g.directed || c.i < c.j);
             const hot = {};
-            g.edges.forEach((e) => { if (e.from === k || e.to === k) hot[e.id] = "active"; });
+            g.edges.forEach((e) => {
+                if (e.from === k || e.to === k) hot[e.id] = "active";
+            });
             const list = shown.map((c) => `${labels[c.i]}-${labels[c.j]} ${fmt(c.old)} to ${c.now}`);
             t.push(`k = ${labels[k]}: is going through ${labels[k]} shorter? ` + (shown.length ?
                 `${plural(shown.length, "pair")} ${shown.length === 1 ? "gets" : "get"} shorter: ${list.join(", ")}.` :
                 "No pair gets shorter."), {
-                panel: [{ kind: "badges", items: [{ text: `k = ${labels[k]}`, tone: "accent" }, { text: `${k + 1} of ${n}` }, { text: `${plural(shown.length, "cell")} shorter` }] }, matrix(k, changes)],
+                panel: [{
+                    kind: "badges",
+                    items: [{
+                        text: `k = ${labels[k]}`,
+                        tone: "accent"
+                    }, {
+                        text: `${k + 1} of ${n}`
+                    }, {
+                        text: `${plural(shown.length, "cell")} shorter`
+                    }]
+                }, matrix(k, changes)],
                 data: data(labels[k], changes),
                 ring: [k],
                 hot
             });
         }
-        g.nodes.forEach((node) => t.node(node.id, { state: "done" }));
+        g.nodes.forEach((node) => t.node(node.id, {
+            state: "done"
+        }));
         t.push(`Done. After k = ${labels[n - 1]}, every cell is the shortest distance between its pair.`, {
-            panel: [{ kind: "badges", items: [{ text: "done", tone: "accent" }, { text: `${n} x ${n} x ${n} = ${n * n * n} checks` }] }, matrix(-1)],
+            panel: [{
+                kind: "badges",
+                items: [{
+                    text: "done",
+                    tone: "accent"
+                }, {
+                    text: `${n} x ${n} x ${n} = ${n * n * n} checks`
+                }]
+            }, matrix(-1)],
             data: data(null),
             result: d.map((row) => row.map(fmt).join(" ")).join("|"),
             done: true
@@ -850,7 +1303,7 @@
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ bipartite (BFS 2-coloring)
+
 
     function runBipartite(g) {
         const t = new Trace(g);
@@ -867,16 +1320,27 @@
             label: "color",
             keyed: true,
             note: "-1 uncolored, 0 blue, 1 orange",
-            cells: g.nodes.map((node) => ({ k: node.label, v: String(color[node.id]), tone: changed[node.id] ? `c${color[node.id]} changed` : (color[node.id] < 0 ? "" : `c${color[node.id]}`) }))
+            cells: g.nodes.map((node) => ({
+                k: node.label,
+                v: String(color[node.id]),
+                tone: changed[node.id] ? `c${color[node.id]} changed` : (color[node.id] < 0 ? "" : `c${color[node.id]}`)
+            }))
         }, {
             label: "queue",
-            cells: queue.map((id) => ({ v: L(g, id), tone: "queued" })),
+            cells: queue.map((id) => ({
+                v: L(g, id),
+                tone: "queued"
+            })),
             empty: "empty"
         }, {
             label: "outer loop",
             keyed: true,
             note: "for s in range(n)",
-            cells: g.nodes.map((node) => ({ k: node.label, v: node.id === s ? "s" : (starts.includes(node.id) ? "BFS" : (node.id < s ? "skip" : "")), tone: node.id === s ? "current" : (starts.includes(node.id) ? "done" : (node.id < s ? "muted" : "")) }))
+            cells: g.nodes.map((node) => ({
+                k: node.label,
+                v: node.id === s ? "s" : (starts.includes(node.id) ? "BFS" : (node.id < s ? "skip" : "")),
+                tone: node.id === s ? "current" : (starts.includes(node.id) ? "done" : (node.id < s ? "muted" : ""))
+            }))
         }];
         const data = (extra = {}) => Object.assign({
             colors: Object.fromEntries(g.nodes.map((node) => [node.label, color[node.id]])),
@@ -885,9 +1349,14 @@
             conflict: null,
             oddCycle: null
         }, extra);
-        const paint = (id) => t.node(id, { state: `c${color[id]}` });
+        const paint = (id) => t.node(id, {
+            state: `c${color[id]}`
+        });
 
-        t.push(`${g.title}: ${plural(n, "node")}, ${plural(g.edges.length, "edge")}. Every color starts at -1.`, { panel: panel(), data: data() });
+        t.push(`${g.title}: ${plural(n, "node")}, ${plural(g.edges.length, "edge")}. Every color starts at -1.`, {
+            panel: panel(),
+            data: data()
+        });
 
         let pieces = 0;
         let skipped = [];
@@ -903,13 +1372,23 @@
             paint(s);
             const lead = skipped.length ? `s = ${listText(skipped)}: already colored, skip. ` : "";
             skipped = [];
-            t.push(`${lead}s = ${L(g, s)}: uncolored. Color it blue and start a BFS` + (pieces > 1 ? " in a new piece." : "."), { panel: panel({ [s]: true }), data: data(), ring: [s] });
+            t.push(`${lead}s = ${L(g, s)}: uncolored. Color it blue and start a BFS` + (pieces > 1 ? " in a new piece." : "."), {
+                panel: panel({
+                    [s]: true
+                }),
+                data: data(),
+                ring: [s]
+            });
             while (queue.length) {
                 const u = queue.shift();
                 const changed = {};
                 const colored = [];
                 const hot = {};
-                for (const { e, to: v } of adj[u]) {
+                for (const {
+                        e,
+                        to: v
+                    }
+                    of adj[u]) {
                     if (color[v] === -1) {
                         color[v] = 1 - color[u];
                         parent[v] = u;
@@ -919,19 +1398,34 @@
                         colored.push(L(g, v));
                         hot[e.id] = "active";
                     } else if (color[v] === color[u]) {
-                        // Odd cycle: both BFS-tree paths up to the common ancestor, plus this edge.
-                        const up = (x) => { const p = [x]; while (parent[p[p.length - 1]] !== -1) p.push(parent[p[p.length - 1]]); return p; };
-                        const pu = up(u), pv = up(v);
+
+                        const up = (x) => {
+                            const p = [x];
+                            while (parent[p[p.length - 1]] !== -1) p.push(parent[p[p.length - 1]]);
+                            return p;
+                        };
+                        const pu = up(u),
+                            pv = up(v);
                         const lca = pu.find((x) => pv.includes(x));
                         const cycle = pu.slice(0, pu.indexOf(lca) + 1).concat(pv.slice(0, pv.indexOf(lca)).reverse());
-                        t.edge(e.id, { state: "conflict" });
-                        cycle.forEach((id) => t.node(id, { conflict: true }));
+                        t.edge(e.id, {
+                            state: "conflict"
+                        });
+                        cycle.forEach((id) => t.node(id, {
+                            conflict: true
+                        }));
                         const cycleLabels = cycle.map((id) => L(g, id));
                         t.push(`Edge ${L(g, u)}-${L(g, v)}: both ends are ${names[color[u]]}. ${cycle.length}-node odd cycle ${cycleLabels.join(", ")}: not bipartite.`, {
                             panel: panel(changed),
-                            data: data({ bipartite: false, conflict: `${L(g, Math.min(u, v))}-${L(g, Math.max(u, v))}`, oddCycle: cycleLabels }),
+                            data: data({
+                                bipartite: false,
+                                conflict: `${L(g, Math.min(u, v))}-${L(g, Math.max(u, v))}`,
+                                oddCycle: cycleLabels
+                            }),
                             ring: [u],
-                            hot: Object.assign(hot, { [e.id]: "conflict" }),
+                            hot: Object.assign(hot, {
+                                [e.id]: "conflict"
+                            }),
                             outline: cycle.concat([cycle[0]]),
                             result: "not bipartite",
                             done: true
@@ -942,20 +1436,33 @@
                 const want = names[1 - color[u]];
                 t.push(colored.length ?
                     `Pop ${L(g, u)} (${names[color[u]]}): color ${listText(colored)} ${want}.` :
-                    `Pop ${L(g, u)} (${names[color[u]]}): every neighbor is already ${want}.`, { panel: panel(changed), data: data(), ring: [u], hot });
+                    `Pop ${L(g, u)} (${names[color[u]]}): every neighbor is already ${want}.`, {
+                        panel: panel(changed),
+                        data: data(),
+                        ring: [u],
+                        hot
+                    });
             }
             if (color.some((c) => c === -1)) {
-                t.push("Queue empty: this piece is two-colored. Returning true now would be wrong: the outer loop goes on.", { panel: panel(), data: data() });
+                t.push("Queue empty: this piece is two-colored. Returning true now would be wrong: the outer loop goes on.", {
+                    panel: panel(),
+                    data: data()
+                });
             }
         }
         s = n;
         t.push(`${skipped.length ? `s = ${listText(skipped)}: already colored, skip. ` : ""}Every edge joins blue to orange: bipartite.`, {
-            panel: panel(), data: data({ bipartite: true }), result: "bipartite", done: true
+            panel: panel(),
+            data: data({
+                bipartite: true
+            }),
+            result: "bipartite",
+            done: true
         });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ greedy coloring
+
 
     function runGreedy(g) {
         const t = new Trace(g);
@@ -965,18 +1472,30 @@
         const maxDegree = Math.max(0, ...degree);
         const k = maxDegree + 1;
         const type = Array(n).fill(0);
-        let taken = null, chosen = 0;
+        let taken = null,
+            chosen = 0;
 
         const panel = (current = -1) => [{
             kind: "badges",
-            items: [{ text: `max degree ${maxDegree}, ${k} colors`, tone: "accent" }, { text: "smallest type no neighbor uses" }]
+            items: [{
+                text: `max degree ${maxDegree}, ${k} colors`,
+                tone: "accent"
+            }, {
+                text: "smallest type no neighbor uses"
+            }]
         }, {
             label: "type",
             keyed: true,
-            cells: g.nodes.map((node) => ({ k: node.label, v: type[node.id] ? String(type[node.id]) : "-", tone: node.id === current ? `g${type[node.id] - 1} changed` : (type[node.id] ? `g${type[node.id] - 1}` : "") }))
+            cells: g.nodes.map((node) => ({
+                k: node.label,
+                v: type[node.id] ? String(type[node.id]) : "-",
+                tone: node.id === current ? `g${type[node.id] - 1} changed` : (type[node.id] ? `g${type[node.id] - 1}` : "")
+            }))
         }, {
             label: "neighbors use",
-            cells: Array.from({ length: k }, (_, i) => ({
+            cells: Array.from({
+                length: k
+            }, (_, i) => ({
                 v: String(i + 1),
                 tone: taken ? (taken.has(i + 1) ? "rejected" : (chosen === i + 1 ? `g${i}` : "")) : "pending"
             }))
@@ -987,29 +1506,47 @@
             colors: k
         }, extra);
 
-        t.push(`${g.title}: every garden touches at most ${maxDegree} others, so ${k} flower types always leave one free.`, { panel: panel(), data: data() });
+        t.push(`${g.title}: every garden touches at most ${maxDegree} others, so ${k} flower types always leave one free.`, {
+            panel: panel(),
+            data: data()
+        });
         for (let u = 0; u < n; u++) {
             taken = new Set(adj[u].map((x) => type[x.to]).filter(Boolean));
             chosen = 1;
             while (taken.has(chosen)) chosen += 1;
             type[u] = chosen;
-            t.node(u, { state: `g${chosen - 1}`, tag: null });
+            t.node(u, {
+                state: `g${chosen - 1}`,
+                tag: null
+            });
             const hot = {};
-            adj[u].forEach(({ e }) => { hot[e.id] = "probe"; });
+            adj[u].forEach(({
+                e
+            }) => {
+                hot[e.id] = "probe";
+            });
             const used = Array.from(taken).sort((a, b) => a - b);
             t.push(`Garden ${L(g, u)}: ` + (used.length ? `neighbors use type${used.length === 1 ? "" : "s"} ${listText(used.map(String))}.` : "no neighbor has a type yet.") + ` Take type ${chosen}.`, {
-                panel: panel(u), data: data(), ring: [u], hot
+                panel: panel(u),
+                data: data(),
+                ring: [u],
+                hot
             });
         }
         taken = null;
         const usedTypes = Math.max(...type);
         t.push(`Done. Every garden differs from its neighbors, using ${usedTypes} of ${k} types.`, {
-            panel: panel(), data: data({ used: usedTypes }), result: type.join(","), done: true
+            panel: panel(),
+            data: data({
+                used: usedTypes
+            }),
+            result: type.join(","),
+            done: true
         });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ Kruskal
+
 
     function runKruskal(g) {
         const t = new Trace(g);
@@ -1017,7 +1554,7 @@
         const sorted = g.edges.slice().sort((a, b) => a.w - b.w || a.id - b.id);
         const parent = g.nodes.map((node) => node.id);
         const size = Array(n).fill(1);
-        const slot = Array(n).fill(-1); // a component colour per tree, kept by the surviving root
+        const slot = Array(n).fill(-1);
         let nextSlot = 0;
         const status = {};
         let current = -1;
@@ -1033,11 +1570,19 @@
         const paintTrees = () => g.nodes.forEach((node) => {
             const root = find(node.id);
             const s = slot[root];
-            t.node(node.id, { state: s < 0 ? "" : `t${s % 4}` });
+            t.node(node.id, {
+                state: s < 0 ? "" : `t${s % 4}`
+            });
         });
         const panel = () => [{
             kind: "badges",
-            items: [{ text: `${accepted.length} of ${n - 1} edges`, tone: accepted.length === n - 1 ? "accent" : "" }, { text: `total ${total}`, tone: "accent" }]
+            items: [{
+                text: `${accepted.length} of ${n - 1} edges`,
+                tone: accepted.length === n - 1 ? "accent" : ""
+            }, {
+                text: `total ${total}`,
+                tone: "accent"
+            }]
         }, {
             label: "edges, sorted",
             cells: sorted.map((e, i) => ({
@@ -1049,7 +1594,11 @@
             label: "parent",
             keyed: true,
             note: "union-find",
-            cells: g.nodes.map((node) => ({ k: node.label, v: L(g, parent[node.id]), tone: parent[node.id] === node.id ? "" : "done" }))
+            cells: g.nodes.map((node) => ({
+                k: node.label,
+                v: L(g, parent[node.id]),
+                tone: parent[node.id] === node.id ? "" : "done"
+            }))
         }];
         const data = (extra = {}) => Object.assign({
             accepted: accepted.map((e) => `${L(g, e.from)}-${L(g, e.to)}`),
@@ -1058,15 +1607,21 @@
             edgeCount: accepted.length
         }, extra);
 
-        t.push(`${g.title}: sort the ${g.edges.length} edges by weight, then take them cheapest first.`, { panel: panel(), data: data() });
+        t.push(`${g.title}: sort the ${g.edges.length} edges by weight, then take them cheapest first.`, {
+            panel: panel(),
+            data: data()
+        });
         for (current = 0; current < sorted.length; current++) {
             const e = sorted[current];
-            const a = find(e.from), b = find(e.to);
+            const a = find(e.from),
+                b = find(e.to);
             const name = `${L(g, e.from)}-${L(g, e.to)} (${e.w})`;
             let text;
             if (a === b) {
                 status[e.id] = "rejected";
-                t.edge(e.id, { state: "rejected" });
+                t.edge(e.id, {
+                    state: "rejected"
+                });
                 text = `${name}: ${L(g, e.from)} and ${L(g, e.to)} are already in the same tree. Reject: it would close a cycle.`;
             } else {
                 const [big, small] = size[a] >= size[b] ? [a, b] : [b, a];
@@ -1077,11 +1632,20 @@
                 status[e.id] = "accepted";
                 accepted.push(e);
                 total += e.w;
-                t.edge(e.id, { state: "tree" });
+                t.edge(e.id, {
+                    state: "tree"
+                });
                 text = `${name}: different trees, so union them and accept. ${accepted.length} of ${n - 1} edges, total ${total}.`;
             }
             paintTrees();
-            t.push(text, { panel: panel(), data: data(), ring: [e.from, e.to], hot: { [e.id]: status[e.id] === "accepted" ? "tree" : "rejected" } });
+            t.push(text, {
+                panel: panel(),
+                data: data(),
+                ring: [e.from, e.to],
+                hot: {
+                    [e.id]: status[e.id] === "accepted" ? "tree" : "rejected"
+                }
+            });
             if (accepted.length === n - 1) break;
         }
         current = -1;
@@ -1089,12 +1653,15 @@
         t.push(ok ?
             `Done: ${n - 1} edges, total ${total}. One tree reaches all ${n} nodes.` :
             `Edges ran out after ${accepted.length} of ${n - 1}: the graph is not connected, answer -1.`, {
-            panel: panel(), data: data(), result: ok ? `${accepted.length} edges total ${total}` : "-1", done: true
-        });
+                panel: panel(),
+                data: data(),
+                result: ok ? `${accepted.length} edges total ${total}` : "-1",
+                done: true
+            });
         return t.frames;
     }
 
-    // ------------------------------------------------------------------ Prim
+
 
     function runPrim(g) {
         const t = new Trace(g);
@@ -1102,7 +1669,8 @@
         const n = g.nodes.length;
         const inTree = Array(n).fill(false);
         const tree = [];
-        const taken = [], skipped = [];
+        const taken = [],
+            skipped = [];
         let heap = [];
         let seq = 0;
         let total = 0;
@@ -1111,19 +1679,36 @@
         const entry = (x) => `(${x.w}, ${L(g, x.u)}-${L(g, x.v)})`;
         const panel = () => [{
             kind: "badges",
-            items: [{ text: `${taken.length} of ${n - 1} edges`, tone: taken.length === n - 1 ? "accent" : "" }, { text: `total ${total}`, tone: "accent" }]
+            items: [{
+                text: `${taken.length} of ${n - 1} edges`,
+                tone: taken.length === n - 1 ? "accent" : ""
+            }, {
+                text: `total ${total}`,
+                tone: "accent"
+            }]
         }, {
             label: "popped",
-            cells: popped ? [{ v: entry(popped), tone: popped.skip ? "stale" : "accepted current", sub: popped.skip ? "both in tree" : "take" }] : [],
+            cells: popped ? [{
+                v: entry(popped),
+                tone: popped.skip ? "stale" : "accepted current",
+                sub: popped.skip ? "both in tree" : "take"
+            }] : [],
             empty: "-"
         }, {
             label: "min-heap",
             note: "edges leaving the tree",
-            cells: heap.map((x) => ({ v: entry(x), tone: inTree[x.v] ? "stale" : "", sub: inTree[x.v] ? "stale" : "" })),
+            cells: heap.map((x) => ({
+                v: entry(x),
+                tone: inTree[x.v] ? "stale" : "",
+                sub: inTree[x.v] ? "stale" : ""
+            })),
             empty: "empty"
         }, {
             label: "tree",
-            cells: tree.map((id) => ({ v: L(g, id), tone: "done" })),
+            cells: tree.map((id) => ({
+                v: L(g, id),
+                tone: "done"
+            })),
             empty: "-"
         }];
         const data = (extra = {}) => Object.assign({
@@ -1137,48 +1722,95 @@
         const add = (u) => {
             inTree[u] = true;
             tree.push(u);
-            t.node(u, { state: "t0" });
+            t.node(u, {
+                state: "t0"
+            });
             const pushed = [];
-            adj[u].forEach(({ e, to }) => {
+            adj[u].forEach(({
+                e,
+                to
+            }) => {
                 if (!inTree[to]) {
-                    heap.push({ w: e.w, u, v: to, e, seq: seq++ });
+                    heap.push({
+                        w: e.w,
+                        u,
+                        v: to,
+                        e,
+                        seq: seq++
+                    });
                     pushed.push(`${L(g, u)}-${L(g, to)}`);
-                    if (!t.es[e.id] || !t.es[e.id].state) t.edge(e.id, { state: "candidate" });
+                    if (!t.es[e.id] || !t.es[e.id].state) t.edge(e.id, {
+                        state: "candidate"
+                    });
                 }
             });
             sortHeap();
             return pushed;
         };
 
-        t.push(`${g.title}: grow one tree from ${L(g, g.src)}, always taking the cheapest edge that leaves it.`, { panel: panel(), data: data() });
+        t.push(`${g.title}: grow one tree from ${L(g, g.src)}, always taking the cheapest edge that leaves it.`, {
+            panel: panel(),
+            data: data()
+        });
         const first = add(g.src);
-        t.push(`Start the tree at ${L(g, g.src)}. Push its ${plural(first.length, "edge")}: ${listText(first)}.`, { panel: panel(), data: data(), ring: [g.src] });
+        t.push(`Start the tree at ${L(g, g.src)}. Push its ${plural(first.length, "edge")}: ${listText(first)}.`, {
+            panel: panel(),
+            data: data(),
+            ring: [g.src]
+        });
         while (heap.length && tree.length < n) {
             const x = heap.shift();
             if (inTree[x.v]) {
-                popped = Object.assign({ skip: true }, x);
+                popped = Object.assign({
+                    skip: true
+                }, x);
                 skipped.push(x);
-                t.edge(x.e.id, { state: "rejected" });
-                t.push(`Pop ${entry(x)}: ${L(g, x.v)} is already in the tree. Skip it.`, { panel: panel(), data: data(), ring: [x.v], hot: { [x.e.id]: "rejected" } });
+                t.edge(x.e.id, {
+                    state: "rejected"
+                });
+                t.push(`Pop ${entry(x)}: ${L(g, x.v)} is already in the tree. Skip it.`, {
+                    panel: panel(),
+                    data: data(),
+                    ring: [x.v],
+                    hot: {
+                        [x.e.id]: "rejected"
+                    }
+                });
                 continue;
             }
-            popped = Object.assign({ skip: false }, x);
+            popped = Object.assign({
+                skip: false
+            }, x);
             taken.push(x);
             total += x.w;
-            t.edge(x.e.id, { state: "tree" });
+            t.edge(x.e.id, {
+                state: "tree"
+            });
             const pushed = add(x.v);
             t.push(`Pop ${entry(x)}: ${L(g, x.v)} is new. Take the edge, total ${total}.` + (pushed.length ? ` Push ${listText(pushed)}.` : ""), {
-                panel: panel(), data: data(), ring: [x.v], hot: { [x.e.id]: "tree" }
+                panel: panel(),
+                data: data(),
+                ring: [x.v],
+                hot: {
+                    [x.e.id]: "tree"
+                }
             });
         }
         popped = null;
-        g.edges.forEach((e) => { if (t.es[e.id] && t.es[e.id].state === "candidate") t.edge(e.id, { state: "" }); });
+        g.edges.forEach((e) => {
+            if (t.es[e.id] && t.es[e.id].state === "candidate") t.edge(e.id, {
+                state: ""
+            });
+        });
         const ok = tree.length === n;
         t.push(ok ?
             `Done: ${n - 1} edges, total ${total}. Every node is in the tree; the rest of the heap is never needed.` :
             `Heap empty with ${tree.length} of ${n} nodes: not connected, answer -1.`, {
-            panel: panel(), data: data(), result: ok ? `${taken.length} edges total ${total}` : "-1", done: true
-        });
+                panel: panel(),
+                data: data(),
+                result: ok ? `${taken.length} edges total ${total}` : "-1",
+                done: true
+            });
         return t.frames;
     }
 
@@ -1201,22 +1833,84 @@
         return true;
     }
 
-    // ------------------------------------------------------------------ legend per algorithm
+
 
     const LEGENDS = {
-        kahn: [["node-queued", "In the queue (indegree 0)"], ["node-current", "Taken this step"], ["node-done", "In the order"], ["edge-used", "Arrow used up"], ["node-rejected", "Left over: on a cycle"], ["tag", "Indegree"]],
-        dfs3: [["node-white", "White: not visited"], ["node-gray", "Gray: call open, on the path"], ["node-black", "Black: finished"], ["edge-tree", "Arrow followed"], ["edge-checked", "Reached a black node: fine"], ["edge-conflict", "Reached a gray node: cycle"]],
-        dfs2: [["node-white", "Not visited"], ["node-done", "Visited"], ["edge-tree", "Arrow followed"], ["edge-seen", "Visited, not the parent"]],
-        dijkstra: [["node-queued", "In the heap"], ["node-current", "Popped this step"], ["node-done", "Final distance"], ["edge-active", "Relaxed: cheaper"], ["edge-tree", "Shortest-path tree"], ["tag", "Distance so far"]],
-        "bellman-ford": [["node-done", "Source"], ["node-target", "Destination"], ["edge-active", "Flight improves a price"], ["edge-seen", "Flight read, no change"], ["edge-tree", "Answer route"], ["edge-conflict", "Route breaks the stop limit"]],
-        floyd: [["node-k", "k: the node being tried"], ["node-done", "Already tried as k"], ["edge-active", "Edges at k"], ["cell-changed", "Cell got shorter"]],
-        bipartite: [["node-c0", "Color 0 (blue)"], ["node-c1", "Color 1 (orange)"], ["node-current", "Popped this step"], ["edge-conflict", "Same color on both ends"], ["outline", "Odd cycle"]],
-        greedy: [["node-g0", "Type 1"], ["node-g1", "Type 2"], ["node-g2", "Type 3"], ["node-g3", "Type 4"], ["node-current", "Garden being planted"]],
-        kruskal: [["edge-tree", "Accepted"], ["edge-rejected", "Rejected: same tree"], ["node-t0", "One tree"], ["node-t1", "Another tree"], ["node-current", "Ends of the edge"]],
-        prim: [["node-t0", "In the tree"], ["edge-candidate", "Edge in the heap"], ["edge-tree", "Tree edge"], ["edge-rejected", "Popped, both ends in tree"], ["node-current", "Added this step"]]
+        kahn: [
+            ["node-queued", "In the queue (indegree 0)"],
+            ["node-current", "Taken this step"],
+            ["node-done", "In the order"],
+            ["edge-used", "Arrow used up"],
+            ["node-rejected", "Left over: on a cycle"],
+            ["tag", "Indegree"]
+        ],
+        dfs3: [
+            ["node-white", "White: not visited"],
+            ["node-gray", "Gray: call open, on the path"],
+            ["node-black", "Black: finished"],
+            ["edge-tree", "Arrow followed"],
+            ["edge-checked", "Reached a black node: fine"],
+            ["edge-conflict", "Reached a gray node: cycle"]
+        ],
+        dfs2: [
+            ["node-white", "Not visited"],
+            ["node-done", "Visited"],
+            ["edge-tree", "Arrow followed"],
+            ["edge-seen", "Visited, not the parent"]
+        ],
+        dijkstra: [
+            ["node-queued", "In the heap"],
+            ["node-current", "Popped this step"],
+            ["node-done", "Final distance"],
+            ["edge-active", "Relaxed: cheaper"],
+            ["edge-tree", "Shortest-path tree"],
+            ["tag", "Distance so far"]
+        ],
+        "bellman-ford": [
+            ["node-done", "Source"],
+            ["node-target", "Destination"],
+            ["edge-active", "Flight improves a price"],
+            ["edge-seen", "Flight read, no change"],
+            ["edge-tree", "Answer route"],
+            ["edge-conflict", "Route breaks the stop limit"]
+        ],
+        floyd: [
+            ["node-k", "k: the node being tried"],
+            ["node-done", "Already tried as k"],
+            ["edge-active", "Edges at k"],
+            ["cell-changed", "Cell got shorter"]
+        ],
+        bipartite: [
+            ["node-c0", "Color 0 (blue)"],
+            ["node-c1", "Color 1 (orange)"],
+            ["node-current", "Popped this step"],
+            ["edge-conflict", "Same color on both ends"],
+            ["outline", "Odd cycle"]
+        ],
+        greedy: [
+            ["node-g0", "Type 1"],
+            ["node-g1", "Type 2"],
+            ["node-g2", "Type 3"],
+            ["node-g3", "Type 4"],
+            ["node-current", "Garden being planted"]
+        ],
+        kruskal: [
+            ["edge-tree", "Accepted"],
+            ["edge-rejected", "Rejected: same tree"],
+            ["node-t0", "One tree"],
+            ["node-t1", "Another tree"],
+            ["node-current", "Ends of the edge"]
+        ],
+        prim: [
+            ["node-t0", "In the tree"],
+            ["edge-candidate", "Edge in the heap"],
+            ["edge-tree", "Tree edge"],
+            ["edge-rejected", "Popped, both ends in tree"],
+            ["node-current", "Added this step"]
+        ]
     };
 
-    // ------------------------------------------------------------------ setup from the URL
+
 
     function readSetup() {
         const params = new URLSearchParams(window.location.search);
@@ -1240,7 +1934,7 @@
         };
     }
 
-    // ------------------------------------------------------------------ DOM
+
 
     function el(html) {
         const box = document.createElement("div");
@@ -1248,7 +1942,12 @@
         return box.firstElementChild;
     }
 
-    const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;"
+    } [c]));
 
     function buildDom() {
         const sidebar = document.querySelector(".options-sidebar");
@@ -1362,9 +2061,15 @@
         if (statsBar) {
             const stat = (id, label) => el(`<div class="stat-item net-stat"><span class="stat-value" id="${id}">0</span><span class="stat-label">${label}</span></div>`);
             [stat("net-stat-step", "Step"), stat("net-stat-nodes", "Nodes"), stat("net-stat-edges", "Edges"), stat("net-stat-algo", "Algorithm")]
-                .forEach((item) => statsBar.appendChild(item));
+            .forEach((item) => statsBar.appendChild(item));
         }
-        return { container, modeCard, netCard, editCard, legend };
+        return {
+            container,
+            modeCard,
+            netCard,
+            editCard,
+            legend
+        };
     }
 
     // ------------------------------------------------------------------ the controller
@@ -1403,7 +2108,13 @@
             index: 0,
             playing: false,
             timer: null,
-            opts: { k: null, copy: true, build: false, colors: 3, src: null },
+            opts: {
+                k: null,
+                copy: true,
+                build: false,
+                colors: 3,
+                src: null
+            },
             dragging: null,
             edgeFrom: null,
             gridStatus: null
@@ -1464,7 +2175,17 @@
                 st.frames = [];
             }
             if (!st.frames.length) {
-                st.frames = [{ status: "Add some nodes and edges first.", nodes: {}, edges: {}, ring: [], hot: {}, panel: [], data: {}, result: "", done: false }];
+                st.frames = [{
+                    status: "Add some nodes and edges first.",
+                    nodes: {},
+                    edges: {},
+                    ring: [],
+                    hot: {},
+                    panel: [],
+                    data: {},
+                    result: "",
+                    done: false
+                }];
             }
             st.index = keepIndex ? Math.min(st.index, st.frames.length - 1) : 0;
             updateOptionVisibility();
@@ -1546,7 +2267,9 @@
             st.mode = mode;
             const network = mode === "network";
             body.classList.toggle("graphs-network", network);
-            dom.modeCard.querySelectorAll('input[name="graph-view"]').forEach((input) => { input.checked = input.value === mode; });
+            dom.modeCard.querySelectorAll('input[name="graph-view"]').forEach((input) => {
+                input.checked = input.value === mode;
+            });
             const status = document.getElementById("search-status");
             const subtitle = document.querySelector(".tool-header .subtitle");
             const hint = document.querySelector(".tool-header .keyboard-hint");
@@ -1554,12 +2277,26 @@
             if (network) {
                 stop();
                 if (status && status.parentElement !== statusSlot) {
-                    st.gridStatus = { text: status.textContent, state: status.dataset.state, home: status.parentElement, next: status.nextSibling };
+                    st.gridStatus = {
+                        text: status.textContent,
+                        state: status.dataset.state,
+                        home: status.parentElement,
+                        next: status.nextSibling
+                    };
                     statusSlot.replaceWith(status);
                 }
-                if (subtitle) { subtitle.dataset.gridText = subtitle.dataset.gridText || subtitle.textContent; subtitle.textContent = "Step through graph algorithms on nodes and edges"; }
-                if (hint) { hint.dataset.gridHtml = hint.dataset.gridHtml || hint.innerHTML; hint.innerHTML = "Drag nodes to move them &bull; <kbd>Space</kbd> to play/pause &bull; arrow keys to step"; }
-                if (startText) { startText.dataset.gridText = startText.dataset.gridText || startText.textContent; startText.textContent = "Play"; }
+                if (subtitle) {
+                    subtitle.dataset.gridText = subtitle.dataset.gridText || subtitle.textContent;
+                    subtitle.textContent = "Step through graph algorithms on nodes and edges";
+                }
+                if (hint) {
+                    hint.dataset.gridHtml = hint.dataset.gridHtml || hint.innerHTML;
+                    hint.innerHTML = "Drag nodes to move them &bull; <kbd>Space</kbd> to play/pause &bull; arrow keys to step";
+                }
+                if (startText) {
+                    startText.dataset.gridText = startText.dataset.gridText || startText.textContent;
+                    startText.textContent = "Play";
+                }
                 resize();
                 renderAll(false);
             } else {
@@ -1608,7 +2345,13 @@
 
         // ---------------------------------------------------------- canvas geometry
 
-        const view = { w: 800, h: 420, dpr: 1, r: 24, pad: 46 };
+        const view = {
+            w: 800,
+            h: 420,
+            dpr: 1,
+            r: 24,
+            pad: 46
+        };
 
         function resize() {
             const wrap = canvas.parentElement;
@@ -1639,11 +2382,26 @@
         function palette() {
             const live = (window.ToolShared && window.ToolShared.palette && window.ToolShared.palette()) || {};
             const p = {
-                canvas: "#ffffff", panel: "#ffffff", panel2: "#eef1f5", rule: "#dce1e8", ruleStrong: "#9aa6b5",
-                ink: "#0e1218", ink2: "#3a4452", ink3: "#5b6676", gold: "#1f4fd1", onGold: "#ffffff",
-                verdigris: "#137a55", moon: "#6d4fd0", ember: "#b25a0c", rose: "#c23b3b", bg: "#f7f8fa", isDark: false
+                canvas: "#ffffff",
+                panel: "#ffffff",
+                panel2: "#eef1f5",
+                rule: "#dce1e8",
+                ruleStrong: "#9aa6b5",
+                ink: "#0e1218",
+                ink2: "#3a4452",
+                ink3: "#5b6676",
+                gold: "#1f4fd1",
+                onGold: "#ffffff",
+                verdigris: "#0f6c4b",
+                moon: "#6d4fd0",
+                ember: "#9c4c08",
+                rose: "#c23b3b",
+                bg: "#f7f8fa",
+                isDark: false
             };
-            Object.keys(live).forEach((key) => { if (live[key] !== "" && live[key] !== undefined) p[key] = live[key]; });
+            Object.keys(live).forEach((key) => {
+                if (live[key] !== "" && live[key] !== undefined) p[key] = live[key];
+            });
             const dark = p.isDark;
             p.onSolid = dark ? p.bg : p.canvas;
             p.mono = getComputedStyle(document.body).getPropertyValue("--g-font-mono").trim() || "monospace";
@@ -1655,43 +2413,150 @@
         }
 
         function nodeStyle(p, state) {
-            const tint = (color, a) => ({ fill: color, fillAlpha: a });
+            const tint = (color, a) => ({
+                fill: color,
+                fillAlpha: a
+            });
             switch (state) {
-                case "queued": return Object.assign(tint(p.gold, p.isDark ? .22 : .12), { stroke: p.gold, lw: 3, text: p.ink });
-                case "done": return Object.assign(tint(p.moon, p.isDark ? .38 : .2), { stroke: p.moon, lw: 2, text: p.ink });
-                case "rejected": return Object.assign(tint(p.rose, p.isDark ? .24 : .12), { stroke: p.rose, lw: 3, text: p.ink, dash: [] });
-                case "target": return Object.assign(tint(p.rose, p.isDark ? .2 : .1), { stroke: p.rose, lw: 2.5, text: p.ink });
-                case "k": return { fill: p.ember, fillAlpha: 1, stroke: p.ember, lw: 2, text: p.onSolid };
-                case "white": return { fill: p.white, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.isDark ? p.bg : p.ink };
-                case "": case undefined: return { fill: p.canvas, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.ink };
-                case "gray": return { fill: p.gray, fillAlpha: 1, stroke: p.gray, lw: 2, text: p.ink };
-                case "black": return { fill: p.black, fillAlpha: 1, stroke: p.isDark ? p.ink3 : p.black, lw: 2, text: p.isDark ? p.ink : p.canvas };
-                case "c0": case "t0": return { fill: p.gold, fillAlpha: 1, stroke: p.gold, lw: 2, text: p.onSolid };
-                case "c1": case "t1": return { fill: p.ember, fillAlpha: 1, stroke: p.ember, lw: 2, text: p.onSolid };
-                case "c2": case "t2": return { fill: p.verdigris, fillAlpha: 1, stroke: p.verdigris, lw: 2, text: p.onSolid };
-                case "c3": case "t3": return { fill: p.moon, fillAlpha: 1, stroke: p.moon, lw: 2, text: p.onSolid };
-                case "g0": return { fill: p.types[0], fillAlpha: 1, stroke: p.types[0], lw: 2, text: p.onSolid };
-                case "g1": return { fill: p.types[1], fillAlpha: 1, stroke: p.types[1], lw: 2, text: p.onSolid };
-                case "g2": return { fill: p.types[2], fillAlpha: 1, stroke: p.types[2], lw: 2, text: p.onSolid };
-                case "g3": return { fill: p.types[3], fillAlpha: 1, stroke: p.types[3], lw: 2, text: p.onSolid };
-                default: return { fill: p.canvas, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.ink };
+                case "queued":
+                    return Object.assign(tint(p.gold, p.isDark ? .22 : .12), {
+                        stroke: p.gold,
+                        lw: 3,
+                        text: p.ink
+                    });
+                case "done":
+                    return Object.assign(tint(p.moon, p.isDark ? .38 : .2), {
+                        stroke: p.moon,
+                        lw: 2,
+                        text: p.ink
+                    });
+                case "rejected":
+                    return Object.assign(tint(p.rose, p.isDark ? .24 : .12), {
+                        stroke: p.rose,
+                        lw: 3,
+                        text: p.ink,
+                        dash: []
+                    });
+                case "target":
+                    return Object.assign(tint(p.rose, p.isDark ? .2 : .1), {
+                        stroke: p.rose,
+                        lw: 2.5,
+                        text: p.ink
+                    });
+                case "k":
+                    return {
+                        fill: p.ember, fillAlpha: 1, stroke: p.ember, lw: 2, text: p.onSolid
+                    };
+                case "white":
+                    return {
+                        fill: p.white, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.isDark ? p.bg : p.ink
+                    };
+                case "":
+                case undefined:
+                    return {
+                        fill: p.canvas, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.ink
+                    };
+                case "gray":
+                    return {
+                        fill: p.gray, fillAlpha: 1, stroke: p.gray, lw: 2, text: p.ink
+                    };
+                case "black":
+                    return {
+                        fill: p.black, fillAlpha: 1, stroke: p.isDark ? p.ink3 : p.black, lw: 2, text: p.isDark ? p.ink : p.canvas
+                    };
+                case "c0":
+                case "t0":
+                    return {
+                        fill: p.gold, fillAlpha: 1, stroke: p.gold, lw: 2, text: p.onSolid
+                    };
+                case "c1":
+                case "t1":
+                    return {
+                        fill: p.ember, fillAlpha: 1, stroke: p.ember, lw: 2, text: p.onSolid
+                    };
+                case "c2":
+                case "t2":
+                    return {
+                        fill: p.verdigris, fillAlpha: 1, stroke: p.verdigris, lw: 2, text: p.onSolid
+                    };
+                case "c3":
+                case "t3":
+                    return {
+                        fill: p.moon, fillAlpha: 1, stroke: p.moon, lw: 2, text: p.onSolid
+                    };
+                case "g0":
+                    return {
+                        fill: p.types[0], fillAlpha: 1, stroke: p.types[0], lw: 2, text: p.onSolid
+                    };
+                case "g1":
+                    return {
+                        fill: p.types[1], fillAlpha: 1, stroke: p.types[1], lw: 2, text: p.onSolid
+                    };
+                case "g2":
+                    return {
+                        fill: p.types[2], fillAlpha: 1, stroke: p.types[2], lw: 2, text: p.onSolid
+                    };
+                case "g3":
+                    return {
+                        fill: p.types[3], fillAlpha: 1, stroke: p.types[3], lw: 2, text: p.onSolid
+                    };
+                default:
+                    return {
+                        fill: p.canvas, fillAlpha: 1, stroke: p.ink3, lw: 2, text: p.ink
+                    };
             }
         }
 
         function edgeStyle(p, state) {
             switch (state) {
-                case "used": return { color: p.ruleStrong, lw: 1.5, alpha: p.isDark ? .5 : .55, dash: [5, 5] };
-                case "tree": return { color: p.gold, lw: 4, alpha: 1 };
-                case "active": return { color: p.gold, lw: 4, alpha: 1 };
-                case "new": return { color: p.gold, lw: 4, alpha: 1 };
-                case "rejected": return { color: p.rose, lw: 2, alpha: .8, dash: [7, 5], cross: true };
-                case "conflict": return { color: p.rose, lw: 5, alpha: 1 };
-                case "cycle": return { color: p.rose, lw: 2.5, alpha: .9 };
-                case "checked": return { color: p.verdigris, lw: 3.5, alpha: 1 };
-                case "seen": return { color: p.ember, lw: 3.5, alpha: 1 };
-                case "probe": return { color: p.ink, lw: 3, alpha: 1 };
-                case "candidate": return { color: p.ink2, lw: 2, alpha: .85, dash: [3, 4] };
-                default: return { color: p.ink3, lw: 2, alpha: p.isDark ? .75 : .7 };
+                case "used":
+                    return {
+                        color: p.ruleStrong, lw: 1.5, alpha: p.isDark ? .5 : .55, dash: [5, 5]
+                    };
+                case "tree":
+                    return {
+                        color: p.gold, lw: 4, alpha: 1
+                    };
+                case "active":
+                    return {
+                        color: p.gold, lw: 4, alpha: 1
+                    };
+                case "new":
+                    return {
+                        color: p.gold, lw: 4, alpha: 1
+                    };
+                case "rejected":
+                    return {
+                        color: p.rose, lw: 2, alpha: .8, dash: [7, 5], cross: true
+                    };
+                case "conflict":
+                    return {
+                        color: p.rose, lw: 5, alpha: 1
+                    };
+                case "cycle":
+                    return {
+                        color: p.rose, lw: 2.5, alpha: .9
+                    };
+                case "checked":
+                    return {
+                        color: p.verdigris, lw: 3.5, alpha: 1
+                    };
+                case "seen":
+                    return {
+                        color: p.ember, lw: 3.5, alpha: 1
+                    };
+                case "probe":
+                    return {
+                        color: p.ink, lw: 3, alpha: 1
+                    };
+                case "candidate":
+                    return {
+                        color: p.ink2, lw: 2, alpha: .85, dash: [3, 4]
+                    };
+                default:
+                    return {
+                        color: p.ink3, lw: 2, alpha: p.isDark ? .75 : .7
+                    };
             }
         }
 
@@ -1703,22 +2568,70 @@
 
         function edgeGeometry(e) {
             const g = st.g;
-            const a = pos(g.nodes[e.from]), b = pos(g.nodes[e.to]);
+            const a = pos(g.nodes[e.from]),
+                b = pos(g.nodes[e.to]);
             let bend = e.bend || 0;
             if (g.directed && !bend && g.edges.some((x) => x.from === e.to && x.to === e.from)) bend = .12;
-            const dx = b.x - a.x, dy = b.y - a.y;
+            const dx = b.x - a.x,
+                dy = b.y - a.y;
             const len = Math.hypot(dx, dy) || 1;
-            const nx = -dy / len, ny = dx / len;
-            const c = { x: (a.x + b.x) / 2 + nx * bend * len, y: (a.y + b.y) / 2 + ny * bend * len };
+            const nx = -dy / len,
+                ny = dx / len;
+            const c = {
+                x: (a.x + b.x) / 2 + nx * bend * len,
+                y: (a.y + b.y) / 2 + ny * bend * len
+            };
             const r = view.r;
             // Trim both ends to the node circles along the curve's end tangents.
-            const ta = { x: c.x - a.x, y: c.y - a.y }, tb = { x: c.x - b.x, y: c.y - b.y };
-            const la = Math.hypot(ta.x, ta.y) || 1, lb = Math.hypot(tb.x, tb.y) || 1;
-            const start = bend ? { x: a.x + ta.x / la * r, y: a.y + ta.y / la * r } : { x: a.x + dx / len * r, y: a.y + dy / len * r };
-            const end = bend ? { x: b.x + tb.x / lb * (r + 2), y: b.y + tb.y / lb * (r + 2) } : { x: b.x - dx / len * (r + 2), y: b.y - dy / len * (r + 2) };
-            const mid = bend ? { x: .25 * a.x + .5 * c.x + .25 * b.x, y: .25 * a.y + .5 * c.y + .25 * b.y } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-            const dir = bend ? { x: -tb.x / lb, y: -tb.y / lb } : { x: dx / len, y: dy / len };
-            return { a, b, c, bend, start, end, mid, dir, len };
+            const ta = {
+                    x: c.x - a.x,
+                    y: c.y - a.y
+                },
+                tb = {
+                    x: c.x - b.x,
+                    y: c.y - b.y
+                };
+            const la = Math.hypot(ta.x, ta.y) || 1,
+                lb = Math.hypot(tb.x, tb.y) || 1;
+            const start = bend ? {
+                x: a.x + ta.x / la * r,
+                y: a.y + ta.y / la * r
+            } : {
+                x: a.x + dx / len * r,
+                y: a.y + dy / len * r
+            };
+            const end = bend ? {
+                x: b.x + tb.x / lb * (r + 2),
+                y: b.y + tb.y / lb * (r + 2)
+            } : {
+                x: b.x - dx / len * (r + 2),
+                y: b.y - dy / len * (r + 2)
+            };
+            const mid = bend ? {
+                x: .25 * a.x + .5 * c.x + .25 * b.x,
+                y: .25 * a.y + .5 * c.y + .25 * b.y
+            } : {
+                x: (a.x + b.x) / 2,
+                y: (a.y + b.y) / 2
+            };
+            const dir = bend ? {
+                x: -tb.x / lb,
+                y: -tb.y / lb
+            } : {
+                x: dx / len,
+                y: dy / len
+            };
+            return {
+                a,
+                b,
+                c,
+                bend,
+                start,
+                end,
+                mid,
+                dir,
+                len
+            };
         }
 
         function drawScene(target, frame) {
@@ -1732,7 +2645,7 @@
             if (!g || !frame) return;
             const r = view.r;
 
-            // Odd cycle / detected cycle: a soft band under the edges.
+
             if (frame.outline && frame.outline.length > 1) {
                 c.save();
                 c.strokeStyle = p.rose;
@@ -1743,13 +2656,14 @@
                 c.beginPath();
                 frame.outline.forEach((id, i) => {
                     const q = pos(g.nodes[id]);
-                    if (i === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y);
+                    if (i === 0) c.moveTo(q.x, q.y);
+                    else c.lineTo(q.x, q.y);
                 });
                 c.stroke();
                 c.restore();
             }
 
-            // Edges
+
             const labels = [];
             g.edges.forEach((e) => {
                 const es = frame.edges[e.id] || {};
@@ -1771,8 +2685,12 @@
                 c.setLineDash([]);
                 if (g.directed) {
                     const size = 9 + style.lw * 1.4;
-                    const { x, y } = geo.end;
-                    const ux = geo.dir.x, uy = geo.dir.y;
+                    const {
+                        x,
+                        y
+                    } = geo.end;
+                    const ux = geo.dir.x,
+                        uy = geo.dir.y;
                     c.beginPath();
                     c.moveTo(x + ux * 2, y + uy * 2);
                     c.lineTo(x - ux * size - uy * size * .52, y - uy * size + ux * size * .52);
@@ -1781,28 +2699,45 @@
                     c.fill();
                 }
                 if (style.cross && !g.weighted) {
-                    const m = geo.mid, s = 7;
+                    const m = geo.mid,
+                        s = 7;
                     c.globalAlpha = 1;
                     c.lineWidth = 2.5;
                     c.beginPath();
-                    c.moveTo(m.x - s, m.y - s); c.lineTo(m.x + s, m.y + s);
-                    c.moveTo(m.x + s, m.y - s); c.lineTo(m.x - s, m.y + s);
+                    c.moveTo(m.x - s, m.y - s);
+                    c.lineTo(m.x + s, m.y + s);
+                    c.moveTo(m.x + s, m.y - s);
+                    c.lineTo(m.x - s, m.y + s);
                     c.stroke();
                 }
                 c.restore();
-                if (g.weighted) labels.push({ e, geo, strong: Boolean(hotState) || ["tree", "conflict"].includes(es.state), faded: es.state === "used", struck: (hotState || es.state) === "rejected" });
+                if (g.weighted) labels.push({
+                    e,
+                    geo,
+                    strong: Boolean(hotState) || ["tree", "conflict"].includes(es.state),
+                    faded: es.state === "used",
+                    struck: (hotState || es.state) === "rejected"
+                });
             });
 
-            // Weight labels sit on the edge, a little off the line for curves.
+
             c.save();
             c.font = `600 ${Math.round(r * .58)}px ${p.mono}`;
             c.textAlign = "center";
             c.textBaseline = "middle";
-            labels.forEach(({ e, geo, strong, faded, struck }) => {
+            labels.forEach(({
+                e,
+                geo,
+                strong,
+                faded,
+                struck
+            }) => {
                 const text = String(e.w);
                 const w = c.measureText(text).width + 10;
                 const h = Math.round(r * .58) + 8;
-                const x = geo.mid.x, y = geo.mid.y, offset = 0;
+                const x = geo.mid.x,
+                    y = geo.mid.y,
+                    offset = 0;
                 c.globalAlpha = faded ? .6 : 1;
                 c.fillStyle = p.canvas;
                 c.fillRect(x - w / 2, y - h / 2 + offset, w, h);
@@ -1812,7 +2747,7 @@
                 c.fillStyle = struck ? p.rose : (strong ? p.ink : p.ink2);
                 c.fillText(text, x, y + 1 + offset);
                 if (struck) {
-                    // A rejected edge: its weight is struck through, like the cell in the edge list.
+
                     c.strokeStyle = p.rose;
                     c.lineWidth = 2;
                     c.beginPath();
@@ -1823,7 +2758,7 @@
             });
             c.restore();
 
-            // Nodes
+
             const ring = new Set(frame.ring);
             g.nodes.forEach((node) => {
                 const ns = frame.nodes[node.id] || {};
@@ -1873,7 +2808,7 @@
                     c.font = `600 ${fs}px ${p.mono}`;
                     const tw = Math.max(c.measureText(ns.tag).width + 10, fs + 8);
                     const th = fs + 8;
-                    // Put the tag on the side of the node that is farthest from its edges.
+
                     const angles = [];
                     g.edges.forEach((e) => {
                         if ((frame.edges[e.id] || {}).state === "hidden") return;
@@ -1883,16 +2818,25 @@
                         angles.push(Math.atan2(toward.y - q.y, toward.x - q.x));
                     });
                     const candidates = [-Math.PI / 4, -3 * Math.PI / 4, Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 2, Math.PI / 2, 0, Math.PI];
-                    const gap = (a, b) => { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
-                    let best = candidates[0], bestScore = -1;
+                    const gap = (a, b) => {
+                        const d = Math.abs(a - b) % (2 * Math.PI);
+                        return d > Math.PI ? 2 * Math.PI - d : d;
+                    };
+                    let best = candidates[0],
+                        bestScore = -1;
                     candidates.forEach((a, i) => {
                         const score = (angles.length ? Math.min(...angles.map((b) => gap(a, b))) : Math.PI) - i * 0.01;
-                        const cx = q.x + Math.cos(a) * (r + 14), cy = q.y + Math.sin(a) * (r + 14);
+                        const cx = q.x + Math.cos(a) * (r + 14),
+                            cy = q.y + Math.sin(a) * (r + 14);
                         const inside = cx > tw / 2 && cx < view.w - tw / 2 && cy > th / 2 && cy < view.h - th / 2;
-                        if (inside && score > bestScore) { bestScore = score; best = a; }
+                        if (inside && score > bestScore) {
+                            bestScore = score;
+                            best = a;
+                        }
                     });
                     const reach = r + 4 + Math.max(tw * Math.abs(Math.cos(best)), th * Math.abs(Math.sin(best))) / 2;
-                    const tx = q.x + Math.cos(best) * reach - tw / 2, ty = q.y + Math.sin(best) * reach - th / 2;
+                    const tx = q.x + Math.cos(best) * reach - tw / 2,
+                        ty = q.y + Math.sin(best) * reach - th / 2;
                     const tone = ns.tagTone === "zero" ? p.verdigris : (ns.tagTone === "done" ? p.moon : p.ink2);
                     c.fillStyle = p.canvas;
                     c.fillRect(tx, ty, tw, th);
@@ -1930,13 +2874,19 @@
         }
 
         function drawAnimated(prevFrame) {
-            if (reduceMotion || !prevFrame) { tween = null; draw(); return; }
+            if (reduceMotion || !prevFrame) {
+                tween = null;
+                draw();
+                return;
+            }
             drawScene(from, prevFrame);
-            tween = { start: performance.now() };
+            tween = {
+                start: performance.now()
+            };
             draw();
         }
 
-        // ---------------------------------------------------------- panel
+
 
         function renderPanel(frame) {
             const rows = frame.panel || [];
@@ -1965,7 +2915,7 @@
             return `${esc(a)}<span class="net-arrow" aria-label="to"></span>${esc(b)}`;
         }
 
-        // ---------------------------------------------------------- render everything
+
 
         let lastFrame = null;
 
@@ -2004,11 +2954,14 @@
             renderMeta();
             renderPanel(frame);
             if (animate && lastFrame && lastFrame !== frame) drawAnimated(lastFrame);
-            else { tween = null; draw(); }
+            else {
+                tween = null;
+                draw();
+            }
             lastFrame = frame;
         }
 
-        // ---------------------------------------------------------- editing
+
 
         function hitNode(x, y) {
             const g = st.g;
@@ -2020,7 +2973,8 @@
         }
 
         function hitEdge(x, y) {
-            let best = null, bestD = 9;
+            let best = null,
+                bestD = 9;
             st.g.edges.forEach((e) => {
                 const geo = edgeGeometry(e);
                 for (let s = 0; s <= 20; s++) {
@@ -2028,7 +2982,10 @@
                     const px = geo.bend ? (1 - t) * (1 - t) * geo.a.x + 2 * (1 - t) * t * geo.c.x + t * t * geo.b.x : geo.a.x + (geo.b.x - geo.a.x) * t;
                     const py = geo.bend ? (1 - t) * (1 - t) * geo.a.y + 2 * (1 - t) * t * geo.c.y + t * t * geo.b.y : geo.a.y + (geo.b.y - geo.a.y) * t;
                     const d = Math.hypot(px - x, py - y);
-                    if (d < bestD) { bestD = d; best = e; }
+                    if (d < bestD) {
+                        bestD = d;
+                        best = e;
+                    }
                 }
             });
             return best;
@@ -2036,7 +2993,10 @@
 
         function point(event) {
             const rect = canvas.getBoundingClientRect();
-            return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+            return {
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top
+            };
         }
 
         const tool = () => (dom.editCard.querySelector('input[name="net-tool"]:checked') || {}).value || "move";
@@ -2053,8 +3013,12 @@
         }
 
         function reindex(g) {
-            g.nodes.forEach((node, i) => { node.id = i; });
-            g.edges.forEach((e, i) => { e.id = i; });
+            g.nodes.forEach((node, i) => {
+                node.id = i;
+            });
+            g.edges.forEach((e, i) => {
+                e.id = i;
+            });
             g.byLabel = new Map(g.nodes.map((node) => [node.label, node.id]));
             if (g.src >= g.nodes.length) g.src = 0;
             if (g.dst >= g.nodes.length) g.dst = Math.max(0, g.nodes.length - 1);
@@ -2074,12 +3038,18 @@
 
         canvas.addEventListener("pointerdown", (event) => {
             if (st.mode !== "network") return;
-            const { x, y } = point(event);
+            const {
+                x,
+                y
+            } = point(event);
             const node = hitNode(x, y);
             const mode = tool();
             if (mode === "move") {
                 if (node) {
-                    st.dragging = { node, moved: false };
+                    st.dragging = {
+                        node,
+                        moved: false
+                    };
                     canvas.setPointerCapture(event.pointerId);
                 }
                 return;
@@ -2104,11 +3074,18 @@
                     draw();
                 } else if (st.edgeFrom !== node.id) {
                     toCustom();
-                    const a = st.edgeFrom, b = node.id;
+                    const a = st.edgeFrom,
+                        b = node.id;
                     const exists = g.edges.some((e) => (e.from === a && e.to === b) || (!g.directed && e.from === b && e.to === a));
                     if (!exists) {
                         const w = parseInt(weightInput.value, 10);
-                        g.edges.push({ id: g.edges.length, from: a, to: b, w: Number.isFinite(w) ? w : 1, bend: 0 });
+                        g.edges.push({
+                            id: g.edges.length,
+                            from: a,
+                            to: b,
+                            w: Number.isFinite(w) ? w : 1,
+                            bend: 0
+                        });
                         if (Number.isFinite(w) && w !== 1) g.weighted = true;
                     }
                     st.edgeFrom = null;
@@ -2123,8 +3100,12 @@
                     g.edges = g.edges.filter((e) => e.from !== node.id && e.to !== node.id);
                     g.nodes = g.nodes.filter((n) => n !== node);
                     const remap = new Map(g.nodes.map((n, i) => [n.id, i]));
-                    g.edges.forEach((e) => { e.from = remap.get(e.from); e.to = remap.get(e.to); });
-                    if (g.src === node.id || !remap.has(g.src)) g.src = 0; else g.src = remap.get(g.src);
+                    g.edges.forEach((e) => {
+                        e.from = remap.get(e.from);
+                        e.to = remap.get(e.to);
+                    });
+                    if (g.src === node.id || !remap.has(g.src)) g.src = 0;
+                    else g.src = remap.get(g.src);
                     g.dst = remap.has(g.dst) ? remap.get(g.dst) : Math.max(0, g.nodes.length - 2);
                     edited();
                 } else {
@@ -2140,7 +3121,10 @@
 
         canvas.addEventListener("pointermove", (event) => {
             if (!st.dragging) return;
-            const { x, y } = point(event);
+            const {
+                x,
+                y
+            } = point(event);
             const node = st.dragging.node;
             node.x = Math.min(1.04, Math.max(-.04, (x - view.pad) / (view.w - 2 * view.pad)));
             node.y = Math.min(1.04, Math.max(-.04, (y - view.pad) / (view.h - 2 * view.pad)));
@@ -2149,11 +3133,13 @@
             draw();
         });
 
-        const endDrag = () => { st.dragging = null; };
+        const endDrag = () => {
+            st.dragging = null;
+        };
         canvas.addEventListener("pointerup", endDrag);
         canvas.addEventListener("pointercancel", endDrag);
 
-        // ---------------------------------------------------------- controls
+
 
         dom.modeCard.addEventListener("change", (event) => {
             if (event.target.name === "graph-view") setMode(event.target.value);
@@ -2171,7 +3157,12 @@
         });
 
         function sharesFamily(a, b) {
-            const families = [["kruskal", "prim"], ["dijkstra", "floyd"], ["bipartite", "greedy"], ["kahn", "dfs3"]];
+            const families = [
+                ["kruskal", "prim"],
+                ["dijkstra", "floyd"],
+                ["bipartite", "greedy"],
+                ["kahn", "dfs3"]
+            ];
             return families.some((f) => f.includes(a) && f.includes(b));
         }
 
@@ -2193,7 +3184,9 @@
         copyInput.addEventListener("change", () => recompute(false));
         buildInput.addEventListener("change", () => recompute(false));
         colorsInput.addEventListener("change", () => recompute(false));
-        speedInput.addEventListener("input", () => { speedValue.textContent = speedInput.value; });
+        speedInput.addEventListener("input", () => {
+            speedValue.textContent = speedInput.value;
+        });
         directedInput.addEventListener("change", () => {
             toCustom();
             st.g.directed = directedInput.checked;
@@ -2214,7 +3207,7 @@
             }
         });
 
-        // The page's shared buttons: in Network mode, take the click before app.js sees it.
+
         document.addEventListener("click", (event) => {
             if (st.mode !== "network") return;
             const button = event.target.closest && event.target.closest("#start, #pause, #step, #step-level, #reset, #reset-defaults, #net-back");
@@ -2222,19 +3215,42 @@
             event.stopPropagation();
             event.preventDefault();
             switch (button.id) {
-                case "start": play(); break;
-                case "pause": if (st.playing) pause(); else if (st.index > 0 && runState() !== "done") play(); break;
-                case "step": stop(); go(st.index + 1, true); break;
-                case "net-back": stop(); go(st.index - 1, false); break;
-                case "reset": stop(); go(0, false); break;
+                case "start":
+                    play();
+                    break;
+                case "pause":
+                    if (st.playing) pause();
+                    else if (st.index > 0 && runState() !== "done") play();
+                    break;
+                case "step":
+                    stop();
+                    go(st.index + 1, true);
+                    break;
+                case "net-back":
+                    stop();
+                    go(st.index - 1, false);
+                    break;
+                case "reset":
+                    stop();
+                    go(0, false);
+                    break;
                 case "reset-defaults":
-                    st.opts = { k: null, copy: true, build: false, colors: 3, src: null };
-                    copyInput.checked = true; buildInput.checked = false; colorsInput.checked = true;
+                    st.opts = {
+                        k: null,
+                        copy: true,
+                        build: false,
+                        colors: 3,
+                        src: null
+                    };
+                    copyInput.checked = true;
+                    buildInput.checked = false;
+                    colorsInput.checked = true;
                     loadGraph(PRESETS[st.presetKey] ? st.presetKey : "course-schedule");
                     chooseAlgo(PRESETS[st.presetKey].algo);
                     recompute(false);
                     break;
-                default: break;
+                default:
+                    break;
             }
         }, true);
 
@@ -2243,14 +3259,15 @@
             const tag = (event.target && event.target.tagName) || "";
             if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
             if (tag === "BUTTON" && event.code === "Space") {
-                // Let the button click itself, but keep app.js from starting the hidden grid.
+
                 event.stopImmediatePropagation();
                 return;
             }
             if (event.code === "Space") {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                if (st.playing) pause(); else play();
+                if (st.playing) pause();
+                else play();
             } else if (event.code === "ArrowRight") {
                 event.preventDefault();
                 stop();
@@ -2262,11 +3279,18 @@
             }
         }, true);
 
-        window.addEventListener("resize", () => { if (st.mode === "network") resize(); });
-        if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(() => { tween = null; draw(); });
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (st.frames.length) draw(); });
+        window.addEventListener("resize", () => {
+            if (st.mode === "network") resize();
+        });
+        if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(() => {
+            tween = null;
+            draw();
+        });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+            if (st.frames.length) draw();
+        });
 
-        // ---------------------------------------------------------- debug / recorder API
+
 
         function snapshotState() {
             const frame = st.frames[st.index];
@@ -2280,21 +3304,55 @@
                 status: frame.status,
                 result: frame.done ? frame.result : "",
                 done: frame.done,
-                nodes: st.g.nodes.map((node) => ({ label: node.label, state: (frame.nodes[node.id] || {}).state || "", tag: (frame.nodes[node.id] || {}).tag || null })),
-                edges: st.g.edges.map((e) => ({ edge: edgeKey(st.g, e), w: e.w, state: frame.hot[e.id] || (frame.edges[e.id] || {}).state || "" })),
+                nodes: st.g.nodes.map((node) => ({
+                    label: node.label,
+                    state: (frame.nodes[node.id] || {}).state || "",
+                    tag: (frame.nodes[node.id] || {}).tag || null
+                })),
+                edges: st.g.edges.map((e) => ({
+                    edge: edgeKey(st.g, e),
+                    w: e.w,
+                    state: frame.hot[e.id] || (frame.edges[e.id] || {}).state || ""
+                })),
                 ring: frame.ring.map((id) => L(st.g, id))
             }, JSON.parse(JSON.stringify(frame.data)));
         }
 
         const api = {
             state: snapshotState,
-            step(n = 1) { stop(); go(st.index + n, false); return snapshotState(); },
-            back(n = 1) { stop(); go(st.index - n, false); return snapshotState(); },
-            goto(i) { stop(); go(i, false); return snapshotState(); },
-            end() { stop(); go(st.frames.length - 1, false); return snapshotState(); },
-            reset() { stop(); go(0, false); return snapshotState(); },
-            play() { play(); return snapshotState(); },
-            pause() { pause(); return snapshotState(); },
+            step(n = 1) {
+                stop();
+                go(st.index + n, false);
+                return snapshotState();
+            },
+            back(n = 1) {
+                stop();
+                go(st.index - n, false);
+                return snapshotState();
+            },
+            goto(i) {
+                stop();
+                go(i, false);
+                return snapshotState();
+            },
+            end() {
+                stop();
+                go(st.frames.length - 1, false);
+                return snapshotState();
+            },
+            reset() {
+                stop();
+                go(0, false);
+                return snapshotState();
+            },
+            play() {
+                play();
+                return snapshotState();
+            },
+            pause() {
+                pause();
+                return snapshotState();
+            },
             statuses: () => st.frames.map((frame) => frame.status),
             load(options = {}) {
                 setMode("network");
@@ -2313,21 +3371,28 @@
                 return snapshotState();
             },
             setMode: (mode) => setMode(mode),
-            // Where a node is drawn, in viewport pixels (for recorders and tests that click it).
+
             point(label) {
                 const node = st.g.nodes.find((n) => n.label === String(label));
                 if (!node) return null;
                 const rect = canvas.getBoundingClientRect();
                 const q = pos(node);
-                return { x: rect.left + q.x * (rect.width / view.w), y: rect.top + q.y * (rect.height / view.h) };
+                return {
+                    x: rect.left + q.x * (rect.width / view.w),
+                    y: rect.top + q.y * (rect.height / view.h)
+                };
             },
             presets: () => Object.keys(PRESETS),
             algorithms: () => Object.keys(ALGOS)
         };
         window.GraphsNetwork = api;
-        const expose = () => { window.GraphsDebug = Object.assign(window.GraphsDebug || {}, { network: api }); };
+        const expose = () => {
+            window.GraphsDebug = Object.assign(window.GraphsDebug || {}, {
+                network: api
+            });
+        };
         expose();
-        // app.js replaces window.GraphsDebug on DOMContentLoaded; put the network API back after it.
+
         document.addEventListener("DOMContentLoaded", () => {
             expose();
             const status = document.getElementById("search-status");
@@ -2339,7 +3404,7 @@
         });
         window.addEventListener("load", expose);
 
-        // ---------------------------------------------------------- first load
+
 
         const custom = setup.edges ? customGraphFromSpec(setup.edges) : null;
         loadGraph(st.presetKey, custom);
@@ -2347,16 +3412,21 @@
         if (setup.src !== null) st.opts.src = setup.src;
         chooseAlgo(setup.algo || (PRESETS[st.presetKey] && PRESETS[st.presetKey].algo));
         recompute(false);
-        setMode(setup.mode, { force: true, silent: true });
+        setMode(setup.mode, {
+            force: true,
+            silent: true
+        });
         if (setup.steps === "end") go(st.frames.length - 1, false);
         else if (setup.steps) go(setup.steps, false);
         if (setup.mode === "network") writeUrl();
-        // Fonts and the final layout settle after load; measure again then.
-        window.addEventListener("load", () => { if (st.mode === "network") resize(); });
+
+        window.addEventListener("load", () => {
+            if (st.mode === "network") resize();
+        });
     }
 
-    // The script sits at the end of <body>, so the DOM is there already. Running now,
-    // before app.js's DOMContentLoaded handler, opens the page in the right mode
-    // without a flash of the grid.
+
+
+
     init();
 })();

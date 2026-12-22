@@ -374,16 +374,41 @@
     function schedule() {
         if (!pending) pending = requestAnimationFrame(() => {
             pending = 0;
+            quick = performance.now() - lastRender < 120;
             compute();
             drawAll();
+            lastRender = performance.now();
+            clearTimeout(settle);
+            if (quick) settle = setTimeout(() => {
+                quick = false;
+                compute();
+                drawAll();
+            }, 150);
         });
+    }
+
+
+
+    let quick = false,
+        lastRender = -Infinity,
+        settle = 0;
+
+    function movingGrid(p) {
+        const n = p.N / 2;
+        return n >= 128 && n / (2 * p.fov) > 2.05 * p.NA / p.lambda ? n : p.N;
     }
 
     function compute() {
         const s = ctl.get();
         const p = toParams(s);
+        if (quick) p.N = movingGrid(p);
         res = FO.simulate(p);
 
+        if (!quick || !tf || shown.has("focus")) throughFocus(p);
+        updateText(s, p);
+    }
+
+    function throughFocus(p) {
         const dof = FO.depthOfFocus(p.lambda, p.NA);
         const range = Math.max(2.5 * dof, 1.25 * Math.abs(p.dz));
         const zs = core.linspace(-range, range, 161);
@@ -395,7 +420,6 @@
             ref: Array.from(zs, (z) => FO.axialIntensityParaxial(z, p.lambda, p.NA)),
             dof
         };
-        updateText(s, p);
     }
 
 
@@ -408,10 +432,34 @@
             maxHeight: 520,
             draw
         });
+        watcher.observe(cv[key].canvas);
+    }
+
+
+    const shown = new Set(),
+        stale = new Set();
+    const watcher = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+            const key = Object.keys(cv).find((k) => cv[k].canvas === e.target);
+            if (e.isIntersecting) shown.add(key);
+            else shown.delete(key);
+        }
+        drawStale(false);
+    }, {
+        rootMargin: "120px"
+    });
+
+    function drawStale(all) {
+        for (const k of [...stale]) {
+            if (!all && !shown.has(k)) continue;
+            stale.delete(k);
+            cv[k].redraw();
+        }
     }
 
     function drawAll() {
-        for (const k in cv) cv[k].redraw();
+        for (const k in cv) stale.add(k);
+        drawStale(!quick);
     }
 
 
@@ -504,11 +552,34 @@
             cbLabel: (p.mode === "coherent" ? "|T|²" : "|Ĩ|²") + (log ? " (log)" : "") + ", peak = 1",
             overlay: (cx, map) => {
                 const fc = R.fc * 1e-6;
-                if (p.filter === "knife") {
-                    const x0 = map.xToPx(0);
-                    cx.fillStyle = tint(TH.background, 0.55);
-                    cx.fillRect(map.plot.x, map.plot.y, x0 - map.plot.x, map.plot.h);
-                }
+
+
+                const o = map.toPx(0, 0),
+                    P = map.plot;
+                const shade = (rIn, rOut) => {
+                    const px = (r) => Math.abs(map.xToPx(r) - o.x);
+                    cx.fillStyle = tint(TH.background, 0.72);
+                    cx.beginPath();
+                    if (rOut === Infinity) cx.rect(P.x, P.y, P.w, P.h);
+                    else cx.arc(o.x, o.y, px(rOut), 0, 2 * Math.PI);
+                    if (rIn > 0) {
+                        cx.moveTo(o.x + px(rIn), o.y);
+                        cx.arc(o.x, o.y, px(rIn), 0, 2 * Math.PI);
+                    }
+                    cx.fill("evenodd");
+                };
+                if (p.mode === "coherent") {
+                    let outer = fc;
+                    if (p.filter === "lowpass") outer = p.r1 * fc;
+                    if (p.filter === "bandpass") outer = Math.min(fc, p.r2 * fc);
+                    shade(outer, Infinity);
+                    if (["highpass", "bandpass", "darkfield"].includes(p.filter)) shade(0, Math.min(outer, Math.max(0.51 * g.df * 1e-6, p.r1 * fc)));
+                    if (p.filter === "knife") {
+                        cx.beginPath();
+                        cx.arc(o.x, o.y, Math.abs(map.xToPx(fc) - o.x), Math.PI / 2, 1.5 * Math.PI);
+                        cx.fill();
+                    }
+                } else shade(2 * fc, Infinity);
                 circle(cx, map, fc, TH.cursor, [], 1.5);
                 circle(cx, map, 2 * fc, TH.cursor, [6, 4], 1.2);
                 if (["lowpass", "highpass", "bandpass"].includes(p.filter)) circle(cx, map, p.r1 * fc, TH.series[0], [4, 3], 1.5);
@@ -612,7 +683,8 @@
             cmap: "viridis",
             norm: {
                 min: 0,
-                max: Math.max(mx, 1e-12)
+                max: Math.max(mx, 1e-12),
+                smooth: true
             },
             cbLabel: pt ? "I / ideal point peak" : "I / I_illum"
         });
@@ -1027,17 +1099,20 @@
         setText("objBadge", p.object === "phase" ? "phase" : "|t|²");
         setText("specBadge", coh ? "|T(f)|²" : "|Ĩ(f)|²");
         setText("specCaption", (coh ?
-                "Coherent: amplitude spectrum T of the object at the back focal plane of lens 1 (u = λ₀f·fx). " :
-                "Incoherent: there is no fixed Fourier-plane pattern; shown is the object intensity spectrum Ĩ that the OTF (support 2NA/λ₀) filters. ") +
+                "Coarse structure lands near the centre, fine detail further out; the dark area is blocked. Coherent: amplitude spectrum T of the object at the back focal plane of lens 1 (u = λ₀f·fx). " :
+                "Coarse structure lies near the centre, fine detail further out. Incoherent: there is no fixed Fourier-plane pattern; shown is the object intensity spectrum Ĩ that the OTF (support 2NA/λ₀) filters. ") +
             "Solid circle: pupil edge NA/λ₀ ↔ u = NA·f = " + fmt(R.fourierPlaneRadius * 1e3) + " mm; dashed: 2NA/λ₀.");
         const pt = p.object === "point" || p.object === "twoPoints";
         setText("cutBadge", pt ? "normalised to one ideal point" : "units of illumination");
         const vh = viewHalf();
-        setText("objCaption", "Object: " + res.object.info + ". " + (vh < p.N / 2 ? "View zoomed to ±" + um(vh * R.dx) + " of the " : "Full ") + "periodic field " + s.fov + " µm, " + p.N + " × " + p.N + " samples (dx = " + um(R.dx) + "). Object and image panels share the same view.");
+
+        if (!quick) setText("objCaption", "The thing we look at: " + res.object.info + ". " + (vh < p.N / 2 ? "View zoomed to ±" + um(vh * R.dx) + " of the " : "Full ") + "periodic field " + s.fov + " µm, " + p.N + " × " + p.N + " samples (dx = " + um(R.dx) + "). Object and image panels share the same view.");
 
         const warn = $("warnBox");
-        warn.hidden = !res.warnings.length;
-        warn.textContent = res.warnings.join(" ");
+        if (!quick) {
+            warn.hidden = !res.warnings.length;
+            warn.textContent = res.warnings.join(" ");
+        }
 
         const rows = [
             ["Mode", coh ? "coherent (amplitude)" : "incoherent (intensity)"],
@@ -1081,12 +1156,12 @@
 
 
     compute();
-    setup("objCanvas", "obj", 1.08, drawObject);
-    setup("specCanvas", "spec", 1.08, drawSpectrum);
-    setup("pupilCanvas", "pupil", 1.08, drawPupil);
-    setup("imgCanvas", "img", 1.08, drawImage);
-    setup("psfCanvas", "psf", 1.08, drawPsf);
-    setup("mtfCanvas", "mtf", 1.08, drawMtf);
+    setup("objCanvas", "obj", 1.2, drawObject);
+    setup("specCanvas", "spec", 1.2, drawSpectrum);
+    setup("pupilCanvas", "pupil", 1.2, drawPupil);
+    setup("imgCanvas", "img", 1.2, drawImage);
+    setup("psfCanvas", "psf", 1.2, drawPsf);
+    setup("mtfCanvas", "mtf", 1.2, drawMtf);
     setup("cutCanvas", "cut", 3.2, drawCut, 220);
     setup("focusCanvas", "focus", 1.5, drawFocus, 260);
     setup("tradeCanvas", "trade", 1.2, drawTrade, 340);
@@ -1186,6 +1261,8 @@
             return "Fourier optics: " + p.mode + ", " + p.object + ", λ0 = " + Math.round(p.lambda * 1e9) + " nm, NA = " + p.NA + ", filter " + p.filter + ", Strehl " + res.readouts.strehl.toFixed(3);
         }
     });
+
+    $("exportHost").addEventListener("click", () => drawStale(true), true);
 
     url.ready.then(() => schedule());
 })();

@@ -250,6 +250,7 @@
         return state.scaleMode === "auto" ? s.peak || 1 : s.reference;
     }
     const LOG_FLOOR = 1e-4;
+    const detCaptionText = el("detCaption").textContent;
 
 
 
@@ -712,7 +713,8 @@
         const c2 = cy + (q.slitSeparation * s) / 2;
         const A = [q.slit1 ? 1 : 0, q.slit2 ? q.amplitudeRatio : 0];
         const P = [0, -q.relativePhase];
-        const lamPx = Math.max(10, (x1 - x0) / 16);
+
+        const lamPx = Math.max(10, (x1 - x0) / 16 * q.wavelength / 500e-9, (c2 - c1) * q.wavelength / q.slitSeparation);
         const k = (2 * Math.PI) / lamPx;
 
         if (state.showField) {
@@ -1281,6 +1283,7 @@
         updateStats();
         redrawAll();
         describe();
+        el("detCaption").textContent = current.hist ? "Each dot is one photon landing on the screen, drawn at random from the brightness pattern. Above 20 000 detections the dots are replaced by counts per strip. The horizontal axis is the physical screen coordinate y; the position along the slits is random, because the pattern is uniform there." : detCaptionText;
         el("detBadge").textContent = current.hist ? "photon counts" : "time-averaged I";
         const c = plotCanvas;
         c.dataset.spacing = String(DS.paraxialFringeSpacing(current.params));

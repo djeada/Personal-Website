@@ -46,9 +46,9 @@
         surfaceElevated: "#eef1f5",
         border: "#dce1e8",
         primary: "#1f4fd1",
-        accent: "#137a55",
+        accent: "#0f6c4b",
         spectrum: {
-            cyan: "#137a55",
+            cyan: "#0f6c4b",
             violet: "#6d4fd0",
             rose: "#c23b3b",
             gold: "#1f4fd1"
@@ -256,6 +256,20 @@
 
 
 
+
+    const stage = {
+        visible: true,
+        listeners: new Set()
+    };
+    if (hasDOM && typeof IntersectionObserver !== "undefined") {
+        const area = document.querySelector("body.optics-lab .canvas-area");
+        if (area) new IntersectionObserver((entries) => {
+            stage.visible = entries[entries.length - 1].isIntersecting;
+            stage.listeners.forEach((listener) => listener());
+        }).observe(area);
+    }
+    const asleep = () => hasDOM && (document.hidden || !stage.visible);
+
     function createLoop(step, opts = {}) {
         const maxDt = opts.maxDt || 0.1;
         let wanted = false,
@@ -265,7 +279,7 @@
 
         function frame(now) {
             rafId = 0;
-            if (!wanted || (hasDOM && document.hidden)) return;
+            if (!wanted || asleep()) return;
             const dt = last == null ? 0 : Math.min(maxDt, Math.max(0, (now - last) / 1000));
             last = now;
             elapsed += dt;
@@ -274,7 +288,7 @@
         }
 
         function schedule() {
-            if (!rafId && wanted && !(hasDOM && document.hidden)) {
+            if (!rafId && wanted && !asleep()) {
                 last = null;
                 rafId = requestAnimationFrame(frame);
             }
@@ -288,10 +302,11 @@
             if (opts.onChange) opts.onChange(wanted);
         };
         const onVis = () => {
-            if (document.hidden) cancel();
+            if (asleep()) cancel();
             else schedule();
         };
         if (hasDOM) document.addEventListener("visibilitychange", onVis);
+        stage.listeners.add(onVis);
         const loop = {
             start() {
                 if (wanted) return;
@@ -324,6 +339,7 @@
             destroy() {
                 wanted = false;
                 cancel();
+                stage.listeners.delete(onVis);
                 if (hasDOM) document.removeEventListener("visibilitychange", onVis);
             }
         };

@@ -9,12 +9,12 @@
     const PAL = UI.CANVAS_PALETTE;
     const $ = (id) => document.getElementById(id);
     const FS = 12;
+    const tint = UI.withAlpha;
     const RAD = Math.PI / 180;
     const fx = (v, d = 3) => (Number.isFinite(v) ? Number(v.toFixed(d)).toString() : "—");
     const fp = (v, d = 3) => (Number.isFinite(v) ? Number(v.toPrecision(d)).toString() : "—");
     const fsi = (v, u, d = 3) => core.formatSI(v, u, d);
     const pow10 = (v) => Number(Math.pow(10, v).toPrecision(4));
-    const reduced = UI.prefersReducedMotion();
 
 
     const DEFAULTS = Object.freeze({
@@ -379,6 +379,10 @@
     function onStateChange() {
         if (suppress) return;
         clearPresetHighlight();
+        if (replay) {
+            replay = null;
+            syncLoop();
+        }
         url.update();
         refresh();
     }
@@ -409,7 +413,9 @@
         btn.addEventListener("click", () => {
             const p = PRESETS[btn.dataset.preset];
             if (!p) return;
+            MZ.key = "";
             applyState(p.s);
+            startReplay();
             clearPresetHighlight();
             btn.classList.add("active");
             presetNote.innerHTML = p.note;
@@ -434,7 +440,8 @@
         document.querySelectorAll(".qo-exp-ctl, .qo-exp").forEach((el) => {
             el.hidden = el.dataset.exp !== exp;
         });
-        if (exp !== "mz") mzLoop.stop();
+        replay = null;
+        syncLoop();
         presetNote.textContent = "";
         clearPresetHighlight();
     }
@@ -510,6 +517,8 @@
         };
     }
 
+    let emitAcc = 0;
+
     function mzResetCounts(S) {
         MZ.rng = core.createRng(S.seedM);
         MZ.sent = 0;
@@ -518,6 +527,9 @@
         MZ.n2.fill(0);
         MZ.trials.fill(0);
         MZ.record = [];
+        MZ.flight = null;
+        MZ.lastClick = null;
+        emitAcc = 0;
     }
 
     function mzEmit(count) {
@@ -543,6 +555,11 @@
                 d2
             });
             if (MZ.record.length > 90) MZ.record.shift();
+            MZ.lastClick = {
+                b,
+                d1: e.c1,
+                d2: e.c2
+            };
             MZ.sent++;
             last = e;
         }
@@ -553,25 +570,92 @@
     }
 
     const mzPlay = $("mzPlay");
-    let emitAcc = 0;
+    const PLAY_LABEL = {
+        mz: "Emit photons",
+        stats: "Replay the count",
+        hbt: "Replay the clicks"
+    };
+    let playing = false,
+        replay = null;
+    const REPLAY_SECONDS = 7;
+
+
+    const emissionRate = (S) => Math.min(Math.pow(10, S.spd), 1.2 + 0.45 * MZ.sent);
+
     const mzLoop = UI.createLoop((dt) => {
-        const S = ctl.get();
-        emitAcc += dt * Math.pow(10, S.spd);
+        if (currentExp !== "mz") {
+            stepReplay(dt);
+            return;
+        }
+        const S = ctl.get(),
+            rate = emissionRate(S);
+        emitAcc += dt * rate;
         const n = Math.min(2000, Math.floor(emitAcc));
         emitAcc -= n;
+
+        MZ.flight = rate < 12 ? emitAcc : null;
         if (n > 0) {
             mzEmit(n);
             mzDrawAll();
-        } else mzCanvas.redraw();
-    }, {
-        onChange: (running) => {
-            mzPlay.textContent = running ? "Pause" : "Emit photons";
-            mzPlay.setAttribute("aria-pressed", String(running));
+        } else {
+            mzCanvas.redraw();
         }
+    }, {
+        onChange: paintPlay
     });
-    mzPlay.addEventListener("click", () => mzLoop.toggle());
+
+    function paintPlay() {
+        const running = mzLoop.isRunning();
+        mzPlay.textContent = running ? "Pause" : PLAY_LABEL[currentExp] || PLAY_LABEL.mz;
+        mzPlay.setAttribute("aria-pressed", String(running));
+    }
+
+    function syncLoop() {
+        if (playing && (currentExp === "mz" || replay)) mzLoop.start();
+        else mzLoop.stop();
+        paintPlay();
+    }
+
+    function startReplay() {
+        if (currentExp !== "mz" && playing) replay = {
+            f: 0,
+            wait: 0
+        };
+        syncLoop();
+    }
+
+    function stepReplay(dt) {
+        if (!replay) {
+            syncLoop();
+            return;
+        }
+        if (currentExp === "hbt" && HB.busy) return;
+        replay.f = Math.min(1, replay.f + dt / REPLAY_SECONDS);
+        replay.wait -= dt;
+        if (replay.f < 1 && replay.wait > 0) return;
+        replay.wait = 0.06;
+        if (currentExp === "stats") histCanvas.redraw();
+        else {
+            g2Canvas.redraw();
+            streamCanvas.redraw();
+        }
+        if (replay.f >= 1) {
+            replay = null;
+            syncLoop();
+        }
+    }
+
+    const replayCount = (total) => Math.max(1, Math.min(total, Math.round(Math.pow(total, replay.f))));
+
+    mzPlay.addEventListener("click", () => {
+        playing = !mzLoop.isRunning();
+        if (playing && currentExp !== "mz" && !replay) startReplay();
+        else syncLoop();
+    });
     $("mzStep").addEventListener("click", () => {
-        mzLoop.stop();
+        playing = false;
+        syncLoop();
+        MZ.flight = null;
         mzEmit(1);
         mzDrawAll();
     });
@@ -580,7 +664,8 @@
         mzDrawAll();
     });
     $("mzReset").addEventListener("click", () => {
-        mzLoop.stop();
+        playing = false;
+        syncLoop();
         mzResetCounts(ctl.get());
         mzDrawAll();
     });
@@ -718,10 +803,17 @@
 
     let buildMap = null;
     const mzCanvas = UI.setupCanvas($("mzCanvas"), {
-        aspect: 2.8,
-        minHeight: 250,
-        maxHeight: 300,
+        aspect: 1.45,
+        minHeight: 260,
         draw: drawSetup
+    });
+    const clickCanvas = UI.setupCanvas($("clickCanvas"), {
+        aspect: 1.45,
+        minHeight: 260,
+        draw: drawClicks
+    });
+    const dClick = UI.describeCanvas($("clickCanvas"), "Clicks of both detectors, sorted by phase.", {
+        label: "Clicks counted at each phase setting"
     });
     const buildCanvas = UI.setupCanvas($("buildCanvas"), {
         aspect: 1.45,
@@ -769,6 +861,7 @@
     function mzDrawAll() {
         if (!MZ.curve) return;
         mzCanvas.redraw();
+        clickCanvas.redraw();
         buildCanvas.redraw();
         vdCanvas.redraw();
         recCanvas.redraw();
@@ -861,7 +954,7 @@
         ctx.fillStyle = PAL.text;
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
-        ctx.fillText(narrow ? "1 γ, H" : "single photon, H", 6, yB - 8);
+        ctx.fillText(narrow ? "photon, H" : "single photon, H", 6, yB - 8);
 
         const glyph = (x, y, ang, col) => {
             ctx.strokeStyle = col;
@@ -889,7 +982,7 @@
         }
 
         const yM = (yB + yT) / 2;
-        ctx.fillStyle = "rgba(241,135,200,0.25)";
+        ctx.fillStyle = tint(beamB, 0.25);
         ctx.fillRect(xB1 - 16, yM - 5, 32, 10);
         ctx.strokeStyle = beamB;
         ctx.lineWidth = 1;
@@ -917,7 +1010,7 @@
 
         if (MZ.polDeg != null) {
             const pz = (x, y, vertical) => {
-                ctx.fillStyle = "rgba(248,212,119,0.25)";
+                ctx.fillStyle = tint(PAL.marker, 0.25);
                 if (vertical) ctx.fillRect(x - 4, y - 14, 8, 28);
                 else ctx.fillRect(x - 14, y - 4, 28, 8);
                 if (!narrow) glyph(x + (vertical ? 0 : 26), y + (vertical ? -26 : 0), MZ.polDeg * RAD, PAL.marker);
@@ -933,8 +1026,35 @@
 
         const age = (performance.now() - MZ.flash.t) / 350;
         const glow = Math.max(0, 1 - age);
+
+        if (MZ.flight != null) {
+            const t = Math.min(1, MZ.flight / 0.92);
+            const dot = (x, y, weight) => {
+                if (weight <= 0) return;
+                ctx.fillStyle = tint(PAL.text, 0.25 + 0.75 * weight);
+                ctx.beginPath();
+                ctx.arc(x, y, 3 + 5 * Math.sqrt(weight), 0, 2 * Math.PI);
+                ctx.fill();
+            };
+            const inLen = xB1 - 14,
+                armW = xB2 - xB1,
+                armH = yB - yT,
+                outLen = xD1 - 12 - xB2;
+            const s = t * (inLen + armW + armH + outLen);
+            if (s < inLen) dot(14 + s, yB, 1);
+            else if (s < inLen + armW + armH) {
+                const u = s - inLen;
+                dot(xB1 + Math.min(u, armW), yB - Math.max(0, u - armW), wa);
+                dot(xB1 + Math.max(0, u - armH), yB - Math.min(u, armH), wb);
+            } else {
+                const u = s - inLen - armW - armH,
+                    pr = MZ.probsBin[MZ.sent % NB];
+                if (xB2 + u < xD1 - 10) dot(xB2 + u, yT, pr.P1);
+                if (yT - u > yD2 + 10) dot(xB2, yT - u, pr.P2);
+            }
+        }
         const det = (x, y, lab, count, on) => {
-            ctx.fillStyle = on ? "rgba(255,255,255," + (0.25 + 0.75 * glow) + ")" : PAL.panel;
+            ctx.fillStyle = on ? tint(PAL.text, 0.25 + 0.75 * glow) : PAL.panel;
             ctx.strokeStyle = PAL.text;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
@@ -969,6 +1089,95 @@
         ctx.textBaseline = "bottom";
         if (narrow) ctx.fillText("P: D₁ " + fx(P1, 2) + " · D₂ " + fx(P2, 2) + (MZ.polDeg != null ? " · blocked " + fx(MZ.now.Pblocked, 2) : ""), w - 8, h - 6);
         else ctx.fillText("P(D₁) = " + fx(P1) + "   P(D₂) = " + fx(P2) + (MZ.polDeg != null ? "   blocked " + fx(MZ.now.Pblocked) : ""), w - 8, h - 6);
+    }
+
+    function drawClicks(ctx, w, h) {
+        ctx.fillStyle = PAL.background;
+        ctx.fillRect(0, 0, w, h);
+        if (!MZ.cfg) return;
+        const P = {
+            x: 34,
+            y: 10,
+            w: w - 50,
+            h: h - 52
+        };
+        let top = 1;
+        for (let b = 0; b < NB; b++) top = Math.max(top, MZ.n1[b], MZ.n2[b]);
+        const cw = P.w / NB,
+            half = P.h / 2,
+            y0 = P.y + half;
+
+        const rows = Math.max(8, Math.floor((half - 4) / Math.min(12, cw - 2)));
+        let unit = 1;
+        for (let k = 0; top / unit > rows; k++) unit = [2, 5, 10][k % 3] * Math.pow(10, Math.floor(k / 3));
+        const step = (half - 4) / rows,
+            size = Math.max(2, Math.min(step, cw) - 1.5);
+        ctx.fillStyle = PAL.panel;
+        ctx.fillRect(P.x, P.y, P.w, P.h);
+        ctx.strokeStyle = PAL.axis;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(P.x + 0.5, P.y + 0.5, P.w - 1, P.h - 1);
+        ctx.beginPath();
+        ctx.moveTo(P.x, Math.round(y0) + 0.5);
+        ctx.lineTo(P.x + P.w, Math.round(y0) + 0.5);
+        ctx.stroke();
+
+        for (let b = 0; b < NB; b++) {
+            const x = P.x + (b + 0.5) * cw - size / 2;
+            for (const [n, dir, col] of [
+                    [MZ.n1[b], -1, PAL.series[0]],
+                    [MZ.n2[b], 1, PAL.series[1]]
+                ]) {
+                const full = Math.floor(n / unit),
+                    rest = n / unit - full;
+                ctx.fillStyle = col;
+                for (let i = 0; i < full; i++) ctx.fillRect(x, dir < 0 ? y0 - 2 - i * step - size : y0 + 3 + i * step, size, size);
+                if (rest > 0) {
+                    ctx.fillStyle = tint(col, 0.25 + 0.5 * rest);
+                    ctx.fillRect(x, dir < 0 ? y0 - 2 - full * step - size : y0 + 3 + full * step, size, size);
+                }
+            }
+        }
+        const last = MZ.lastClick;
+        if (last && MZ.sent < 400) {
+            const x = P.x + (last.b + 0.5) * cw - size / 2;
+            ctx.strokeStyle = PAL.text;
+            ctx.lineWidth = 2;
+            if (last.d1) {
+                const i = Math.ceil(MZ.n1[last.b] / unit) - 1;
+                ctx.strokeRect(x - 1, y0 - 2 - i * step - size - 1, size + 2, size + 2);
+            }
+            if (last.d2) {
+                const i = Math.ceil(MZ.n2[last.b] / unit) - 1;
+                ctx.strokeRect(x - 1, y0 + 3 + i * step - 1, size + 2, size + 2);
+            }
+        }
+
+        ctx.font = FS + "px " + PAL.font;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "right";
+        ctx.fillStyle = PAL.series[0];
+        ctx.fillText("D₁", P.x - 8, P.y + half / 2);
+        ctx.fillStyle = PAL.series[1];
+        ctx.fillText("D₂", P.x - 8, P.y + half * 1.5);
+        ctx.fillStyle = PAL.textMuted;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        for (const v of [0, 90, 180, 270, 360]) {
+            const x = P.x + P.w * v / 360;
+            ctx.strokeStyle = PAL.axis;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, P.y + P.h);
+            ctx.lineTo(x, P.y + P.h + 4);
+            ctx.stroke();
+            ctx.fillText(String(v), x, P.y + P.h + 6);
+        }
+        ctx.fillStyle = PAL.text;
+        ctx.textBaseline = "bottom";
+        ctx.fillText("phase φ (°)", P.x + P.w / 2, h - 2);
+        const badge = "1 square = " + unit + (unit === 1 ? " click" : " clicks");
+        if ($("clickBadge").textContent !== badge) $("clickBadge").textContent = badge;
     }
 
     function drawBuild(ctx, w, h) {
@@ -1210,10 +1419,11 @@
         stat(1, "N", String(MZ.sent), "Heralded photons");
         stat(2, "D₁", String(k1), "Clicks at D₁");
         stat(3, "D₂", String(k2), "Clicks at D₂");
-        stat(4, "V", fx(MZ.vis.V), "Visibility (theory)");
+        stat(4, "V", fx(MZ.vis.V), MZ.polDeg == null ? "Visibility (theory)" : "Visibility if mark is not erased");
         stat(5, "D", fx(MZ.wp.D), "Distinguishability");
         dSetup.update(`Mach–Zehnder with BS1 reflectance ${S.r1} %, marker rotation ${S.th}°, phase ${S.phi}°, ${MZ.polDeg == null ? "no polarizer" : "polarizer at " + MZ.polDeg + "°"}. Born probabilities: D1 ${fx(now.P1)}, D2 ${fx(now.P2)}, blocked ${fx(now.Pblocked)}. Clicks so far: D1 ${k1}, D2 ${k2}.`);
         dBuild.update(`Theory visibility ${fx(MZ.vis.V)}; after ${MZ.sent} photons the fitted D1 click visibility is ${MZ.fit ? fx(MZ.fit.V) + " ± " + fx(MZ.fit.sd) : "not yet available"} (theory ${fx(MZ.clickV)}).`);
+        dClick.update(`${MZ.sent} photons sent through 24 phase settings in turn: ${k1} clicks at D1 and ${k2} at D2.`);
         dVD.update(`V = ${fx(MZ.vis.V)}, D = ${fx(MZ.wp.D)}, V² + D² = ${fx(vd, 4)}.`);
         const last = MZ.record.slice(-10).map((e) => (e.p1 ? "D1" : e.p2 ? "D2" : e.d1 || e.d2 ? "dark" : "none")).join(", ");
         dRec.update(`Last ten photons: ${last || "none yet"}.`);
@@ -1324,18 +1534,46 @@
         return Math.min(mMax + 1, 160);
     }
 
+
+    function statsView() {
+        if (!replay || currentExp !== "stats") return ST;
+        const n = replayCount(ST.shots);
+        if (!replay.rng || replay.source !== ST.sample || n < replay.shots) Object.assign(replay, {
+            rng: core.createRng(ST.S.seedS),
+            source: ST.sample,
+            shots: 0,
+            hist: new Float64Array(ST.sample.hist.length + 1)
+        });
+        if (n > replay.shots) {
+            const part = QO.sampleDetections(ST.state.p, {
+                eta: ST.eta,
+                dark: ST.dark
+            }, n - replay.shots, replay.rng);
+            for (let i = 0; i < part.hist.length; i++) replay.hist[i] = (replay.hist[i] || 0) + part.hist[i];
+            replay.shots = n;
+        }
+        return {
+            sample: {
+                hist: replay.hist
+            },
+            shots: n
+        };
+    }
+
     function drawHist(ctx, w, h) {
         if (!ST.state) return;
         const {
             pDet,
-            sample,
             state,
-            shots,
             mDet
         } = ST;
+        const {
+            sample,
+            shots
+        } = statsView();
         const mMax = histRange();
         let yMax = 0;
-        for (let i = 0; i <= mMax; i++) yMax = Math.max(yMax, pDet[i] || 0, (sample.hist[i] || 0) / shots, state.p[i] || 0);
+        for (let i = 0; i <= mMax; i++) yMax = Math.max(yMax, pDet[i] || 0, (ST.sample.hist[i] || 0) / ST.shots, state.p[i] || 0);
         yMax = Math.min(1.05, yMax * 1.15 + 0.01);
         const xs = [],
             ideal = [],
@@ -1355,7 +1593,10 @@
             x: {
                 min: -0.7,
                 max: mMax + 0.7,
-                label: "counts m (or photon number n)"
+                label: "counts m (or photon number n)",
+                ticks: mMax <= 12 ? Object.assign(xs.filter((_, i) => i % 2).map((v) => v - 0.5), {
+                    step: 1
+                }) : null
             },
             y: {
                 min: 0,
@@ -1373,14 +1614,14 @@
         }, axes));
 
         const bw = Math.max(1, (m.xToPx(1) - m.xToPx(0)) * 0.72);
-        ctx.fillStyle = "rgba(105, 245, 231, 0.42)";
+        ctx.fillStyle = tint(PAL.series[0], 0.42);
         ctx.strokeStyle = PAL.series[0];
         ctx.lineWidth = 1;
         for (let i = 0; i <= mMax; i++) {
             const f = (sample.hist[i] || 0) / shots;
             if (!f) continue;
             const x0 = m.xToPx(i) - bw / 2,
-                y0 = m.yToPx(f),
+                y0 = Math.max(m.plot.y, m.yToPx(f)),
                 y1 = m.yToPx(0);
             ctx.fillRect(x0, y0, bw, y1 - y0);
             ctx.strokeRect(x0 + 0.5, y0 + 0.5, bw - 1, y1 - y0 - 1);
@@ -1403,7 +1644,7 @@
                     xs: [],
                     ys: [],
                     label: "predicted P(m) ± 1σ",
-                    color: PAL.marker
+                    color: PAL.text
                 },
                 {
                     xs,
@@ -1427,8 +1668,8 @@
         ctx.beginPath();
         ctx.rect(m.plot.x, m.plot.y, m.plot.w, m.plot.h);
         ctx.clip();
-        ctx.fillStyle = PAL.marker;
-        ctx.strokeStyle = PAL.marker;
+        ctx.fillStyle = PAL.text;
+        ctx.strokeStyle = PAL.text;
         ctx.lineWidth = 1.5;
         for (let i = 0; i <= mMax; i++) {
             const p = pDet[i] || 0;
@@ -1741,9 +1982,11 @@
             return;
         }
         HB.key = key;
+        HB.busy = true;
         $("hbStatus").textContent = "Acquiring seeded time tags…";
         clearTimeout(HB.timer);
         HB.timer = setTimeout(() => {
+            HB.busy = false;
             const t0 = performance.now();
             const sim = QO.simulateHBT(P);
             const W = Math.max(6 * P.tau0, 5 * Math.SQRT2 * P.jitter);
@@ -1845,6 +2088,61 @@
         dStream.update(`${sim.t1.length} counts at D1 and ${sim.t2.length} at D2 over ${fsi(sim.T, "s")}.`);
     }
 
+
+    function hbtView(R) {
+        if (!replay || currentExp !== "hbt") return {
+            hist: R.hist,
+            T: R.sim.T
+        };
+        const {
+            sim,
+            hist,
+            W
+        } = R, T = sim.T * Math.min(1, Math.max(5 / Math.max(5, hist.expectedAccidental), Math.pow(replay.f, 2)));
+        if (replay.source !== R) Object.assign(replay, {
+            source: R,
+            T: 0,
+            counts: new Float64Array(hist.counts.length)
+        });
+        const index = (arr, t) => {
+            let lo = 0,
+                hi = arr.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (arr[mid] <= t) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        };
+        const N1 = index(sim.t1, T),
+            N2 = index(sim.t2, T);
+        if (T > replay.T) {
+
+            const part = QO.coincidenceHistogram(sim.t1.slice(index(sim.t1, replay.T), N1), sim.t2.slice(index(sim.t2, replay.T - W), index(sim.t2, T + W)), {
+                binWidth: hist.binWidth,
+                range: W,
+                T
+            });
+            for (let i = 0; i < part.counts.length; i++) replay.counts[i] += part.counts[i];
+            replay.T = T;
+        }
+        const g2 = new Float64Array(replay.counts.length),
+            err = new Float64Array(replay.counts.length);
+        for (let i = 0; i < g2.length; i++) {
+            const acc = N1 * N2 * hist.binWidth * (T - Math.abs(hist.centers[i])) / (T * T);
+            g2[i] = acc > 0 ? replay.counts[i] / acc : NaN;
+            err[i] = acc > 0 ? Math.sqrt(Math.max(replay.counts[i], 1)) / acc : NaN;
+        }
+        return {
+            hist: {
+                centers: hist.centers,
+                g2,
+                err
+            },
+            T
+        };
+    }
+
     function drawG2(ctx, w, h) {
         const R = HB.res;
         if (!R) {
@@ -1854,15 +2152,15 @@
         }
         const tu = timeUnit(R.W),
             f = tu.f;
-        const {
-            hist
-        } = R;
+        const view = hbtView(R),
+            hist = view.hist;
         let lo = 0,
             hi = 1.2;
-        for (let i = 0; i < hist.g2.length; i++)
-            if (Number.isFinite(hist.g2[i])) {
-                hi = Math.max(hi, hist.g2[i] + hist.err[i]);
-                lo = Math.min(lo, hist.g2[i] - hist.err[i]);
+
+        for (let i = 0; i < R.hist.g2.length; i++)
+            if (Number.isFinite(R.hist.g2[i])) {
+                hi = Math.max(hi, R.hist.g2[i] + R.hist.err[i]);
+                lo = Math.min(lo, R.hist.g2[i] - R.hist.err[i]);
             }
         for (const v of R.fine.ideal) hi = Math.max(hi, v);
         hi = Math.min(hi + 0.28 * (hi - Math.min(lo, 0)), 7);
@@ -1920,6 +2218,7 @@
         ctx.strokeStyle = PAL.series[0];
         ctx.lineWidth = 1;
         for (let i = 0; i < hist.g2.length; i++) {
+            if (!Number.isFinite(hist.g2[i])) continue;
             const x = m.xToPx(hist.centers[i] * f);
             ctx.beginPath();
             ctx.moveTo(x, m.yToPx(hist.g2[i] - hist.err[i]));
@@ -1927,6 +2226,13 @@
             ctx.stroke();
         }
         ctx.restore();
+        if (view.T < R.sim.T) {
+            ctx.fillStyle = PAL.text;
+            ctx.font = FS + "px " + PAL.font;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("after " + fsi(view.T, "s") + " of " + fsi(R.sim.T, "s"), m.plot.x + 8, m.plot.y + m.plot.h - 8);
+        }
     }
 
     function drawStream(ctx, w, h) {
@@ -2114,6 +2420,5 @@
     refresh();
     url.ready.then(() => {
         refresh();
-        if (!reduced && ctl.get().exp === "mz") mzLoop.start();
     });
 })();

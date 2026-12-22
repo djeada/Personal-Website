@@ -14,6 +14,7 @@
 
 
     const COL = {
+        field: PAL.series[0],
         incident: PAL.series[1],
         reflected: PAL.series[2],
         transmitted: PAL.series[4],
@@ -41,6 +42,7 @@
         th: 45,
         lam: 633,
         pol: "both",
+        fm: true,
         ef: true,
         wf: true
     };
@@ -109,7 +111,8 @@
 
     const $ = (id) => document.getElementById(id);
     const sidebar = document.querySelector(".options-sidebar");
-    const presetNote = $("presetNote");
+    const presetNote = $("presetNote"),
+        fieldName = $("fieldName");
     const presetButtons = Array.from(document.querySelectorAll("[data-preset]"));
     const startStopBtn = $("startStopBtn");
     const out = {
@@ -171,6 +174,7 @@
             th: clamp(s.th, 0, 89.9, DEFAULTS.th),
             lam: clamp(s.lam, 200, 1600, DEFAULTS.lam),
             pol: s.pol === "s" || s.pol === "p" ? s.pol : "both",
+            fm: s.fm !== false,
             ef: s.ef !== false,
             wf: s.wf !== false
         };
@@ -327,6 +331,7 @@
         out.tirText.textContent = s.tir ?
             "Total internal reflection: R = 1 and T = 0, but |ts| = " + f3(C.abs(s.ts)) + ": an evanescent field decays into medium 2 over " + formatLength(s.fieldDecayLength) : "";
 
+        fieldName.innerHTML = st.pol === "p" ? "H<sub>y</sub> for p light" : "E<sub>y</sub> for s light" + (st.pol === "both" ? " (the s half of the unpolarized beam)" : "");
         out.geoBadge.textContent = aux.absorbing ? "absorbing ñ₂" : s.tir ? "TIR" : "lossless";
         out.depthBadge.textContent = s.tir ? "evanescent" : aux.absorbing ? "absorbed" : "propagating";
     }
@@ -394,6 +399,110 @@
         }
     }
 
+
+
+    const BEAM = 1.15;
+    const mapCanvas = document.createElement("canvas");
+    let map = null;
+    const fieldRGB = [1, 3, 5].map((i) => parseInt(COL.field.slice(i, i + 2), 16));
+
+
+
+
+    function fieldMap(w, h, oy, scale, zoom) {
+        const p = st.pol === "p",
+            s = sol;
+        const key = [w, h, zoom, st.n1, st.n2, st.k2, st.th, p].join("|");
+        if (map && map.key === key) return map;
+        const nx = Math.round(w / 2.5),
+            ny = Math.round(h / 2.5),
+            re = new Float32Array(nx * ny),
+            im = new Float32Array(nx * ny),
+            mag = new Float32Array(nx * ny);
+        const r = p ? s.rp : s.rs;
+        const t = p ? {
+            re: (s.tp.re * st.n2 - s.tp.im * st.k2) / st.n1,
+            im: (s.tp.re * st.k2 + s.tp.im * st.n2) / st.n1
+        } : s.ts;
+        const c1 = Math.cos(s.theta1),
+            s1 = Math.sin(s.theta1),
+            kz2 = s.kz2,
+            slide = s.kx * kz2.re / Math.max(1e-9, kz2.re * kz2.re + kz2.im * kz2.im),
+            K = 2 * Math.PI;
+        const edge = (d) => Math.exp(-(d * d) / (BEAM * BEAM));
+        for (let j = 0; j < ny; j++) {
+            const zp = ((j + 0.5) * h / ny - oy) / scale,
+                z = zp > 0 ? zp / zoom : zp;
+            const decay = z > 0 ? Math.exp(-K * kz2.im * z) : 1;
+            for (let i = 0; i < nx; i++) {
+                const x = ((i + 0.5) * w / nx - w / 2) / scale,
+                    q = j * nx + i;
+                let a = 0,
+                    b = 0;
+                if (z <= 0) {
+                    const gi = edge(x * c1 - z * s1),
+                        gr = edge(x * c1 + z * s1);
+                    if (gi > 0.004) {
+                        const f = K * (s.kx * x + s.kz1.re * z);
+                        a += gi * Math.cos(f);
+                        b += gi * Math.sin(f);
+                    }
+                    if (gr > 0.004) {
+                        const f = K * (s.kx * x - s.kz1.re * z),
+                            co = Math.cos(f) * gr,
+                            si = Math.sin(f) * gr;
+                        a += r.re * co - r.im * si;
+                        b += r.re * si + r.im * co;
+                    }
+                } else {
+                    const g = edge((x - z * slide) * c1) * decay;
+                    if (g > 0.004) {
+                        const f = K * (s.kx * x + kz2.re * z),
+                            co = Math.cos(f) * g,
+                            si = Math.sin(f) * g;
+                        a = t.re * co - t.im * si;
+                        b = t.re * si + t.im * co;
+                    }
+                }
+                re[q] = a;
+                im[q] = b;
+                mag[q] = Math.hypot(a, b);
+            }
+        }
+        mapCanvas.width = nx;
+        mapCanvas.height = ny;
+        const mctx = mapCanvas.getContext("2d"),
+            img = mctx.createImageData(nx, ny);
+        for (let q = 0; q < nx * ny; q++) {
+            img.data[4 * q] = fieldRGB[0];
+            img.data[4 * q + 1] = fieldRGB[1];
+            img.data[4 * q + 2] = fieldRGB[2];
+        }
+        map = {
+            key,
+            re,
+            im,
+            mag,
+            mctx,
+            img
+        };
+        return map;
+    }
+
+    function drawFieldMap(ctx, w, h, oy, scale, zoom) {
+        const m = fieldMap(w, h, oy, scale, zoom),
+            c = Math.cos(wt),
+            s = Math.sin(wt),
+            d = m.img.data;
+        for (let q = 0; q < m.mag.length; q++) {
+
+            d[4 * q + 3] = m.mag[q] < 0.01 ? 0 : 85 * (m.mag[q] + m.re[q] * c + m.im[q] * s);
+        }
+        m.mctx.putImageData(m.img, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(mapCanvas, 0, 0, w, h);
+    }
+
     function drawGeometry(ctx, w, h) {
         const s = sol;
         const Pw = selectedPower();
@@ -421,7 +530,8 @@
         const toX = (xl) => ox + xl * scale;
         const toY = (zl) => oy + zl * scale * (zl > 0 ? zoom : 1);
 
-        if (decaying) {
+        if (st.fm) drawFieldMap(ctx, w, h, oy, scale, zoom);
+        else if (decaying) {
             const depth = h - oy;
             const g = ctx.createLinearGradient(0, oy, 0, h);
             for (let i = 0; i <= 10; i++) {
@@ -522,7 +632,8 @@
                         for (let i = 0; i < segs; i++) {
                             const za = depthL * i / segs,
                                 zb = depthL * (i + 1) / segs;
-                            ctx.globalAlpha = 0.85 * decayAt((za + zb) / 2);
+                            const edge = st.fm ? Math.exp(-Math.pow(xAt(0) * cos1 / BEAM, 2)) : 1;
+                            ctx.globalAlpha = 0.85 * edge * decayAt((za + zb) / 2);
                             if (ctx.globalAlpha < 0.02) break;
                             ctx.beginPath();
                             ctx.moveTo(toX(xAt(za)), oy + za * scale * zoom);
@@ -1044,7 +1155,7 @@
     const geoCanvas = UI.setupCanvas($("canvas"), {
         aspect: 1.45,
         minHeight: 330,
-        maxHeight: 540,
+        maxHeight: 470,
         draw: (c, w, h) => drawGeometry(c, w, h)
     });
     const rtCanvas = UI.setupCanvas($("plotCanvas"), {
@@ -1094,6 +1205,7 @@
         th: "#thetaSlider",
         lam: "#lambdaSlider",
         pol: "radio:pol",
+        fm: "#showMap",
         ef: "#showEFields",
         wf: "#showWavefronts"
     }, () => {
@@ -1162,7 +1274,7 @@
         geoCanvas.redraw();
     }, {
         onChange: (running) => {
-            startStopBtn.innerHTML = running ? "Pause" : "Animate ωt";
+            startStopBtn.innerHTML = running ? "Pause waves" : "Start waves";
             startStopBtn.setAttribute("aria-pressed", String(running));
         }
     });

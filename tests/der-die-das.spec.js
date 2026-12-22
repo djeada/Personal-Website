@@ -127,6 +127,7 @@ test("time attack shows the clock and a wrong box costs three seconds", async ({
 });
 
 test("a practice round ends after twenty words with a summary", async ({ page }) => {
+  test.slow(); // plays a whole round
   await open(page, { mode: "practice", bonus: false });
   await page.locator("#startButton").click();
   for (let i = 0; i < 20; i++) await answer(page, { right: true });
@@ -136,10 +137,12 @@ test("a practice round ends after twenty words with a summary", async ({ page })
 });
 
 test("time attack ends when the clock runs out", async ({ page }) => {
+  test.slow(); // plays a whole round
   await page.clock.install();
   await open(page, { mode: "time", bonus: false });
   await page.locator("#startButton").click();
-  await page.clock.runFor(70000);
+  // The clock stops while a correction is on screen, so 60 seconds of play take longer.
+  for (let i = 0; i < 20 && !(await page.locator("#overScreen").isVisible()); i++) await page.clock.runFor(10000);
   await expect(page.locator("#overScreen")).toBeVisible();
   await expect(page.locator("#overReason")).toContainText("Time's up");
 });
@@ -305,6 +308,7 @@ test("case and article filters persist, a round completes and noun progress stay
 });
 
 test("a mixed sentence round covers every case and ends after twenty distinct sentences", async ({ page }) => {
+  test.slow(); // plays a whole round
   await open(page, { mode: "sentences", articleType: "mixed" });
   await page.locator("#startButton").click();
   await expect(page.locator("#sentenceChoices button")).toHaveCount(12);

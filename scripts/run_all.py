@@ -28,7 +28,6 @@ SCRIPTS_TO_ARGS = {
     "python3 strip_comments.py": [],
     "python3 generate_article_list.py": [],
     "python3 generate_article_buttons.py": [],
-    "python3 create_site_map.py": [],
     "./replace_navbar.sh": [],
 }
 
@@ -142,6 +141,10 @@ def run_all():
     run_script("python3 bundle_css.py", [])
     run_script("python3 improve_site_experience.py", [])
     run_script("python3 create_article_redirects.py", [])
+    run_script("node render_math.mjs", [])
+    run_script("python3 add_search_features.py", [])
+
+    run_script("python3 create_site_map.py", [])
     logging.info("All scripts executed successfully.")
 
 

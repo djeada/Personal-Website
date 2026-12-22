@@ -767,7 +767,12 @@ def _description(task: Task) -> str:
 
 
 def _page_title(task: Task) -> str:
-    return f"{task.title} – zadanie {task.label} | {COURSE_NAME}"
+    """Drops the course name, then the number, when search results would cut the title."""
+    numbered = f"{task.title} – zadanie {task.label}"
+    for title in (f"{numbered} | {COURSE_NAME}", f"{numbered} | Python", numbered):
+        if len(title) <= 65:
+            return title
+    return task.title
 
 
 def render_head(

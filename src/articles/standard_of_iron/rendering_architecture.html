@@ -22,13 +22,12 @@
             });
         })();
     </script>
-    <title>Rendering Architecture | Adam Djellouli</title>
-    <meta content="Standard of Iron renders from published simulation snapshots." name="description" />
+    <title>Rendering and Animation | Adam Djellouli</title>
+    <meta content="A crowded frame of Standard of Iron holds a thousand buildings, several thousand animated soldiers, horses and elephants, a terrain shaded at three…" name="description" />
     <meta content="Adam Djellouli" name="author" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="IE=edge" http-equiv="X-UA-Compatible" />
-    <link crossorigin="" href="https://fonts.googleapis.com" rel="preconnect" />
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" rel="stylesheet" />
     <link href="/favicon.ico" rel="icon" />
     <link href="/resources/brand/apple-touch-icon.png" rel="apple-touch-icon" />
@@ -38,7 +37,7 @@
         {
             "@context": "https://schema.org",
             "@type": "Article",
-            "headline": "Rendering Architecture",
+            "headline": "Rendering and Animation",
             "author": {
                 "@type": "Person",
                 "name": "Adam Djellouli"
@@ -48,19 +47,19 @@
                 "@id": "https://adamdjellouli.com/articles/standard_of_iron/rendering_architecture"
             },
             "url": "https://adamdjellouli.com/articles/standard_of_iron/rendering_architecture",
-            "description": "Standard of Iron renders from published simulation snapshots.",
-            "dateModified": "2026-10-31",
+            "description": "A crowded frame of Standard of Iron holds a thousand buildings, several thousand animated soldiers, horses and elephants, a terrain shaded at three\u2026",
+            "dateModified": "2026-12-20",
             "inLanguage": "en"
         }
     </script>
-    <meta content="Rendering Architecture" property="og:title" />
+    <meta content="Rendering and Animation" property="og:title" />
     <meta content="article" property="og:type" />
     <meta content="https://adamdjellouli.com/articles/standard_of_iron/rendering_architecture" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="Standard of Iron renders from published simulation snapshots." property="og:description" />
-    <meta content="2026-10-31" property="article:modified_time" />
-    <meta content="summary" name="twitter:card" />
-</head>
+    <meta content="A crowded frame of Standard of Iron holds a thousand buildings, several thousand animated soldiers, horses and elephants, a terrain shaded at three…" property="og:description" />
+    <meta content="2026-12-20" property="article:modified_time" />
+    <meta content="summary_large_image" name="twitter:card"/>
+<meta content="https://adamdjellouli.com/resources/social/standard_of_iron.jpg" property="og:image"/></head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -106,7 +105,7 @@
         </ul>
     </nav>
     <main class="site-main" id="main-content" tabindex="-1">
-<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/standard_of_iron.html">Standard Of Iron</a></li><li><span aria-current="page">Rendering Architecture</span></li></ol></div>
+<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/standard_of_iron.html">Standard of Iron: How the Game Engine Works</a></li><li><span aria-current="page">Rendering and Animation</span></li></ol></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js" defer></script>
     <div id="article-wrapper">
@@ -114,171 +113,50 @@
             <div class="collapsed" id="table-of-contents">
                 <h2>Table of Contents</h2>
                 <ol>
-                    <li><a href="#production-frame-flow">Production frame flow</a></li>
-                    <li><a href="#snapshot-boundary">Snapshot boundary</a></li>
-                    <li><a href="#why-render-snapshots-exist">Why render snapshots exist</a>
+                    <li><a href="#the-renderer-draws-a-published-moment">The renderer draws a published moment</a>
                         <ol>
-                            <li><a href="#stable-frame-input">Stable frame input</a></li>
-                            <li><a href="#simulation-ownership">Simulation ownership</a></li>
-                            <li><a href="#disposable-presentation-caches">Disposable presentation caches</a></li>
-                            <li><a href="#thread-separation">Thread separation</a></li>
+                            <li><a href="#qsg-render-thread-stages">QSG render-thread stages</a></li>
                         </ol>
                     </li>
-                    <li><a href="#simulation-thread-and-render-thread">Simulation thread and render thread</a></li>
-                    <li><a href="#qsg-render-thread-stages">QSG render-thread stages</a></li>
-                    <li><a href="#scene-walk">Scene walk</a></li>
-                    <li><a href="#draw-queue">Draw queue</a></li>
-                    <li><a href="#backend-interface">Backend interface</a></li>
-                    <li><a href="#shader-quality-vs-graphics-preset">Shader quality vs graphics preset</a>
+                    <li><a href="#how-the-code-is-layered">How the code is layered</a></li>
+                    <li><a href="#graphics-presets">Graphics presets</a></li>
+                    <li><a href="#the-ground">The ground</a></li>
+                    <li><a href="#fog-of-war">Fog of war</a></li>
+                    <li><a href="#bodies-and-animation">Bodies and animation</a>
                         <ol>
-                            <li><a href="#shaderquality">ShaderQuality</a></li>
-                            <li><a href="#user-facing-graphicsprofile">User-facing GraphicsProfile</a></li>
+                            <li><a href="#baked-at-build-time">Baked at build time</a></li>
+                            <li><a href="#each-frame-at-runtime">Each frame at runtime</a></li>
+                            <li><a href="#making-it-look-alive">Making it look alive</a></li>
                         </ol>
                     </li>
-                    <li><a href="#graphics-profile-contract">Graphics profile contract</a></li>
-                    <li><a href="#low-profile">Low profile</a>
-                        <ol>
-                            <li><a href="#anti-aliasing">Anti-aliasing</a></li>
-                            <li><a href="#low-on-an-old-or-software-gpu">Low on an old or software GPU</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#medium-profile">Medium profile</a></li>
-                    <li><a href="#high-profile">High profile</a></li>
-                    <li><a href="#ultra-profile">Ultra profile</a></li>
-                    <li><a href="#creature-rendering">Creature rendering</a>
-                        <ol>
-                            <li><a href="#minimal-lod-and-the-prebaked-snapshot-blob">Minimal LOD and the prebaked snapshot blob</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#animation-ownership">Animation ownership</a></li>
-                    <li><a href="#soldier-level-anchors">Soldier-level anchors</a></li>
-                    <li><a href="#terrain-and-world-geometry">Terrain and world geometry</a>
-                        <ol>
-                            <li><a href="#terrain-contact">Terrain contact</a></li>
-                            <li><a href="#ground-plane-draws-after-the-terrain">Ground plane draws after the terrain</a></li>
-                            <li><a href="#baked-terrain-shader-variant">Baked terrain shader variant</a></li>
-                            <li><a href="#weapon-rack-carries-a-per-vertex-surface-stream">Weapon rack carries a per-vertex surface stream</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#terrain-scatter-readiness">Terrain scatter readiness</a></li>
-                    <li><a href="#scatter-variation">Scatter variation</a></li>
-                    <li><a href="#water">Water</a>
-                        <ol>
-                            <li><a href="#river-mist">River mist</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#environment-lighting">Environment lighting</a>
-                        <ol>
-                            <li><a href="#shared-fill-terms">Shared fill terms</a></li>
-                            <li><a href="#display-encode">Display encode</a></li>
-                            <li><a href="#meadow-drift">Meadow drift</a></li>
-                            <li><a href="#rock-projection-snow-and-ground-patchwork">Rock projection, snow and ground patchwork</a></li>
-                            <li><a href="#curvature-without-a-height-or-field-texture">Curvature without a height or field texture</a></li>
-                            <li><a href="#building-foot">Building foot</a></li>
-                            <li><a href="#opaque-and-ghost-buildings">Opaque and ghost buildings</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#directional-shadows">Directional shadows</a></li>
-                    <li><a href="#contact-shadows-and-grounding">Contact shadows and grounding</a></li>
-                    <li><a href="#local-lights">Local lights</a></li>
-                    <li><a href="#weather-and-precipitation">Weather and precipitation</a></li>
-                    <li><a href="#grass-and-environmental-density">Grass and environmental density</a></li>
-                    <li><a href="#nation-and-equipment-appearance">Nation and equipment appearance</a>
-                        <ol>
-                            <li><a href="#limb-geometry-and-skinning">Limb geometry and skinning</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#shader-system">Shader system</a></li>
-                    <li><a href="#opengl-backend">OpenGL backend</a>
-                        <ol>
-                            <li><a href="#gl-object-lifetime">GL object lifetime</a></li>
-                            <li><a href="#renderer-scoped-state">Renderer-scoped state</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#software-backend">Software backend</a></li>
-                    <li><a href="#minimap-and-secondary-presentation-consumers">Minimap and secondary presentation consumers</a></li>
-                    <li><a href="#resource-generation-and-quality-changes">Resource generation and quality changes</a></li>
-                    <li><a href="#performance-instrumentation">Performance instrumentation</a></li>
-                    <li><a href="#playable-frame-resource-discipline">Playable-frame resource discipline</a></li>
-                    <li><a href="#layering-enforcement">Layering enforcement</a></li>
-                    <li><a href="#failure-modes-by-layer">Failure modes by layer</a>
-                        <ol>
-                            <li><a href="#snapshot-is-wrong-or-missing">Snapshot is wrong or missing</a></li>
-                            <li><a href="#scene-walk-is-wrong">Scene walk is wrong</a></li>
-                            <li><a href="#draw-queue-is-wrong">Draw queue is wrong</a></li>
-                            <li><a href="#backend-is-wrong">Backend is wrong</a></li>
-                            <li><a href="#presentation-cache-is-stale">Presentation cache is stale</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#testing-and-review-surfaces">Testing and review surfaces</a>
-                        <ol>
-                            <li><a href="#creature-pipeline-goldens">Creature pipeline goldens</a></li>
-                        </ol>
-                    </li>
-                    <li><a href="#architectural-invariants">Architectural invariants</a></li>
-                    <li><a href="#source-map">Source map</a></li>
+                    <li><a href="#buildings-and-nations">Buildings and nations</a></li>
+                    <li><a href="#shadows-and-light-sources">Shadows and light sources</a></li>
+                    <li><a href="#the-minimap">The minimap</a></li>
+                    <li><a href="#finding-a-rendering-bug">Finding a rendering bug</a></li>
                 </ol>
             </div>
-            <div id="related-articles"><section class="read-next" aria-label="Read next"><h2>Read next</h2><ul><li><a href="/articles/standard_of_iron/rafts.html">River Rafts</a></li><li><a href="/articles/standard_of_iron/rockfall.html">Rockfall Ambush</a></li><li><a href="/articles/standard_of_iron/promo_capture.html">Promo Capture</a></li></ul></section>
+            <div id="related-articles"><section class="read-next" aria-label="Read next"><h2>Read next</h2><ul><li><a href="/articles/standard_of_iron/pathfinding_architecture.html">How Troops Find Their Way</a></li><li><a href="/articles/standard_of_iron/ui_design_system.html">Iron and Ember</a></li><li><a href="/articles/standard_of_iron/map_editor_release_check.html">Map editor release check</a></li></ul></section>
                 <h2>Related Articles</h2>
                 <ol>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/accessibility.html">Accessibility</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/ai_architecture.html">Ai Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/ambient_wildlife.html">Ambient Wildlife</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/animation_architecture.html">Animation Architecture</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/architecture.html">Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/audio_licenses.html">Audio Licenses</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/audio_system.html">Audio System</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/baked_meshes.html">Baked Meshes</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/battlefield_capture.html">Battlefield Capture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/camera_controls.html">Camera Controls</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/campaign_map_film.html">Campaign Map Film</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/campaign_missions.html">Campaign Missions</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/ci_policy.html">Ci Policy</a></li>
+                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/barcid_scenarios.html">Barcid Scenarios</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/combat_system.html">Combat System</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/creature_bpat_format.html">Creature Bpat Format</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/cursed_gold_vein.html">Cursed Gold Vein</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/difficulty.html">Difficulty</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/documentary.html">Documentary</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/drama.html">Drama</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/economy_guidance.html">Economy Guidance</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/food_and_farms.html">Food and Farms</a></li>
+                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/economy.html">Economy</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/formation_architecture.html">Formation Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/frame_pacing.html">Frame Pacing</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/hill_shapes.html">Hill Shapes</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/horse_model_architecture.html">Horse Model Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/iron_sepulcher.html">Iron Sepulcher</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/macos_signing.html">Macos Signing</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/map_generator.html">Map Generator</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/map_object_placement.html">Map Object Placement</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/minimap.html">Minimap</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/mission_framework.html">Mission Framework</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/mission_startup.html">Mission Startup</a></li>
+                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/map_editor.html">Map Editor</a></li>
+                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/map_editor_release_check.html">Map Editor Release Check</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/pathfinding_architecture.html">Pathfinding Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/performance.html">Performance</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/promo_capture.html">Promo Capture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/rafts.html">Rafts</a></li>
                     <li><a aria-current="page" href="https://adamdjellouli.com/articles/standard_of_iron/rendering_architecture.html">Rendering Architecture</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/rockfall.html">Rockfall</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/rpg_playability.html">Rpg Playability</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/save_load_system.html">Save Load System</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/skirmish_bases.html">Skirmish Bases</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/trailer.html">Trailer</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/typography.html">Typography</a></li>
                     <li><a href="https://adamdjellouli.com/articles/standard_of_iron/ui_design_system.html">Ui Design System</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/unit_balance.html">Unit Balance</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/victory_system.html">Victory System</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/windows_code_signing.html">Windows Code Signing</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/farm_activity.html">Farm Activity</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/home_activity.html">Home Activity</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/marketplace.html">Marketplace</a></li>
-                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/siege_presentation.html">Siege Presentation</a></li>
+                    <li><a href="https://adamdjellouli.com/articles/standard_of_iron/world_and_missions.html">World and Missions</a></li>
                 </ol>
             </div>
         </aside><article-section id="article-body">
             <div class="article-header">
                 <div class="article-header-metadata">
-                    <p style="text-align: right;"><i>Last modified: October 31, 2026</i></p>
+                    <p style="text-align: right;"><i>Last modified: December 20, 2026</i></p>
                     <p style="text-align: right;"><i>This article is written in: 🇺🇸</i></p>
                 </div>
                 <div class="article-action-buttons"><button class="btn-suggest-edit" title="Suggest Edit">
@@ -297,752 +175,426 @@
                         </svg>
                     </button></div>
             </div>
-            <h1>Rendering Architecture</h1>
-            <p>Standard of Iron renders from published simulation snapshots. Gameplay state belongs to the simulation; the renderer receives a detached view of that state, resolves visibility and presentation, records draw work, and submits the result through a backend boundary.</p>
-            <p>That ownership model is the central rendering invariant. The renderer can cache meshes, shaders, animation presentation, GPU resources, and frame-local visibility decisions, but it does not become the authority for unit position, ownership, health, combat state, economy, or mission state.</p>
-            <p><code>render_gl</code> links the simulation kernel (<code>game_sim</code>) so it can consume production simulation data. The simulation layer does not link renderer implementation.</p>
-            <h2 id="production-frame-flow">Production frame flow</h2>
-            <p>The normal frame path is:</p>
+            <h1>Rendering and Animation</h1>
+            <p>A crowded frame of Standard of Iron holds a thousand buildings, several thousand
+                animated soldiers, horses and elephants, a terrain shaded at three scales,
+                grass, trees, rivers, weather and fog of war. On High it all has to arrive in
+                under 16 ms, on an ordinary graphics card, without ever reading the game while
+                the game is changing it. This document explains how.</p>
+            <h2 id="the-renderer-draws-a-published-moment">The renderer draws a published moment</h2>
+            <p>The simulation and the renderer run on different threads at different rates.
+                They meet at the <em>render snapshot</em>: when a simulation tick ends, it publishes a
+                frozen copy of everything needed to draw that moment. The render thread picks up
+                the newest snapshot and draws from it while the simulation is already working on
+                the next tick.</p>
             <div>
-                <pre><code class="language-text">fixed-step simulation
-        │
-        │ publishes presentation state
-        ▼
-World render snapshot
-        │
-        ▼
-QSG / render-thread presentation
-GameEngine::update_presentation(dt)
-        │
-        ▼
-Renderer::render_world(...)
-        │
-        ├─ ensure/acquire published snapshot
-        ├─ build camera/visibility state
-        ├─ scene walk
-        ├─ submit entities/environment/effects
-        ▼
-DrawQueue
-        │
-        ├─ sort
-        ├─ batch
-        ├─ pass/resource preparation
-        ▼
-IRenderBackend
-        ├─ GL::Backend
-        └─ SoftwareBackend</code></pre>
+                <pre><code class="language-text">simulation thread               render thread (Qt Quick scene graph)
+─────────────────               ───────────────────────────────────
+tick N  ──publish──► snapshot N ──► scene walk ─► draw queue ─► backend ─► GPU
+tick N+1                             (camera, animation time, effects advance here)</code></pre>
             </div>
-            <p>The frame is therefore separated into three broad layers:</p>
+            <p>If no snapshot is available, the frame is skipped. There is deliberately no
+                fallback that reads the live world, because that would create a second,
+                unsynchronised path to every component. The rule buys three things at once: the
+                frame sees one consistent moment, the simulation stays the only thing that
+                changes gameplay state, and every renderer cache (GPU buffers, animation state,
+                baked meshes) can be thrown away and rebuilt from the next snapshot.</p>
+            <p><code>ui/gl_view.cpp</code> hosts the frame. Qt calls <code>GLView::GLRenderer::render()</code> on the
+                scene-graph thread with the GL context current; the simulation meanwhile runs on
+                its own <code>QThread</code>. A frame then passes through three stages:</p>
             <ol>
-                <li>simulation publishes what may be rendered;</li>
-                <li>scene traversal turns that snapshot into render commands; and</li>
-                <li>a backend executes those commands.</li>
+                <li><strong>The scene walk</strong> (<code>render/scene/scene_walk.cpp</code>) turns the snapshot into
+                    work. It collects units, buildings and props, sorts them by visibility (in
+                    view, under fog, culled), and hands each to the renderer for its kind.</li>
+                <li><strong>The draw queue</strong> (<code>Render::GL::DrawQueue</code>) collects typed commands from
+                    every renderer. Because nothing is drawn yet, the queue can sort and batch
+                    the whole frame in one place. Each command's sort key and resource pointers
+                    are computed once into a compact entry, and the queue sorts those.</li>
+                <li><strong>The backend</strong> (<code>IRenderBackend</code>) executes the queue. The OpenGL backend
+                    owns every buffer, texture, shader, pass and timer query. A real CPU
+                    rasteriser, <code>SoftwareBackend</code>, stands behind the same interface for
+                    machines without a working driver (<code>--force-software</code>).</li>
             </ol>
-            <h2 id="snapshot-boundary">Snapshot boundary</h2>
-            <p><code>Renderer::render_world()</code> calls <code>World::ensure_render_snapshot()</code> and then <code>acquire_render_snapshot()</code>.</p>
-            <p>If a render snapshot is not available, the renderer returns rather than falling back to mutable live-world entity reads.</p>
-            <p>That rule matters because a live-world fallback would create two presentation contracts:</p>
-            <ul>
-                <li>ordinary frames would read a stable published snapshot;</li>
-                <li>exceptional frames would inspect mutable simulation state directly.</li>
-            </ul>
-            <p>The current renderer keeps one contract instead: render what the simulation published, or skip the frame.</p>
-            <h2 id="why-render-snapshots-exist">Why render snapshots exist</h2>
-            <p>Render snapshots provide several architectural properties at once.</p>
-            <h3 id="stable-frame-input">Stable frame input</h3>
-            <p>The renderer sees a coherent view of the world for the frame rather than a collection of components that may change halfway through traversal.</p>
-            <h3 id="simulation-ownership">Simulation ownership</h3>
-            <p>Gameplay systems remain the only authority for authoritative state. Render code does not need to lock or mutate the ECS simply to draw.</p>
-            <h3 id="disposable-presentation-caches">Disposable presentation caches</h3>
-            <p>Renderer-owned animation state, GPU handles, mesh caches, and pass data can be discarded and rebuilt because the simulation snapshot remains the source input.</p>
-            <h3 id="thread-separation">Thread separation</h3>
-            <p>Simulation and presentation can advance at different cadences while exchanging explicit published state.</p>
-            <h2 id="simulation-thread-and-render-thread">Simulation thread and render thread</h2>
-            <p><code>GameEngine::simulate(dt)</code> advances authoritative simulation on the simulation side. Presentation work runs on the render/QSG side.</p>
-            <p>Presentation-side work includes things such as:</p>
-            <ul>
-                <li>camera presentation;</li>
-                <li>renderer animation time;</li>
-                <li>minimap/view-model synchronization;</li>
-                <li>visual effect state; and</li>
-                <li>actual scene submission/backend playback.</li>
-            </ul>
-            <p>The live-state parts of simulation/presentation coordination use the game-engine frame lock, but the renderer does not keep the mutable world locked throughout the entire draw.</p>
-            <p>A <code>WorldFreeze</code> coordinates destructive world replacement or rebuild operations so simulation and presentation do not continue through a load/reset boundary.</p>
-            <h2 id="qsg-render-thread-stages">QSG render-thread stages</h2>
-            <p><code>ui/gl_view.cpp</code> owns the frame callback through <code>GLView::GLRenderer::render()</code>, which Qt runs on the QSG render thread with the FBO OpenGL context current. The simulation does not run inside that callback:</p>
+            <h3 id="qsg-render-thread-stages">QSG render-thread stages</h3>
+            <p>One frame, in the order the code runs it:</p>
             <ol>
-                <li><code>GameEngine::simulate(dt)</code> runs at a fixed cadence on its own <code>QThread</code> (<code>SoISimulation</code>), started by the first successful <code>GLRenderer::render()</code> through <code>GameEngine::start_simulation_thread()</code>. <code>GameEngine::update(dt)</code> remains as <code>simulate</code> plus <code>update_presentation</code> for single-threaded callers.</li>
-                <li><code>GameEngine::update_presentation(dt)</code> runs on the render thread at the top of every frame: camera follow, order markers, renderer animation time, visibility, minimap and view-model synchronization.</li>
-                <li><code>GameEngine::render(width, height)</code> configures the per-frame camera copy (<code>m_render_camera</code>), submits terrain, and calls <code>Renderer::render_world(world)</code> against the published snapshot without holding <code>GameEngine::m_frame_mutex</code>. It then takes the frame lock with a bounded wait for the live-state effects pass (<code>FrameUiCoordinator::render_effects</code>).</li>
-                <li><code>Renderer::end_frame()</code> sorts the <code>DrawQueue</code>, and <code>Backend::execute(...)</code> performs OpenGL playback.</li>
+                <li><code>GameEngine::simulate(dt)</code> ticks on the simulation thread and publishes the
+                    snapshot (<code>GameEngine::update(dt)</code> is <code>simulate</code> plus <code>update_presentation</code>,
+                    for single-threaded callers such as tests and tools).</li>
+                <li><code>GameEngine::update_presentation(dt)</code> runs on the render thread at the top of
+                    the frame: camera follow, animation time, visibility, minimap, view models.</li>
+                <li><code>GameEngine::render(width, height)</code> sets the frame's camera copy and calls
+                    <code>Renderer::render_world(world)</code> against the snapshot, without the frame lock.
+                </li>
+                <li><code>Renderer::end_frame()</code> sorts the draw queue and <code>Backend::execute(...)</code> plays
+                    it back in OpenGL.</li>
             </ol>
-            <p><code>simulate</code>, <code>update_presentation</code>, and GUI-thread input serialise on the frame lock; scene walk and backend playback overlap the simulation tick. Frame phases are logged through <code>Render::Profiling::global_profile()</code>, and a GUI handler holding the frame lock must never wait on the render thread.</p>
-            <h2 id="scene-walk">Scene walk</h2>
-            <p><code>render/scene_walk.cpp</code> is the main bridge between snapshot data and renderer submission.</p>
-            <p>The scene walk is responsible for consuming the published world state and deciding which renderer paths receive which entities/environment elements.</p>
-            <p>Typical responsibilities include:</p>
-            <ul>
-                <li>camera/frustum visibility;</li>
-                <li>fog/visibility filtering;</li>
-                <li>terrain/environment submission;</li>
-                <li>entity-type renderer dispatch;</li>
-                <li>creature/rigged-body submission;</li>
-                <li>structure and world-prop submission;</li>
-                <li>effect/light collection; and</li>
-                <li>draw-queue population.</li>
-            </ul>
-            <p>Scene walk should answer “what needs to be drawn?” without becoming the backend that knows how an OpenGL draw call is executed.</p>
-            <h2 id="draw-queue">Draw queue</h2>
-            <p>Entity and environment renderers submit typed commands into <code>Render::GL::DrawQueue</code>.</p>
-            <p>The draw queue separates scene traversal from backend execution. It can collect work first, then allow ordering, batching, and pass preparation to be performed consistently.</p>
-            <p>This is preferable to every entity renderer issuing immediate GL calls because it centralizes frame ordering and gives the backend a complete view of the work it must execute.</p>
-            <p>Conceptually:</p>
-            <div>
-                <pre><code class="language-text">entity renderer ─┐
-terrain renderer ├──► DrawQueue ─► sort/batch/pass prep ─► backend
-VFX renderer     ┤
-world props      ┘</code></pre>
-            </div>
-            <p>The queue is frame-local presentation data. It is not persisted and is rebuilt every rendered frame.</p>
-            <h2 id="backend-interface">Backend interface</h2>
-            <p><code>Render::GL::IRenderBackend</code> defines the execution boundary:</p>
-            <div>
-                <pre><code class="language-cpp">initialize()
-begin_frame()
-execute(const DrawQueue&amp;, const Camera&amp;)
-set_viewport(...)
-set_clear_color(...)
-set_animation_time(...)
-set_frame_budget(...)</code></pre>
-            </div>
-            <p><code>RenderBackendFactory::create()</code> currently selects:</p>
-            <ul>
-                <li><code>SoftwareBackend</code> when <code>ShaderQuality::None</code> is requested;</li>
-                <li>the OpenGL <code>Backend</code> for the other shader-quality levels.</li>
-            </ul>
-            <p>The scene walk does not need a second gameplay pipeline for software rendering. Both backends consume the same higher-level render submission contract.</p>
-            <h2 id="shader-quality-vs-graphics-preset">Shader quality vs graphics preset</h2>
-            <p>Two related concepts exist and should not be conflated.</p>
-            <h3 id="shaderquality"><code>ShaderQuality</code></h3>
-            <p>Backend/shader capability uses:</p>
-            <ul>
-                <li><code>Full</code>;</li>
-                <li><code>Reduced</code>;</li>
-                <li><code>Minimal</code>; and</li>
-                <li><code>None</code>.</li>
-            </ul>
-            <p><code>None</code> selects the software backend.</p>
-            <h3 id="user-facing-graphicsprofile">User-facing <code>GraphicsProfile</code></h3>
-            <p><code>render/graphics_settings.h</code> defines the user-facing presets:</p>
-            <ul>
-                <li><code>Low</code>;</li>
-                <li><code>Medium</code>;</li>
-                <li><code>High</code>; and</li>
-                <li><code>Ultra</code>.</li>
-            </ul>
-            <p>A graphics profile contains many decisions beyond shader quality: LOD/culling, shadow cascades, post effects, batching, weather density, grass density, and resource budgets.</p>
-            <p><code>High</code> is the current default through <code>k_default_graphics_quality</code>.</p>
-            <h2 id="graphics-profile-contract">Graphics profile contract</h2>
-            <p>A profile controls:</p>
-            <ul>
-                <li>shader tier;</li>
-                <li>creature LOD and cull policy;</li>
-                <li>batching policy;</li>
-                <li>contact-shadow budget;</li>
-                <li>directional-shadow settings;</li>
-                <li>post-processing switches;</li>
-                <li>weather-particle scale;</li>
-                <li>template/prewarm budget; and</li>
-                <li>grass density.</li>
-            </ul>
-            <p><code>GraphicsSettings::set_quality()</code> swaps the active immutable profile and increments a generation counter. Consumers apply generation-sensitive changes at controlled boundaries instead of repeatedly rebuilding the profile from independent switches every frame.</p>
-            <h2 id="low-profile">Low profile</h2>
-            <p>Current Low settings include:</p>
-            <ul>
-                <li>Low shader tier;</li>
-                <li>creature LOD/culling enabled;</li>
-                <li>120 m creature cull distance;</li>
-                <li>forced batching;</li>
-                <li>directional shadows disabled;</li>
-                <li>bloom disabled;</li>
-                <li>god rays disabled;</li>
-                <li>ambient occlusion disabled;</li>
-                <li>FXAA disabled;</li>
-                <li>weather-particle scale <code>0.30</code>; and</li>
-                <li>grass density <code>0.30</code>.</li>
-            </ul>
-            <p>Low is therefore not merely “High with smaller textures.” It changes several rendering features and content densities together.</p>
-            <h3 id="anti-aliasing">Anti-aliasing</h3>
-            <p>Every frame renders the world into the post-process scene target, a single-sample float texture, and only the final composite reaches the Qt framebuffer. Multisampling that framebuffer therefore smoothed nothing but one fullscreen triangle while Qt resolved it every frame, so the presets carry no MSAA setting; edges are smoothed by the FXAA pass. Multisampled world edges would need a multisampled scene target and a resolve before the post chain.</p>
-            <h3 id="low-on-an-old-or-software-gpu">Low on an old or software GPU</h3>
-            <p>Low is the preset that has to run on a GL 3.3 Core driver with no 4.x features. That covers old Intel and AMD integrated GPUs, and Mesa llvmpipe.</p>
-            <ul>
-                <li><strong>First run picks Low on weak adapters.</strong> If no graphics preset has been saved, <code>RenderBootstrap::initialize</code> switches to Low when the adapter is a software renderer (llvmpipe, softpipe, swrast, SwiftShader, Microsoft Basic Render, GDI Generic, Apple Software Renderer), or, except on macOS, when the context is below GL 4.3. macOS caps OpenGL at 4.1 on every GPU, so the version says nothing about a Mac's speed. <code>GraphicsSettings::quality_chosen_by_user()</code> stops a saved choice from being overridden.</li>
-                <li><strong>Context.</strong> The entry point still asks for 4.5 Core. On Linux, Qt falls back to what the driver grants, so a 3.3-only Mesa driver still gets a 3.3 Core context. Do not request 3.3 on Linux: the NVIDIA driver then returns exactly 3.3 and the GPU culling path turns off on capable hardware.</li>
-                <li><strong>4.x features stay behind probes.</strong> The only callers of compute, indirect draw, immutable storage and SSBO entry points are <code>rigged_cull_pipeline.cpp</code> and <code>platform_gl.h</code>, and 4.30 GLSL includes are used only by the optional 4.30 shaders. <code>scripts/validate_opengl_requirements.py</code> check 5 enforces both.</li>
-                <li><strong>Cheaper Low tier.</strong>
-                    <ul>
-                        <li>The post-process scene target is packed <code>R11F_G11F_B10F</code> when bloom, god rays and FXAA are all off. It keeps HDR range at half the bandwidth of RGBA16F.</li>
-                        <li>Local lights are capped at four per pixel, and local specular is skipped.</li>
-                        <li>The terrain noise atlas is capped at 2048² and the microdetail texture is 512².</li>
-                    </ul>
-                </li>
-                <li><strong>Rigged creatures without GL 4.3</strong> draw one command each through <code>RiggedCharacterPipeline</code>. Its bone-palette ring has 1024 slots, so it orphans the buffer about twice per frame at two thousand creatures instead of about thirty. When there is no persistent mapping, the fallback streaming ring maps unsynchronised because each slot is already fenced.</li>
-            </ul>
-            <p>To reproduce locally on an NVIDIA machine, force Mesa and cap it at 3.3:</p>
-            <div>
-                <pre><code class="language-shell">__GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 \
-MESA_GL_VERSION_OVERRIDE=3.3 MESA_GLSL_VERSION_OVERRIDE=330 \
-  build/bin/standard_of_iron --renderer-self-test</code></pre>
-            </div>
-            <p>Point <code>XDG_CONFIG_HOME</code> at an empty directory to see the first-run Low selection.</p>
-            <h2 id="medium-profile">Medium profile</h2>
-            <p>Current Medium settings include:</p>
-            <ul>
-                <li>Medium shader tier;</li>
-                <li>creature LOD/culling enabled;</li>
-                <li>200 m creature cull distance;</li>
-                <li>two 1024 directional-shadow cascades;</li>
-                <li>bloom enabled;</li>
-                <li>ambient occlusion enabled;</li>
-                <li>FXAA enabled;</li>
-                <li>god rays disabled;</li>
-                <li>weather-particle scale <code>0.60</code>; and</li>
-                <li>grass density <code>0.65</code>.</li>
-            </ul>
-            <p>Medium retains the major lighting/post structure but uses a smaller shadow and scene-detail envelope than High.</p>
-            <h2 id="high-profile">High profile</h2>
-            <p>Current High settings include:</p>
-            <ul>
-                <li>High shader tier;</li>
-                <li>creature LOD disabled;</li>
-                <li>no practical creature distance culling through <code>k_never_cull_distance</code>;</li>
-                <li>batching disabled by profile;</li>
-                <li>four 4096 directional-shadow cascades out to 200 m;</li>
-                <li>bloom enabled;</li>
-                <li>god rays enabled;</li>
-                <li>ambient occlusion enabled;</li>
-                <li>FXAA enabled;</li>
-                <li>full weather-particle scale; and</li>
-                <li>full grass density.</li>
-            </ul>
-            <p>This is the default full game profile.</p>
-            <h2 id="ultra-profile">Ultra profile</h2>
-            <p>Ultra keeps the full-detail High envelope and raises the expensive quality tier further:</p>
-            <ul>
-                <li>Ultra shader tier;</li>
-                <li>the same full creature-detail policy;</li>
-                <li>the same four-cascade directional-shadow envelope;</li>
-                <li>the full post-processing chain; and</li>
-                <li>full weather/grass density.</li>
-            </ul>
-            <p>The exact profile tables in <code>render/graphics_settings.h</code> are authoritative. Articles should not preserve older preset descriptions when the code table changes.</p>
-            <h2 id="creature-rendering">Creature rendering</h2>
-            <p>Creatures use baked BPAT animation/body data and renderer-side rig/mesh preparation.</p>
-            <p>Gameplay and presentation state select the current action/clip/phase. The renderer then evaluates the appropriate rigged/snapshot path for the species and active graphics profile.</p>
-            <p>The current creature detail model distinguishes full-detail and reduced/snapshot presentation, with a separate culled state when the active profile permits distance culling.</p>
-            <p>High and Ultra currently disable creature LOD in their profile definition.</p>
-            <p>Every creature kind takes its LOD distances from one function, <code>creature_lod_config(CreatureKind)</code> (<code>render/creature/pipeline/creature_render_graph.*</code>), which reads the active profile; a profile that turns creature LOD off therefore turns it off for humanoids, mounts, elephants and wildlife alike. <code>LodDistanceThresholds</code> defaults to never lowering detail, so a caller that forgets the settings draws full detail rather than a hidden cutoff. Wildlife used to evaluate a default-constructed config with a 12 m threshold, so on High and Ultra every sheep and wolf beyond 12 m dropped to the Minimal snapshot path and created a mesh for each new animation frame it showed, mid-battle.</p>
-            <p>The template prewarm also builds every creature species' base body (<code>prewarm_creature_species</code>, <code>render/template_prewarm_runner.cpp</code>): each registered archetype that carries no equipment gets its rigged mesh and skin-palette buffer at every LOD the profile allows, whatever the match starts with. Ambient wildlife is not on any nation's roster and spawns during play, so without this a wolf at full detail built its mesh and palette buffer inside <code>render_world</code> and tripped the runtime-bake guard. The prewarm's troop rule is a single predicate, every troop type except the siege engines (which are not creatures), so a new species is warmed without editing a list. <code>CreatureSpeciesPrewarm.EverySpeciesBodyIsReadyBeforePlay</code> pins it.</p>
-            <h3 id="minimal-lod-and-the-prebaked-snapshot-blob">Minimal LOD and the prebaked snapshot blob</h3>
-            <p>Species that ship a <code>*_minimal.bpsm</code> (horse, elephant, sheep, wolf) and carry no static attachments are marked <code>requires_prebaked_minimal_snapshot</code>: at the Minimal LOD they are only ever drawn from that blob, never skinned at runtime, so a distant herd costs one static mesh per body. The blob is baked from <strong>every</strong> clip in the species recipe, so any state can be served from it. The decision lives in <code>snapshot_mesh_serves_request()</code> (<code>render/creature/pipeline/lod_decision.h</code>): a prebaked Minimal request always takes the snapshot path; only the opt-in runtime-baked snapshot path (<code>creature_lod.snapshot_meshes</code>, off in every shipped profile) is restricted to states whose manifest <code>snapshot</code> flag is set.</p>
-            <p>It used to require the <code>snapshot</code> flag in both cases, and the clip manifest clears that flag for <code>Die</code> because a humanoid's runtime-baked fall would cost a mesh per frame. The prebaked species inherited the exclusion by accident, and the pipeline's answer for a non-snapshot state at a prebaked Minimal LOD was to submit nothing: a sheep or horse dying more than 20 m from the camera (12 m on Low) vanished for the whole fall and reappeared as a settled corpse. Measured in <code>wildlife_pack_takedown</code> at <code>--graphics-quality low</code>, all 144 <code>Die</code> submissions for the two sheep were dropped while the 122 <code>Dead</code> submissions were drawn. Humanoids were never affected: they have no <code>.bpsm</code>, so their Minimal LOD falls through to the rigged path in both states.</p>
-            <p>See <a href="creature_bpat_format.html">CREATURE_BPAT_FORMAT.md</a> for the baked format and <a href="horse_model_architecture.html">HORSE_MODEL_ARCHITECTURE.md</a> for mounted creature asset structure.</p>
-            <h2 id="animation-ownership">Animation ownership</h2>
-            <p>Authoritative gameplay state does not depend on the renderer's interpolation or pose cache.</p>
-            <p>The simulation determines things such as:</p>
-            <ul>
-                <li>which gameplay action is active;</li>
-                <li>authoritative unit/root transform;</li>
-                <li>defensive-layout state;</li>
-                <li>combat state; and</li>
-                <li>current formation/traversal facts.</li>
-            </ul>
-            <p>The renderer can interpolate pose/facing or preserve presentation animation state between snapshots, but those values remain presentation-owned.</p>
-            <p>This allows headless simulation and replay verification to remain valid without a renderer.</p>
-            <h2 id="soldier-level-anchors">Soldier-level anchors</h2>
-            <p>Formation and combat systems can publish soldier-level presentation anchors. The renderer reads those published anchors rather than running its own independent positional simulation for each soldier.</p>
-            <p>That rule is especially important during traversal and combat, where presentation may need to show soldiers reflowing inside a unit while the authoritative troop root follows navigation.</p>
-            <p>The formation article documents the shared anchor precedence in detail: <a href="formation_architecture.html">FORMATION_ARCHITECTURE.md</a>.</p>
-            <h2 id="terrain-and-world-geometry">Terrain and world geometry</h2>
-            <p>Terrain, scatter, authored props, buildings, walls, and other world geometry feed the same queue/backend model as dynamic entities.</p>
-            <p>Terrain/world-prop positions are resolved from authored map/grid space through the terrain/map services before rendering. Renderer code should not invent a second coordinate convention for map objects.</p>
-            <p>See <a href="map_object_placement.html">MAP_OBJECT_PLACEMENT.md</a> for the placement contract.</p>
-            <h3 id="terrain-contact">Terrain contact</h3>
-            <p>Everything that stands on the ground samples one surface, and it is the surface on screen.</p>
-            <ul>
-                <li><strong>One height function.</strong> The terrain mesh splits every grid quad along its
-                    (x+1, z)-(x, z+1) diagonal, and subdivided quads place their extra vertices on those same
-                    triangles. <code>Game::Map::sample_triangulated_height</code> (<code>game/map/terrain_surface.h</code>) returns
-                    exactly that height. <code>TerrainHeightMap::get_base_height_at</code>, <code>TerrainField</code>, the scatter
-                    spawn cache, stone ground fit, riverbank dressing, linear features, roads and the
-                    <code>ground_marker</code> shader (via <code>texelFetch</code>) all go through it. A bilinear patch can sit up
-                    to a quarter of the quad's twist away from the triangles, which is how feet sank and
-                    props floated on curved ground. <code>TerrainService::sample_ground_normal</code> is the smoothed
-                    up-vector used for anything that tilts.
-                </li>
-                <li><strong>Roads.</strong> The road ribbon is draped over the highest terrain within
-                    <code>k_road_surface_envelope_tiles</code> of each vertex. <code>TerrainService</code> samples the same
-                    envelope for points on a road, so units walk on the paving rather than on the ground
-                    under it.
-                </li>
-                <li><strong>Structures stay upright and get a footing.</strong> Buildings, walls, towers, construction
-                    sites and placement ghosts are seated at the height under their centre.
-                    <code>render/entity/structure_foundation</code> measures the drop across the drawn body (the
-                    <code>BuildingCollisionRegistry</code> body table × transform scale) and adds a fieldstone
-                    perimeter support down to the lowest ground, leaving the center open instead of filling
-                    the footprint with a slab. Map-object anchors suppress these supports. Completed
-                    buildings cache the support in <code>CachedUnitData</code> and recompute it only when the model
-                    matrix changes. Ghosts resolve it on the spot, using the same rule the finished
-                    structure will use.
-                </li>
-                <li><strong>Upright props are bedded, not tilted.</strong> Trees, iron ore and plants sink by
-                    <code>slope_bed_depth</code> (contact radius × tan slope) so the downhill side of the trunk or base
-                    meets the ground. Rocks keep their tilt-and-sink ground fit (<code>stone_ground_fit.h</code>).
-                    Footprint props (tents, ruins, carts, shrines) sit at the lowest ground under their
-                    footprint. All of this is resolved when instances are built, never per frame.
-                </li>
-                <li><strong>Things that rest on the ground follow it.</strong> Siege carriages tilt to the slope and each
-                    crew member stands on their own ground. Horses and elephants pitch along their heading
-                    (the rider inherits it) but stay upright across the slope. Fallen soldiers ease onto
-                    the slope as they go down. Selection rings drape over the terrain unless their owner is
-                    raised well above it (a bridge deck).</li>
-            </ul>
-            <p><code>grounding_flat</code>, <code>grounding_hill</code>, <code>grounding_ridge</code>, <code>grounding_riverbank</code>,
-                <code>grounding_road</code> and <code>grounding_scatter</code> put the same cast on each kind of ground for
-                arena captures. <code>tests/render/terrain_grounding_test.cpp</code> pins the surface, road,
-                foundation and tilt rules.
-            </p>
-            <h3 id="ground-plane-draws-after-the-terrain">Ground plane draws after the terrain</h3>
-            <p>The ground plane (<code>GroundRenderer</code>, the map-plus-48-tile skirt at y = -0.08) and the terrain
-                chunks are both <code>TerrainSurfaceCmd</code>s. The plane uses sort key <code>0x00C0</code>, after the chunks and
-                the boundary mountains (<code>0x0080</code>). Both are opaque and nothing between them depends on the
-                plane, so the order is invisible in the image. What it changes is cost: drawn first, every
-                pixel under the terrain ran <code>ground_plane.frag</code> (18 fbm calls) and was then overdrawn;
-                drawn last, early depth rejects those pixels. GPU timers on Zama Ultra put the terrain
-                surface pass at 1.78 ms before and 1.23 ms after.</p>
-            <h3 id="baked-terrain-shader-variant">Baked terrain shader variant</h3>
-            <p><code>terrain_chunk.frag</code> is compiled twice. <code>terrain_chunk</code> keeps the procedural fallbacks for
-                when the per-map noise atlas or microdetail texture is missing (a failed
-                bake). <code>terrain_chunk_baked</code> is compiled with <code>SOI_TERRAIN_BAKED</code>, which turns
-                <code>HAS_NOISE_ATLAS</code> and <code>HAS_MICRODETAIL</code> into compile-time <code>true</code>, so the compiler drops the
-                fallback code instead of carrying it behind a uniform branch. The executor picks the baked
-                program per draw when the command's height resources carry all three textures, and
-                <code>TerrainPipeline::terrain_uniforms_for()</code> hands back the matching uniform table; the baked
-                table resolves every handle as optional because the stripped program no longer has the
-                fallback-only uniforms. Measured on Zama Ultra: 1.23 ms to 0.97 ms for the terrain pass on
-                top of the ground-plane change.
-            </p>
-            <h3 id="weapon-rack-carries-a-per-vertex-surface-stream">Weapon rack carries a per-vertex surface stream</h3>
-            <p>Most instanced props pick their materials in the shader from the model-space position (bands keyed to where a part happens to sit) or from a length packed into the normal (the tent). The weapon rack (<code>render/gl/backend/weapon_rack_mesh.cpp</code>) has too many small, overlapping parts for that to work. Every vertex therefore carries a fourth attribute at location 4, <code>(material, u, v, seed)</code>, uploaded by <code>VegetationPipeline::upload_prop_mesh_with_surface_impl</code>. Location 4 is free on prop VAOs because the instance stream only binds locations 2 and 3.</p>
-            <ul>
-                <li><code>material</code> is one of the <code>WeaponRackMaterial</code> ids, which match the <code>k_mat_*</code> constants in <code>weapon_rack_instanced.frag</code>: oak, ash, steel, iron, bronze, leather, yew, linen, shield paint, shield back, bone and feather.</li>
-                <li><code>u, v</code> depend on how the part was built:<ul>
-                        <li>Boxes and beams are projected so that <code>v</code> runs along the member. The shader lays grain, forging streaks and wear along it.</li>
-                        <li>Swept parts use <code>u</code> for the distance around the section (0 to 1) and <code>v</code> for the distance along the sweep. Blades and spearheads have <code>v</code> normalised from 0 at the base to 1 at the tip, and their four-facet diamond section puts the edges at <code>cos(u·2π) = ±1</code>.</li>
-                        <li>Shield faces use the flat face coordinates in [-1, 1]. The scutum outline is the superellipse <code>|s|^2.4 + |t|^2.4 = 1</code>, and the shader paints its border against that curve. On the parma the coordinates are polar.</li>
-                    </ul>
-                </li>
-                <li><code>seed</code> varies each part. For shield paint it also chooses the design: below 0.5 is a scutum, 0.5 and above is a parma.</li>
-            </ul>
-            <p>The frame parts in <code>weapon_rack_parts.h</code> are still the source for <code>PropModelFootprintTest</code>. Weapons and shields are built only in the mesh builder and stay inside the declared <code>{0.88, 0.54}</code> half extents. The shader builds a height field for each material and turns it into a bump normal from screen-space derivatives. Every derivative is taken outside the material branches, and the bump fades out beyond about 48 m. Lighting is GGX specular plus a sky/ground reflection. Directional shadow blocks sun specular completely but only tints the ambient and diffuse terms, so metal in shadow does not glint.</p>
-            <h2 id="terrain-scatter-readiness">Terrain scatter readiness</h2>
-            <p>Terrain scatter has an explicit GPU-readiness state.</p>
-            <p>Mission startup can keep the loading overlay visible while terrain scatter exists but is not yet ready for presentation. That state is one of the startup readiness gates described in <a href="mission_startup.html">MISSION_STARTUP.md</a>.</p>
-            <p>The startup system therefore distinguishes “simulation world exists” from “the main visual environment is ready enough to reveal the battle.”</p>
-            <h2 id="scatter-variation">Scatter variation</h2>
-            <p>Every cell scatter already jitters each instance anywhere in its cell, so repetition never came from a grid. It came from the following:</p>
-            <ul>
-                <li><strong>Even density.</strong> <code>ScatterCompositionSample::cluster_bias</code> is value noise, and its lattice is seeded with the caller's <code>salt</code>. The render-only scatters (plants, stones) used to pass <code>state ^ K</code>, the per-cell RNG state. That reseeded the lattice on every sample and made the "cluster" field white noise. They now pass one constant salt per species, so cell density and per-instance traits read one coherent patch field. <code>scatter_patch_multiplier()</code> turns it into clumps and clearings (0.24 + 3·bias²; the mean stays near the old 1.1). Grass gets its own field, <code>grass_patch_density()</code> in <code>biome_renderer.cpp</code>, which scales background blades and rejects cluster centres in sparse patches.</li>
-                <li><strong>Gameplay props keep their placement.</strong> Trees, boulders, ore and dead trees are <code>WorldProp</code>s that the simulation and save files own, and they still pass <code>state ^ K</code>. Giving them the same coherent salt was tried, together with smooth value noise in place of the tree walk's 8/4-tile hash blocks. It turned the densest patches into impassable copses and failed three simulation scenes: <code>FormationPropClearance.SoldiersMarchAroundSolidProps</code> (a unit stranded 96 m out), <code>AiEstateEconomyTest.ItsBuildersAreNeverLeftWithNothingToDo</code> and <code>MissionWaveAssaultTest.WaveCannotWalkThroughAnIntactRampart</code>. All three pass with HEAD placement. Clustering gameplay props has to be tuned against those scenes, not just against the look.</li>
-                <li><strong>One mesh, one shape.</strong> Dead trees and iron ore get seeded non-uniform stretch, cant and (dead trees) twist in their vertex shaders, with normals corrected by the inverse stretch. Pine and cypress decouple height from width. Scatter props have no shadow pass, so the deformation cannot desync a shadow.</li>
-                <li><strong>Identical neighbours.</strong> Tree looks (tint, silhouette, sway phase) used to be hashed from the position rounded to 1 m, so two trees in the same metre were twins. They now hash at ⅛ m through a mixer (<code>mix_tree_look_hash</code>).</li>
-                <li><strong>Rows along rivers.</strong> Riverbank dressing used to spawn every 0.8 m at a flat 30% chance. The chance now follows a value-noise field along each bank (<code>k_bank_clump_frequency</code>), along-river jitter covers the full step, and props crowd the waterline (<code>pow(rand, 1.6)</code>).</li>
-            </ul>
-            <h2 id="water">Water</h2>
-            <ul>
-                <li><strong>River UVs.</strong> <code>river.vert</code> read <code>a_tex_coord</code> from location 1. <code>Render::GL::Vertex</code> puts the normal there, so every river got <code>tex_coord = (0, 1)</code>. Shore distance was 0 everywhere, so the depth gradient, shore band and foam never worked and the whole river shaded as shore. It now reads location 2, pinned by <code>ShaderSource.WaterShadersReadTexCoordsFromTheMeshVertexLayout</code>.</li>
-                <li><strong>Shallow bed.</strong> Near the shore (<code>k_shallow_bed_reach</code>) the water shows the biome's wet sediment through it, and the deep channel is darker. Reflection weight is <code>0.05 + fresnel·0.34</code>.</li>
-                <li><strong>Junction caps.</strong> Caps fill the gaps between river segments at bends. Their radial UV makes the whole rim read as shore, so drawn over the ribbon they showed as rings and shards mid-river. River caps now sit <code>junction_sink</code> (3 cm) below the ribbon, so the ribbon wins wherever both exist.</li>
-                <li><strong>Wet bank.</strong> <code>riverbank.frag</code> darkens a wet band (<code>k_wet_band_reach</code>, <code>k_wet_band_darkening</code>) and keeps the core opaque over a wider strip, so water meets darker soil instead of dry grass.</li>
-            </ul>
-            <h3 id="river-mist">River mist</h3>
-            <p><code>post_composite.frag</code> lays water mist over every pixel within <code>k_mist_bank_reach</code> (7 m) of a river or lake and below <code>k_mist_water_ceiling</code> (1.7 m) above the bank, at up to <code>k_water_mist_strength</code> (0.42). The amount is applied at the surface the pixel shows, so it also has to account for how much mist lies between the lens and that surface: it is scaled by <code>1 - exp(-view_distance / k_mist_view_reach)</code> with a 9 m reach. Without that, a chase camera standing on a bridge saw the commander and the men beside him, three metres away, through the same milky veil as the far bank.</p>
-            <h2 id="environment-lighting">Environment lighting</h2>
-            <p><code>scene/environment_lighting.h</code> defines the shared outdoor environment-lighting state.</p>
-            <p>It carries the common scene inputs used across materials/passes, including values such as:</p>
-            <ul>
-                <li>sun direction;</li>
-                <li>sun colour/intensity;</li>
-                <li>sky and ground contribution;</li>
-                <li>fog;</li>
-                <li>shadow parameters;</li>
-                <li>exposure;</li>
-                <li>cloud cover; and</li>
-                <li>wetness.</li>
-            </ul>
-            <p>Time-of-day and weather systems update this environment state. Rendering consumes the resulting presentation values through shared lighting/shader code rather than letting each material invent an unrelated sun/fog model.</p>
-            <h3 id="shared-fill-terms">Shared fill terms</h3>
-            <p><code>environment_lighting.glsl</code> adds two fill terms that every world material picks up through <code>environment_ambient_light()</code> and <code>soi_surface_lighting*()</code>:</p>
-            <ul>
-                <li><strong>Sun bounce.</strong> <code>environment_sun_bounce()</code> is sunlight reflected off the sunlit ground: ground-bounce colour × sun colour × sun intensity × sun height × <code>k_soi_sun_bounce_gain</code>. It lights faces that point sideways or down, weighted by <code>1 - hemisphere</code>, so flat ground is unchanged. Without it the ground bounce was scaled only by the <em>sky</em> ambient intensity (about 0.27 at noon), and every wall, rock, log and trunk facing away from the sun rendered near-black while units beside it, which have their own readable floor in <code>character_shading.glsl</code>, stayed bright.</li>
-                <li><strong>Horizon fill.</strong> <code>environment_ambient_light()</code> adds sky colour × ambient intensity × <code>k_soi_horizon_fill_gain</code>, weighted by <code>1 - |n.y|</code>. A wall sees the horizon band, which is the brightest part of a clear sky; the hemisphere term alone gave a sun-away wall about a seventh of its lit side's light, so village facades read black. Flat ground and roofs are unchanged.</li>
-                <li><strong>Canopy scatter.</strong> <code>soi_canopy_scatter()</code> is sunlight transmitted through a leaf mass into its shaded side. Tree crowns are volumes, not shells, so the unlit hemisphere of a crown still glows. Olive and pine foliage add it on top of <code>soi_key_light()</code>, masked to foliage so trunks do not glow. Pines scale it by <code>k_needle_scatter</code> because dense needles transmit far less than olive leaves; at full strength the whole tree went flat lime.</li>
-            </ul>
-            <h3 id="display-encode">Display encode</h3>
-            <p><code>post_composite.frag</code> ends with <code>soi_display_encode()</code> from <code>tonemap.glsl</code>, a <code>1 / k_soi_display_gamma</code> power applied after the grade and time-of-day grade. The pipeline has no sRGB framebuffer or encode anywhere, so the tonemapped value used to reach an 8-bit display buffer as-is: daylight battle frames averaged about 65/255 below the horizon and 16% of a backlit frame was crushed below 26/255. The promo edit grade had been compensating with its own gamma and brightness. The encode is deliberately partial (1.2, not 2.2) because every albedo in the game was authored against the unencoded output; <code>k_soi_grade_saturation</code> was raised with it to restore the chroma a power curve removes.</p>
-            <p>Measured on the Cannae spotlight battle (six shots, crushed means pixels below 26/255):</p>
+            <p>Each phase is timed through <code>Render::Profiling::global_profile()</code>. A GUI handler
+                that holds the frame lock must never wait on the render thread.</p>
+            <p>Every world frame is assembled in the same order by <code>Renderer::render_frame</code>:
+                the host (the game, or the Arena) supplies the terrain and the overlays
+                (projectiles, markers), and the renderer decides when each pass runs: shadows,
+                opaque world, transparent world, post-processing.</p>
+            <h2 id="how-the-code-is-layered">How the code is layered</h2>
+            <p><code>render/</code> is a stack of folders, and a file may include its own folder or one
+                below it, never above. <code>scripts/check-render-layers.py</code> enforces the order:</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Layer</th>
+                        <th>Holds</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>math</code>, <code>profiling</code>, <code>software</code></td>
+                        <td>math and hashing, frame counters, the CPU rasteriser</td>
+                    </tr>
+                    <tr>
+                        <td><code>geom</code></td>
+                        <td>CPU-side meshes and instance data, primitive tessellation, procedural props, the campaign map's geometry</td>
+                    </tr>
+                    <tr>
+                        <td><code>gl</code></td>
+                        <td>GL wrappers: buffers, textures, shaders, GPU-side mesh tables</td>
+                    </tr>
+                    <tr>
+                        <td><code>frame</code></td>
+                        <td>what a frame is made of: commands, the draw queue, the submitter, graphics settings, passes</td>
+                    </tr>
+                    <tr>
+                        <td><code>cache</code></td>
+                        <td>baked building meshes and the static mesh pack</td>
+                    </tr>
+                    <tr>
+                        <td><code>backend</code></td>
+                        <td>the OpenGL and software backends, the campaign map renderer</td>
+                    </tr>
+                    <tr>
+                        <td><code>ground</code></td>
+                        <td>terrain, roads, water, scatter, fog</td>
+                    </tr>
+                    <tr>
+                        <td><code>creature</code></td>
+                        <td>skeletons, baking, animation, and each species</td>
+                    </tr>
+                    <tr>
+                        <td><code>equipment</code></td>
+                        <td>armour, weapons and nation palettes</td>
+                    </tr>
+                    <tr>
+                        <td><code>entity</code></td>
+                        <td>buildings, units, siege engines and effects, per nation</td>
+                    </tr>
+                    <tr>
+                        <td><code>overlay</code></td>
+                        <td>projectiles, rafts, range rings, order markers</td>
+                    </tr>
+                    <tr>
+                        <td><code>scene</code></td>
+                        <td>the <code>Renderer</code>, the scene walk, template prewarm</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p>Only <code>gl</code> and <code>backend</code> may touch OpenGL. Everything from <code>ground</code> upward draws
+                through a <code>FrameSubmitter</code> interface and reaches shared GPU objects through a
+                plain view of them, so terrain or a building renderer never includes a GL
+                header. Above the renderer, <code>scripts/check-gl-confinement.py</code> keeps OpenGL out
+                of <code>app/</code>, <code>game/</code>, <code>ui/</code> and the rest, and <code>scripts/check-render-file-size.py</code>
+                keeps every file in <code>render/</code> under a thousand lines.</p>
+            <h2 id="graphics-presets">Graphics presets</h2>
+            <p>The player picks Low, Medium, High or Ultra. Each preset
+                (<code>render/frame/graphics_settings.h</code>) is an immutable table, swapped in whole, so
+                the render thread never sees half a change:</p>
             <table>
                 <thead>
                     <tr>
                         <th></th>
-                        <th>mean luma</th>
-                        <th>crushed, backlit shot</th>
-                        <th>saturation</th>
+                        <th>Low</th>
+                        <th>Medium</th>
+                        <th>High</th>
+                        <th>Ultra</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td>before</td>
-                        <td>60.8–71.6</td>
-                        <td>15.9%</td>
-                        <td>0.37–0.40</td>
-                    </tr>
-                    <tr>
-                        <td>after</td>
-                        <td>79.3–90.3</td>
-                        <td>about 2%</td>
-                        <td>0.34–0.38</td>
-                    </tr>
-                </tbody>
-            </table>
-            <p>Any change to these constants needs the night and dusk check: the <code>lighting_moonlit_night</code> batch frame and a 19.5 h shot, compared on mean and standard deviation against HEAD shaders.</p>
-            <h3 id="meadow-drift">Meadow drift</h3>
-            <p>At gameplay zoom (40–90 m) the terrain's fine detail is damped for readability (<code>ground_tactical_distance()</code>), and the regional and patch fields vary over hundreds of metres, so a battlefield read as one flat green. <code>terrain_chunk.frag</code> blends the grass between a sun-cured and a deep-sward tone using two extra microdetail samples at about 33 m and 12 m wavelengths (<code>k_soi_meadow_frequency</code>), warped by the existing <code>domain_warp</code>. It changes colour only, never relief, so troops stay as readable as before.</p>
-            <h3 id="rock-projection-snow-and-ground-patchwork">Rock projection, snow and ground patchwork</h3>
-            <ul>
-                <li><strong>Triplanar rock.</strong> Rock used to sample its noise at <code>mix(world_coord, wall_coord, wall_blend)</code>. Lerping <em>coordinates</em> between two projections smears every pattern into swirls on mid-steep faces. The altitude-keyed strata also drew topographic contour lines across smooth mountain slopes. <code>sample_rock_pattern()</code> now samples each projection (top, x-side, z-side) separately and blends the <em>results</em> by <code>pow(|n|, 8)</code>. Projections under <code>k_soi_projection_epsilon</code> (0.12) are dropped and the rest renormalised, so most pixels pay for one projection. Relief normals use the same weights through <code>relief_field()</code>. Strata are warped and only weight steep faces. Weathering streaks run down the fall line. The Voronoi fracture network is damped on gentle rock, where it read as paving.</li>
-                <li><strong>Snow follows the terrain, not the noise.</strong> Mountain snow sheds off slopes steeper than about 0.3–0.5 (<code>steep_shed</code>), so faces show rock and ledges hold snow. Alpine ground snow is driven by aspect: lee slopes hold it, sun slopes melt, with hollows and gullies favoured. Noise only ragged-edges it. A thin, dirtier fringe lets grass tufts poke through. Relief normals are damped under snow (<code>snow_cover</code>).</li>
-                <li><strong>Ground patchwork at RTS zoom.</strong> About 1.5 m tufts (<code>k_soi_tuft_*</code>), whose contrast varies between cropped and tussocky ground, about 6 m sod tone patches (<code>k_soi_sod_amount</code>) and bare-earth flecks in tuft gaps (<code>k_soi_earth_fleck_amount</code>). All are mipmapped microdetail samples, so they hold at 40–90 m without shimmer. The distance damping of grain and relief was relaxed for the same reason.</li>
-                <li><strong>Mountain uplands.</strong> Mountain-typed surfaces dry toward cured turf with altitude and grow rock outcrops on crests. This is gated by <code>mountain_surface</code>, not absolute height, because some maps raise flat-typed ground (Aurelia's dome) or towns.</li>
-                <li><strong>Vegetation chroma ceiling.</strong> <code>ground_vegetation_chroma()</code> in <code>ground_readability.glsl</code> softly compresses saturation above 0.44, for green-dominant colours only (soils and Copper Canyon's red rock are untouched). Both <code>terrain_chunk.frag</code> and <code>grass_instanced.frag</code> apply it, so blades still match the ground. It tames the lime presets (<code>SoilFertile</code>, <code>ForestMud</code>) and map palettes like Ticino's.</li>
-            </ul>
-            <p>Cost, offscreen Crossing the Alps at 720p on the RTX 5060, three interleaved pairs: GPU colour pass p50 went from 3.37 ms to 3.51–3.55 ms. Review these with <code>arena_app --batch --terrain-map &lt;scratch copy with a close camera&gt;</code>. Rock, snow and patchwork read clearly at 40–100 m camera distance.</p>
-            <h3 id="curvature-without-a-height-or-field-texture">Curvature without a height or field texture</h3>
-            <p><code>terrain_chunk.frag</code> takes curvature from the baked field texture or the height texture. Meshes with neither (the boundary mountain ring drawn with <code>horizon_dressing</code>) fell back to <code>curvature_from_normal_field()</code>, the screen-space derivative of interpolated vertex normals. On a coarse mesh that derivative is constant per triangle, so the gully mask shaded each concave triangle as a dark wedge and the ring read as vertical streaks. <code>k_soi_normal_field_curvature_trust</code> scales that fallback to zero. Terrain chunks with baked fields are unaffected.</p>
-            <h3 id="building-foot">Building foot</h3>
-            <p><code>building_merged.vert</code> passes each merged building's instance origin (its ground contact) as <code>v_ground_height</code>, and <code>basic_instanced.frag</code> darkens and warms wall faces within <code>k_plinth_height</code> of it, so houses sit in the soil instead of on it. <code>basic_instanced.vert</code> draws individual parts whose origin is not the ground, so it passes <code>k_no_ground_contact</code> and the effect is off. Buildings outside the static batch (under construction, damaged, or on a backend without it) do not get the foot.</p>
-            <h3 id="opaque-and-ghost-buildings">Opaque and ghost buildings</h3>
-            <p>The static batch draws first so the terrain behind buildings fails the depth test. That only pays if building pixels themselves pass through early depth testing, and a <code>discard</code> anywhere in a program turns early testing off for it. Ghost instances (construction previews and fading buildings, <code>state[2]</code> coverage above zero) need the Bayer-dither <code>discard</code> in <code>soi_resolve_ghost_alpha</code>; opaque instances never take that branch. The batch therefore links <code>basic_instanced.frag</code> twice: <code>building_merged</code> with <code>SOI_OPAQUE_ONLY</code> defined, which compiles the dither out, and a ghost program with it. <code>StaticBuildingBatch::finish_frame</code> sorts ghosts after the opaque instances and gives them their own draws. On Siege of Aurelia Magna at 1920x1080 Ultra the building pass fell from 5.5 to 3.3 ms of GPU time.</p>
-            <h2 id="directional-shadows">Directional shadows</h2>
-            <p>Directional shadows are configured by <code>DirectionalShadowSettings</code> in the active graphics profile.</p>
-            <p>Current profile behavior is:</p>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Profile</th>
-                        <th>Directional shadows</th>
-                        <th>Rigged casters per cascade</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
+                        <td>Shader tier</td>
                         <td>Low</td>
-                        <td>disabled</td>
-                        <td>60</td>
-                    </tr>
-                    <tr>
                         <td>Medium</td>
-                        <td>2 cascades, 1024 resolution</td>
-                        <td>100</td>
-                    </tr>
-                    <tr>
                         <td>High</td>
-                        <td>4 cascades, 4096 resolution, 200 m envelope</td>
-                        <td>160</td>
-                    </tr>
-                    <tr>
                         <td>Ultra</td>
-                        <td>full High-style cascade envelope</td>
-                        <td>240</td>
+                    </tr>
+                    <tr>
+                        <td>Creature LOD and distance cull</td>
+                        <td>120 m</td>
+                        <td>200 m</td>
+                        <td>off: full detail everywhere</td>
+                        <td>off</td>
+                    </tr>
+                    <tr>
+                        <td>Sun shadows</td>
+                        <td>off</td>
+                        <td>2 cascades, 1024²</td>
+                        <td>4 cascades, 4096², to 200 m</td>
+                        <td>same</td>
+                    </tr>
+                    <tr>
+                        <td>Bloom, ambient occlusion, FXAA</td>
+                        <td>off</td>
+                        <td>on</td>
+                        <td>on</td>
+                        <td>on</td>
+                    </tr>
+                    <tr>
+                        <td>God rays</td>
+                        <td>off</td>
+                        <td>off</td>
+                        <td>on</td>
+                        <td>on</td>
+                    </tr>
+                    <tr>
+                        <td>Rain particles</td>
+                        <td>30%</td>
+                        <td>60%</td>
+                        <td>100%</td>
+                        <td>100%</td>
+                    </tr>
+                    <tr>
+                        <td>Grass density</td>
+                        <td>0.30</td>
+                        <td>0.65</td>
+                        <td>1.00</td>
+                        <td>1.00</td>
                     </tr>
                 </tbody>
             </table>
-            <p>Cascade fitting, bias, filtering, light-space culling, and sampling are implemented in <code>render/gl/</code> and shared shader includes.</p>
-            <p><code>max_rigged_casters_per_cascade</code> caps how many soldiers, horses and elephants cast into each cascade. For every cascade the pass ranks the rigged commands that fall in that cascade's range by distance to the camera and keeps the nearest ones, across all rigged batches, so the budget is spent on the soldiers that are large on screen; the rest keep only their contact shadow, which is blended against the directional term anyway and reads as the same grounding at that size. A duel or a small fight never reaches the cap, so nothing changes there. On the Sepulcher Bridge's last rising (about 280 soldiers in view at preset High, 1280x720) the unlimited shadow pass cost 4.6 ms average and 7.6 ms at the 95th percentile; at 220 casters it was 3.2 / 3.9, at 120 it was 2.7 / 3.2 and at 60 it was 2.6 / 3.0, where the remaining cost is static casters and terrain. The benchmark report counts the dropped casters in <code>shadow_rigged_casters_dropped</code>.</p>
-            <p>Terrain scatter (trees, plants, rocks and camp props) casts with its own colour shaders, because their vertex stages place and sway each instance. The pass uploads <code>FrameData</code> with <code>u_frame_depth_only</code> set, and every scatter fragment shader returns through <code>soi_depth_only_pass()</code> before its lighting, keeping only the cutouts that shape the shadow: plant leaves and the trunk base of pines and olives. Without that, each 4096² cascade ran the full foliage lighting per shadow texel; on Cannae at 1920x1080 Ultra the scatter shadows cost 4.4 ms of a 5.8 ms shadow pass and 0.8 ms after. Each scatter command also carries its chunk's bounding sphere, so a chunk is drawn only into the cascades whose receivers its shadow can reach; on Crossing the Alps that took scatter shadows from 0.46 to 0.26 ms.</p>
-            <p>Those implementation sources are the correct place to read exact shadow mechanics. The profile table documents the quality envelope rather than duplicating every internal shadow constant into multiple articles.</p>
-            <h2 id="contact-shadows-and-grounding">Contact shadows and grounding</h2>
-            <p>Creature/world grounding also uses contact-shadow presentation with its own <code>ContactShadowBudget</code>.</p>
-            <p>This budget is separate from the directional-cascade settings. A profile can therefore reduce or disable the expensive directional shadow path without requiring all local grounding/occlusion cues to disappear in the same way.</p>
-            <p>The renderer owns these visual grounding effects; the simulation does not need contact-shadow state to decide gameplay collision or visibility.</p>
-            <h2 id="local-lights">Local lights</h2>
-            <p>Entity/effect local lights are collected separately from ordinary mesh commands and constrained by the renderer's local-light budget/fader.</p>
-            <p>Instanced props that emit light expose those lights through renderer-side submission rather than relying on a later pass to recover emitter positions from opaque GPU instance buffers.</p>
-            <p>That keeps light ownership explicit at scene-submission time.</p>
-            <h2 id="weather-and-precipitation">Weather and precipitation</h2>
-            <p>Authored/runtime weather is a gameplay/environment fact; precipitation density is a presentation budget.</p>
-            <p><code>RainPipeline</code> owns a fixed particle pool. The number/intensity of particles presented depends on current weather state and the active <code>WeatherBudget::particle_scale</code> from the graphics profile.</p>
-            <p>Thus Low/Medium can show the same storm with fewer rendered particles without changing the authored weather itself.</p>
-            <p>This separation is useful throughout rendering: quality settings change presentation cost, not simulation rules.</p>
-            <h2 id="grass-and-environmental-density">Grass and environmental density</h2>
-            <p>Grass density is likewise part of the graphics profile rather than mission state.</p>
-            <p>The current profile values are:</p>
+            <p>A preset changes what things cost to draw, never what is true: thinner grass on
+                Low does not change walkability, cover or terrain height. High and Ultra skip
+                level-of-detail entirely, and performance work on them must keep the picture
+                identical rather than reduce it.</p>
+            <p>Low is the preset that must run on a GL 3.3 driver: old integrated GPUs and
+                Mesa's software rasteriser. Every 4.x feature (compute culling, indirect draws,
+                persistent buffers) sits behind a capability probe with a 3.3 fallback. Low and
+                Medium also draw fewer pixels: Low renders at 0.8 scale and at most about one
+                megapixel, so a HiDPI laptop does not shade 4K on an integrated chip. On the very
+                first launch the game classifies the adapter, starts software and low-end GPUs on
+                Low, and saves that choice. It never steps quality down on its own after that.</p>
+            <p>There is no multisampling. The world renders into a single-sample HDR target and
+                only the final composite reaches Qt's framebuffer, so multisampling that
+                framebuffer would smooth one fullscreen triangle; FXAA does the work instead.</p>
+            <h2 id="the-ground">The ground</h2>
+            <p>The terrain is a height field split into chunks. Every grid quad is cut along
+                the same diagonal, and one function, <code>sample_triangulated_height</code>, answers "how
+                high is the ground here" by that triangulation. Feet, wheels, buildings, the
+                camera and mouse picking all use it, so everything stands on the surface that is
+                actually drawn rather than on a smoothed approximation of it.</p>
+            <p>The terrain shader works at three scales, because a battlefield is seen from
+                60 m up and a hillside from 2 m away:</p>
             <ul>
-                <li>Low: <code>0.30</code>;</li>
-                <li>Medium: <code>0.65</code>;</li>
-                <li>High: <code>1.00</code>;</li>
-                <li>Ultra: <code>1.00</code>.</li>
+                <li><strong>Regional drift.</strong> Grass blends between a sun-cured and a deep-sward tone
+                    over hundreds of metres, so a meadow does not read as one flat green.</li>
+                <li><strong>Painted sward.</strong> Up close the grass surface is drawn as overlapping tufts:
+                    fans of blades leaning one way, dark at the root and light at the tip, instead
+                    of noise, which looked like green felt from the play camera.</li>
+                <li><strong>Rock.</strong> Steep faces are textured by triplanar projection with strata in two
+                    bands, a light lip and a dark undercut. Interpolating texture coordinates
+                    between projections had smeared them into swirls.</li>
             </ul>
-            <p>Reducing this density should not alter walkability, cover rules, terrain height, or other simulation facts.</p>
-            <h2 id="nation-and-equipment-appearance">Nation and equipment appearance</h2>
-            <p>Gameplay identifies units/buildings through nation, troop/building type, equipment/configuration, and presentation state.</p>
-            <p>Renderer-side registries resolve those facts into:</p>
+            <p>Each map bakes a noise atlas and a micro-detail texture at load time. The shader
+                is compiled twice: a baked variant that relies on them, and a fallback that
+                generates its noise procedurally if the bake failed.</p>
+            <p><strong>Scatter</strong> is everything that grows or lies on the ground: grass, flowers,
+                stones, four tree species, boulders, ore veins and the other world props. Each
+                kind is one layer with three stages. A <em>generator</em> places instances
+                deterministically from the map's seed. A <em>sync</em> step turns them into an
+                instance buffer when the map or the props change. A <em>submit</em> step draws them each
+                frame. Repetition is broken with clustered density noise seeded per layer, so
+                trees gather into copses and stones into drifts instead of an even sprinkle.</p>
+            <p><strong>Water</strong> has a depth gradient, a shore band and foam, all driven by distance to
+                the shore. Valley fog gathers in patches over low ground, capped in opacity and
+                broken up by drifting noise; a uniform veil had tinted whole river maps teal.</p>
+            <p><strong>Light</strong> is shared through <code>scene/environment_lighting.h</code>: sun direction and
+                colour, sky and ground terms, fog, exposure, cloud cover. Two fill terms every
+                material picks up make shadows feel outdoor rather than black: sunlight bounced
+                off the ground, and sky light. The final composite applies a display gamma; for
+                a long time there was none anywhere in the pipeline, and daylight battles looked
+                dim and muddy.</p>
+            <p>Buildings sit <em>in</em> the soil: their wall faces darken and warm near their ground
+                contact. The static building batch draws first, so the terrain hidden behind it
+                fails the depth test and is never shaded.</p>
+            <h2 id="fog-of-war">Fog of war</h2>
+            <p>The fog has three layers, and it must hide everything, not just units:</p>
+            <ol>
+                <li><strong>The terrain under unexplored ground</strong> is shaded dark, and a mottled veil
+                    lies over it. Explored but unwatched ground is dimmed instead.</li>
+                <li><strong>Scatter obeys the same rule.</strong> Every scatter layer (grass, flowers, trees,
+                    stone, ore, ruins, shrines) is drawn only on ground the player has charted.
+                    None of them can opt out, so the fog cannot be read by looking for trees.</li>
+                <li><strong>Remembered landscape.</strong> In explored but unwatched ground the player sees
+                    the landscape as they last saw it. A tree felled or a vein worked out behind
+                    the fog keeps standing until the player looks again, and a shrine raised out
+                    of sight stays hidden (<code>RememberedWorldProps</code>). The gather highlights and
+                    resource picking follow the same remembered list, so a highlight ring cannot
+                    give away what changed either.</li>
+            </ol>
+            <p>The minimap applies the same rules (see below). Strongholds are the one
+                exception: a village is shown in its owner's colour even through the fog,
+                because villages are the territorial objective and their location is common
+                knowledge.</p>
+            <h2 id="bodies-and-animation">Bodies and animation</h2>
+            <p>Thousands of soldiers animate every frame, and the trick is to do the expensive
+                work once, at build time.</p>
+            <h3 id="baked-at-build-time">Baked at build time</h3>
+            <p><code>tools/bpat_baker</code> runs during the build. For every species (humanoid, sword,
+                spear and skeleton humanoids, horse, elephant, sheep, wolf and the other
+                wildlife) it poses every joint of every frame of every clip and writes the
+                result as a <strong>BPAT</strong> file: a bone-palette animation texture. For each frame, a
+                BPAT stores one skinning matrix per bone, along with:</p>
             <ul>
-                <li>nation-specific materials;</li>
-                <li>equipment archetypes;</li>
-                <li>mesh/body variants;</li>
-                <li>heraldic/team presentation; and</li>
-                <li>renderer-specific cached resources.</li>
+                <li><strong>five timing markers per clip</strong> as normalised phases (for instance the moment
+                    a blade connects), so gameplay events follow the animation rather than a
+                    guessed frame number;</li>
+                <li><strong>per-frame foot contact</strong>, the height of the lowest sole, so grounding needs
+                    no geometry search at runtime;</li>
+                <li><strong>sockets</strong>, named attachment points on a bone (a hand, a saddle, a howdah);</li>
+                <li>the bind pose and bone hierarchy, so local joint rotations can be recovered
+                    for blending.</li>
             </ul>
-            <p>The renderer does not become the gameplay registry for what equipment a unit owns. If a simulation rule needs equipment data, it must read simulation/content data rather than reverse-querying a render asset choice.</p>
-            <h3 id="limb-geometry-and-skinning">Limb geometry and skinning</h3>
-            <p>A span primitive's <code>anchor_bone</code> and <code>tail_bone</code> locate its endpoints. Its
-                <code>SpanSkinning</code> policy separately controls deformation during the rigged bake:
-                <code>LinearBlend</code> distributes influence along the span, while <code>AnchorRigid</code> attaches
-                the entire surface to the anchor's frame. Custom span geometry uses the same
-                policy; <code>MeshSkinning</code> continues to describe standalone mesh weights.
+            <p>The format is versioned and validated on load (<code>animation/bpat/bpat_format.h</code>
+                and <code>bpat_reader.cpp</code>): a file with the wrong version, an out-of-range name or a
+                bone parent that does not precede its child is rejected outright. A skeleton has
+                at most 64 bones.</p>
+            <p>Static geometry is baked the same way. Every building and every set of equipment
+                a troop carries is assembled from primitive parts (spheres, cylinders, boxes) in
+                C++, and the baker runs that same C++ once and merges each into one mesh. The
+                game loads the merged result. <code>building_archetype_catalog()</code> is the only way to
+                get a building drawn: add a descriptor there and it is baked on the next build.
+                Primitives are tessellated to a fixed geometric accuracy rather than a fixed
+                segment count, so a small rivet gets few triangles and a large dome many.</p>
+            <p>Horses and elephants are authored, skinned models compiled into packages
+                (<code>.cmesh</code>) with exact, tested topology. The horse has 2,182 triangles, 50 joints
+                and 13 authored actions; the elephant has 760 triangles and 32 joints. A changed
+                vertex count fails a test, because it usually means an unintended export.
+                Riders and howdahs ride on animated attachment frames that follow the back bone,
+                not on fixed offsets.</p>
+            <h3 id="each-frame-at-runtime">Each frame at runtime</h3>
+            <p>For each creature, every frame:</p>
+            <ol>
+                <li><strong>Sample.</strong> <code>sample_anim_state()</code> reads what the snapshot says about the
+                    entity: moving, attacking, guarding, dying, how fast.</li>
+                <li><strong>Decide.</strong> <code>resolve_pose()</code> collapses those facts into one <code>PoseIntent</code>, in
+                    strict priority: dying, dead, hit reaction, attacking, … walk, idle.</li>
+                <li><strong>Look up.</strong> The intent indexes a precomputed per-archetype table to give a
+                    clip, with no string lookups on the hot path.</li>
+                <li><strong>Play.</strong> A normalised phase becomes a frame and a blend weight, and the bone
+                    palette is read straight from the BPAT. No skeleton is solved.</li>
+                <li><strong>Skin.</strong> The palette is uploaded as a texture and the vertex shader skins the
+                    body on the GPU.</li>
+            </ol>
+            <p>Bone palettes use a pooled allocator, so submission allocates nothing per frame.
+                Distant herds on Low are cheaper still: species that ship a prebaked minimal
+                snapshot are drawn at the lowest detail as one static mesh per body.</p>
+            <h3 id="making-it-look-alive">Making it look alive</h3>
+            <p>Baked clips alone look mechanical, so a few layers sit on top:</p>
+            <ul>
+                <li><strong>Gait is measured, not declared.</strong> A soldier's walk or run comes from how
+                    fast its drawn position actually moves, so legs never pedal on the spot and
+                    never skate. Walking keeps each foot planted for 60% of the cycle with an
+                    upright torso; running cuts ground contact to 32%, with two flight windows per
+                    stride and a deeper lean. Starting and
+                    stopping crossfade between stand, walk and run instead of cutting mid-stride.</li>
+                <li><strong>Weapons decide the clips.</strong> A bow, a sword, a spear or a sling in hand picks
+                    the melee and ranged clips, so a slinger never swings like a legionary.</li>
+                <li><strong>The hit lands when the blade arrives.</strong> A swing is a small state machine,
+                    and damage is applied at the clip's strike marker rather than on the trigger
+                    frame. Swings follow continuous arcs, and arm reach is clamped so a hand never
+                    stretches past the arm.</li>
+                <li><strong>Transitions blend from what was on screen.</strong> When several state changes land
+                    at once (a run meeting a melee lock, a hit mid-swing), the transition stage
+                    fades from the exact mix that was displayed last frame rather than from either
+                    rule's idea of it. Eight Arena gauntlets replay these hand-overs.</li>
+                <li><strong>The dead stay a while.</strong> A soldier falls in a collapse picked by the
+                    direction of the killing blow, lies for 8 seconds, then sinks into the ground
+                    rather than blinking out. Bodies are anchored to the world rather than to the squad that lost them. Above
+                    96 settled bodies the oldest start sinking early.</li>
+            </ul>
+            <p>Horses and elephants share one parametric gait core for bob, phase and leg
+                timing. The elephant has no authored locomotion, so its walk (a lateral
+                sequence) is synthesised at bake time.</p>
+            <h2 id="buildings-and-nations">Buildings and nations</h2>
+            <p>Each nation's buildings are authored in plain C++ under
+                <code>render/entity/nations/&lt;nation&gt;/</code>: parts, materials and a palette, with no draw
+                calls. A shared motif kit gives every Roman building its red tile, ochre render
+                and pediments, and every Punic one its whitewash over basalt, flat roofs and
+                painted bands. Fortifications share one crown per nation
+                (<code>render/entity/building_battlements.h</code>): Rome builds square merlons under a
+                flat capstone and roofs its towers with hipped tile, Carthage builds leaning
+                walls under a flaring gorge cornice with round-headed merlons. Walls, gates,
+                towers and barracks all use that one module at one size, so a city's skyline
+                reads as a single hand. Ornament is kept to a few large shapes; a part too
+                small to read at play distance is left out. Colour is owned in one place
+                (<code>render/equipment/material_palette.h</code>). A troop's uniform cloth, shield face
+                and details take the owner's dye mixed with the troop's own swatch, while metal
+                and leather keep their natural colour.
             </p>
-            <p>Humanoid arm and leg segments use <code>AnchorRigid</code> at both detail levels, including
-                the skeleton body. Their anchor frame already aims along the segment: <code>Forearm</code>
-                runs from elbow to wrist and <code>Knee</code> from knee to ankle. The hand and foot frames
-                control the extremities and equipment sockets independently. Blending toward
-                those frames across the limb shaft makes a wrist turn bow or pinch the forearm
-                and an ankle rotation twist the calf. Joint spheres cover articulation while the
-                two smooth sections of each limb retain their shared surface and normal.</p>
-            <p>Pose solvers and the skeleton evaluator share <code>PosePrimitives::hip_position</code>.
-                Leg-length correction must use that actual pelvis-relative joint, not infer a
-                hip from the moving knee. The latter stretched the held pose's thigh by about
-                26% and left a gap once its mesh stopped deforming toward the knee. Baked held
-                poses are checked against the rig's hip, knee, and ankle origins on every frame.</p>
-            <p>The humanoid mesh regression bends and twists every downstream joint and checks
-                the skinned positions and normals on both sides and at both detail levels.
-                After changes, rebuild <code>bake_creature_assets</code> and inspect the Arena's
-                <code>humanoid_gait_review</code>, <code>humanoid_gait_review_carthage</code>, <code>sword_duel</code>, and
-                <code>promo_humanoid_showcase</code> scenarios; the bind pose alone cannot expose this fault.
-            </p>
-            <h2 id="shader-system">Shader system</h2>
-            <p>The OpenGL backend compiles shader programs from <code>assets/shaders/</code>.</p>
-            <p>Shared shader includes centralize behavior such as:</p>
+            <p>Cities follow a written visual grammar, because a city of good buildings can
+                still read as a holiday village. It must work at three distances: skyline and
+                landmarks from the air, rooflines and street walls at play distance, and doors,
+                sills and wares from the commander's eye. The rules come before the buildings:
+                streets have walls, blocks have courts, heights are grouped by district, landmarks
+                are few and stand on an axis, density falls away towards the edge, and paving
+                follows use. Rome builds a grid of insulae around a forum; Carthage builds dense,
+                cubic, whitewashed lanes.</p>
+            <h2 id="shadows-and-light-sources">Shadows and light sources</h2>
+            <p>Sun shadows are cascaded, fitted to the view, and capped in how many rigged
+                bodies may cast into each cascade. In a crowded siege it was the shadow pass,
+                not the simulation, that limited the frame. Contact shadows have their own
+                budget, so grounding cues survive on presets with no sun shadows at all. A
+                horse or elephant gets that round contact shadow only where the sun shadow
+                does not reach it; close to the camera, where it casts a real one, it has no
+                second shadow underneath. Soldiers cast through their body mesh alone. Local
+                lights from fires and torches are collected separately, faded by distance and
+                capped per pixel on Low.</p>
+            <h2 id="the-minimap">The minimap</h2>
+            <p>The minimap is an inked military chart rather than a radar screen: historical
+                pigments (woad, iron oxide, verdigris, Tyrian purple) with near-black outlines,
+                cartographic glyphs for buildings, and a compass rose. It is built from four
+                cached raster layers and one live QML overlay:</p>
             <ul>
-                <li>environment lighting;</li>
-                <li>quality-tier selection;</li>
-                <li>shadows;</li>
-                <li>material helpers; and</li>
-                <li>common rendering conventions.</li>
+                <li>the parchment base with terrain, rivers and settlement landmarks, baked once
+                    per map;</li>
+                <li>the fog layer, unit markers and ownership, rebuilt only when their inputs
+                    change (each marker's visual properties are hashed);</li>
+                <li>a vector QML layer for anything that animates, such as alerts, destinations
+                    and capture arcs, which therefore never asks the simulation to repaint.</li>
             </ul>
-            <p><code>GraphicsProfile::shader_tier</code> selects the quality tier provided during shader compilation. Tier-specific paths are compiled into variants rather than represented only as expensive per-fragment dynamic branches.</p>
-            <p>The shader system supports reload. Backend/profile state required by a newly compiled program is reapplied after the program is replaced.</p>
-            <h2 id="opengl-backend">OpenGL backend</h2>
-            <p>The OpenGL backend consumes the draw queue and owns the GL-specific execution details:</p>
+            <p>The baked base shows that a settlement exists; the live layer shows who holds
+                it. Enemy events are hidden unless they pass the same visibility test as unit
+                markers, so a battle between two computer players inside unscouted fog stays
+                invisible. Alerts are throttled by a 60 ms budget gate and a per-kind,
+                per-cell cooldown, so a big melee does not turn the map into a strobe.</p>
+            <p><code>Minimap::world_to_pixel</code> takes grid coordinates, rotated by the map's camera
+                yaw (225° by default). Passing world coordinates is the classic mistake.</p>
+            <h2 id="finding-a-rendering-bug">Finding a rendering bug</h2>
+            <p>A visual bug is easier to fix once you know which stage produced it:</p>
             <ul>
-                <li>buffers and vertex arrays;</li>
-                <li>textures and samplers;</li>
-                <li>shader programs;</li>
-                <li>framebuffer/pass sequencing;</li>
-                <li>shadow passes;</li>
-                <li>post-processing;</li>
-                <li>instancing/batching;</li>
-                <li>GPU timing/counters; and</li>
-                <li>resource lifetime.</li>
+                <li><strong>An entity is missing or has the wrong owner:</strong> the snapshot is wrong. Look at
+                    what the simulation published.</li>
+                <li><strong>The snapshot has it but nothing draws it:</strong> the scene walk (collection and
+                    visibility classing in <code>scene_collect.cpp</code>, dispatch in
+                    <code>scene_unit_submit.cpp</code>).
+                </li>
+                <li><strong>It is drawn wrongly ordered or batched:</strong> the draw queue.</li>
+                <li><strong>The queue is right but the pixels are wrong:</strong> the backend or a shader.</li>
+                <li><strong>The entity is right but its pose or material lags:</strong> a renderer cache key or
+                    content generation is stale.</li>
             </ul>
-            <p>Higher layers submit render intent. They should not depend on raw GL state layout unless they are explicitly part of the backend implementation.</p>
-            <h3 id="gl-object-lifetime">GL object lifetime</h3>
-            <p>The process has one GL context that is never recreated. The gameplay <code>GLView</code> and the commander portrait are both <code>QQuickFramebufferObject</code> items in the same window, so they share the scene-graph context and render thread. The portrait still owns a second <code>Renderer</code> and <code>Backend</code>, and that is why per-renderer state matters even with one context.</p>
-            <p>Every GL name records the share group it was created in (<code>current_gl_share_group()</code>), and is released through one policy in <code>render/gl/gl_lifetime.*</code>:</p>
-            <ul>
-                <li>If the owning share group is current, the name is deleted immediately.</li>
-                <li>Otherwise it is queued with <code>defer_gl_delete</code>. The queue drains only into its own group, and is discarded (<code>forget_gl_share_group</code>) when that group is destroyed.</li>
-                <li>No destructor issues a GL call without a current context.</li>
-            </ul>
-            <p><code>Buffer</code>, <code>VertexArray</code>, <code>Texture</code>, <code>Shader</code> (as <code>DeferredGlObject::Program</code>) and the resource manager's 3D wear volume all use <code>release_gl_object</code>. Pipeline objects in <code>render/gl/backend/*</code> still delete their own names. For that reason <code>Backend::~Backend()</code>, when it runs without a context, releases (abandons) the pipelines rather than destroying them, but it still clears the shared geometry cache: cached meshes defer their names safely.</p>
-            <p><code>Mesh::prepare_draw</code> re-uploads when its vertex array belongs to a different share group than the current one. The process-global <code>SharedGeometryCache</code> can therefore survive a context change without handing out dead VAO names.</p>
-            <p><code>current_gl_share_group()</code> is called per draw, so it caches the last context group per thread. The cache is invalidated by a generation counter bumped whenever a group is destroyed, so a reused <code>QOpenGLContextGroup</code> address cannot resolve to a stale id.</p>
-            <h3 id="renderer-scoped-state">Renderer-scoped state</h3>
-            <ul>
-                <li><strong>Graphics quality.</strong> <code>GraphicsSettings</code> publishes quality, profile pointer and backend kind as atomics. The profiles are immutable <code>constexpr</code> tables, so a reader on the render thread or a prepare worker always sees a whole profile while the GUI thread changes quality.</li>
-                <li><strong>Shader reload.</strong> <code>Shader::set_global_defines</code> bumps a generation only when the defines actually change. <code>Shader::reload_all()</code> recompiles only programs that were compiled under an older generation and that belong to the current share group. When both backends apply the same tier, the second one recompiles nothing.</li>
-                <li><strong>Runtime-bake barrier.</strong> A <code>Renderer</code> lifts the global no-runtime-bake barrier on <code>initialize()</code>/<code>shutdown()</code> only if it raised it. Initializing or tearing down the portrait renderer no longer re-enables runtime bakes for the gameplay renderer. The barrier itself remains process-global because bake sites deep in the creature caches read it without a renderer in hand. Both renderers run one after the other on the render thread, and the portrait wraps its frames in <code>RuntimeBakeAllowScope</code>.</li>
-                <li><strong>Frame profile.</strong> The portrait wraps its frames in <code>ScopedFrameProfileRedirect</code>, so its draw counts and phase timings go to a local <code>FrameProfile</code> instead of overwriting the gameplay frame shown by F10 and the benchmark.</li>
-                <li><strong>Parallel prepare.</strong> <code>prepare_unit_plans</code> freezes the render world's registry (<code>Registry::StructureFreeze</code>) while worker threads prepare creatures. Adding or removing components, creating storages, or creating or destroying entities while frozen is counted in <code>structure_violations()</code> and asserts in debug builds. A preparer that forgets to add a component in <code>ensure_prepare_components</code> fails there instead of racing.</li>
-            </ul>
-            <p>Not changed, deliberately:</p>
-            <ul>
-                <li><code>CameraVisibility</code> and <code>VisibilityBudgetTracker</code> stay process-global. The portrait renderer draws no dust or contact shadows that consult them, and <code>begin_frame</code> resets run one after the other on one thread.</li>
-                <li><code>Renderer::shutdown()</code> is terminal. Every caller destroys the renderer right after it, so there is no re-initialize contract to honour.</li>
-                <li>Draw commands keep borrowed raw pointers. The queue is filled, sorted and played back within one <code>end_frame</code>, and the only reader of a previous frame's queue (<code>render_software_preview</code>) is test-only.</li>
-            </ul>
-            <h2 id="software-backend">Software backend</h2>
-            <p><code>SoftwareBackend</code> is selected when shader quality is <code>None</code> or the application is explicitly configured to use the CPU renderer.</p>
-            <p>The software path is a diagnostic/reduced-fidelity fallback, but it is a real backend in the repository. Documentation should not state that software rendering is unsupported or absent.</p>
-            <p>Because it consumes the backend boundary, it also serves as a useful architecture check: scene submission is not supposed to require direct OpenGL calls to express every drawable.</p>
-            <h2 id="minimap-and-secondary-presentation-consumers">Minimap and secondary presentation consumers</h2>
-            <p>The minimap follows the same ownership principle as the main renderer. It consumes published/read-model state rather than scanning and mutating the live world at arbitrary presentation cadence.</p>
-            <p>Other UI/presentation systems use the same pattern: simulation publishes facts; presentation derives visual state; presentation caches remain disposable.</p>
-            <p>See <a href="minimap.html">MINIMAP.md</a>.</p>
-            <h2 id="resource-generation-and-quality-changes">Resource generation and quality changes</h2>
-            <p>Graphics quality changes increment a settings generation. Consumers can observe that generation and apply expensive changes at controlled boundaries.</p>
-            <p>This is preferable to re-reading dozens of mutable options for every entity every frame.</p>
-            <p>A quality change may require operations such as:</p>
-            <ul>
-                <li>shader recompilation/reselection;</li>
-                <li>shadow resource changes;</li>
-                <li>LOD/cull policy changes;</li>
-                <li>post-process chain changes; or</li>
-                <li>density/budget updates.</li>
-            </ul>
-            <p>The profile is therefore an immutable description of one coherent quality mode rather than a loose bag of unrelated booleans.</p>
-            <h2 id="performance-instrumentation">Performance instrumentation</h2>
-            <p>The rendering path exposes profiling information used by repository performance tooling.</p>
-            <p>Measured/reportable areas include:</p>
-            <ul>
-                <li>render-thread frame phases;</li>
-                <li>GPU timings where available;</li>
-                <li>GL resource/upload counters;</li>
-                <li>post-playable asset work;</li>
-                <li>frame interval timing; and</li>
-                <li>budget verdicts.</li>
-            </ul>
-            <p><a href="frame_pacing.html">FRAME_PACING.md</a> defines the current presentation-budget gate. <a href="performance.html">PERFORMANCE.md</a> covers the broader runtime measurement system.</p>
-            <h2 id="playable-frame-resource-discipline">Playable-frame resource discipline</h2>
-            <p>The frame-pacing gate distinguishes ordinary per-frame transfer work from asset/resource construction occurring after the battle is considered playable.</p>
-            <p>That distinction is important because a frame can look acceptable in steady state while still hitching the first time an asset, shader, buffer, or texture is created in combat.</p>
-            <p>The repository therefore tracks <code>post_playable_asset_work</code> separately from upload bytes.</p>
-            <h2 id="layering-enforcement">Layering enforcement</h2>
-            <p>Rendering dependencies remain one-way.</p>
-            <p>Simulation code should not include renderer implementation simply to ask a gameplay question. Shared non-GL concepts belong in lower libraries when both sides need them—for example:</p>
-            <ul>
-                <li>scene camera/environment data;</li>
-                <li>animation/BPAT structures; and</li>
-                <li>simulation-published render snapshot types.</li>
-            </ul>
-            <p>The build graph and architecture/source checks enforce selected parts of this direction.</p>
-            <p>See <a href="architecture.html">ARCHITECTURE.md</a> for the repository-wide dependency boundary.</p>
-            <h2 id="failure-modes-by-layer">Failure modes by layer</h2>
-            <p>A rendering bug is easier to diagnose when separated by stage.</p>
-            <h3 id="snapshot-is-wrong-or-missing">Snapshot is wrong or missing</h3>
-            <p>Symptoms: whole entities absent, stale authoritative transforms, old ownership/team state.</p>
-            <p>Inspect simulation publication and snapshot acquisition first.</p>
-            <h3 id="scene-walk-is-wrong">Scene walk is wrong</h3>
-            <p>Symptoms: snapshot contains the entity but no renderer receives it, wrong culling/visibility class, wrong renderer dispatch.</p>
-            <p>Inspect <code>render/scene_walk.cpp</code> and visibility inputs.</p>
-            <h3 id="draw-queue-is-wrong">Draw queue is wrong</h3>
-            <p>Symptoms: renderer submits something but ordering/batching/pass data is malformed.</p>
-            <p>Inspect queue contents and command preparation.</p>
-            <h3 id="backend-is-wrong">Backend is wrong</h3>
-            <p>Symptoms: queue is correct but GL/software output is wrong, shader state is missing, resource lifetime is broken.</p>
-            <p>Inspect <code>IRenderBackend</code> implementation and pass state.</p>
-            <h3 id="presentation-cache-is-stale">Presentation cache is stale</h3>
-            <p>Symptoms: authoritative entity is correct but pose/material/interpolation lags behind.</p>
-            <p>Inspect renderer-owned cache keys, content epoch/generation, and snapshot-to-presentation transfer.</p>
-            <p>This separation keeps a visual defect from automatically being treated as a simulation defect.</p>
-            <h2 id="testing-and-review-surfaces">Testing and review surfaces</h2>
-            <p>Renderer behavior is covered by several kinds of checks:</p>
-            <ul>
-                <li>headless/unit tests for data preparation and profiling logic;</li>
-                <li>shader/source validation;</li>
-                <li>Arena scenarios for integrated rendering states;</li>
-                <li>packaged-game self-tests;</li>
-                <li>frame-pacing runs on qualified hardware; and</li>
-                <li>screenshot/video/manual review for visual changes that are inherently perceptual.</li>
-            </ul>
-            <p>Arena is especially useful because it can isolate a known authored state without requiring a full campaign path to reproduce it.</p>
-            <h3 id="creature-pipeline-goldens">Creature pipeline goldens</h3>
-            <p><code>HumanoidGoldenParity</code> and <code>QuadrupedGoldenParity</code> replay fixed poses through the
-                creature pipeline and compare every rigged draw with
-                <code>tests/render/creature/golden/*_pipeline_golden.txt</code> (regenerate with
-                <code>SOI_WRITE_HUMANOID_GOLDEN=1</code> / <code>SOI_WRITE_QUADRUPED_GOLDEN=1</code>, run from the
-                repository root). Each <code>draw</code> line carries:
-            </p>
-            <ul>
-                <li><code>topology</code>, a hash of vertex and index counts and the index buffer;</li>
-                <li><code>binding</code>, a hash of each vertex's bone indices and colour role, all integers;</li>
-                <li><code>weights</code>, two moments of the skin weights (the bone-index-weighted mean and the
-                    mean square per vertex), compared with the scalar tolerance like the matrices.</li>
-            </ul>
-            <p>The weights used to be rounded to 1/4096 and hashed. That made the golden depend on
-                the build type: the bake's weights are dyadic fractions (2308.5/4096, 15/16) and
-                float blends, so thousands of them sit on or next to a rounding boundary, and the
-                last bit that Debug and Release codegen disagree on decided the hash. CI (Debug) and
-                local Release builds recorded different <code>binding</code> values, and either golden failed
-                on the other build. No rounding grid or offset avoided it (every one tried left
-                weights within float noise of a boundary), which is why the weights are compared as
-                tolerant moments instead. Any golden change must still pass under both build types.</p>
-            <h2 id="architectural-invariants">Architectural invariants</h2>
-            <p>The current renderer depends on these invariants:</p>
-            <ul>
-                <li>simulation publishes renderable state; renderer does not own gameplay state;</li>
-                <li>there is no mutable-live-world fallback for ordinary rendering;</li>
-                <li>scene traversal records work before backend execution;</li>
-                <li>quality profiles change presentation cost, not gameplay rules;</li>
-                <li>renderer caches are disposable;</li>
-                <li>software and GL paths consume the same higher-level submission contract;</li>
-                <li>animation interpolation does not feed authoritative movement/combat; and</li>
-                <li>performance counters measure presentation work without becoming gameplay state.</li>
-            </ul>
-            <h2 id="source-map">Source map</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Concern</th>
-                        <th>Source</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Graphics profiles</td>
-                        <td><code>render/graphics_settings.h</code></td>
-                    </tr>
-                    <tr>
-                        <td>Backend interface</td>
-                        <td><code>render/i_render_backend.h</code></td>
-                    </tr>
-                    <tr>
-                        <td>Backend selection</td>
-                        <td><code>render/render_backend_factory.cpp</code></td>
-                    </tr>
-                    <tr>
-                        <td>Scene traversal</td>
-                        <td><code>render/scene_walk.cpp</code></td>
-                    </tr>
-                    <tr>
-                        <td>OpenGL backend/passes</td>
-                        <td><code>render/gl/</code></td>
-                    </tr>
-                    <tr>
-                        <td>Software backend</td>
-                        <td><code>render/software_backend.*</code>, <code>render/software/</code></td>
-                    </tr>
-                    <tr>
-                        <td>Scene/environment data</td>
-                        <td><code>scene/</code></td>
-                    </tr>
-                    <tr>
-                        <td>Animation/BPAT</td>
-                        <td><code>animation/</code></td>
-                    </tr>
-                    <tr>
-                        <td>Shaders</td>
-                        <td><code>assets/shaders/</code></td>
-                    </tr>
-                    <tr>
-                        <td>Frame pacing/profiling</td>
-                        <td><code>render/profiling/</code>, <code>scripts/check-frame-pacing.py</code></td>
-                    </tr>
-                </tbody>
-            </table>
-            <p>The current implementation is the source of truth for renderer capability and quality behavior. Historical refactor notes, old preset descriptions, and proposed follow-up work are not part of the runtime contract.</p>
+            <p>Arena reproduces most visual states on the real renderer, and its captures are
+                the usual evidence for a fix. <code>HumanoidGoldenParity</code> and <code>QuadrupedGoldenParity</code>
+                replay fixed poses through the whole creature pipeline and compare every draw
+                with goldens in <code>tests/render/creature/golden/</code>. Run them from the repository
+                root; set <code>SOI_WRITE_HUMANOID_GOLDEN=1</code> or <code>SOI_WRITE_QUADRUPED_GOLDEN=1</code> to
+                regenerate.</p>
         </article-section>
     </div>
     </main>

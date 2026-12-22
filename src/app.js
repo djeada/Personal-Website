@@ -304,21 +304,6 @@ function handleDownloadClick() {
         });
 }
 
-function initializeThreeJS() {
-    const container = document.getElementById("threejs-container");
-    if (!container || !window.createRingUniverseSimulation) return;
-
-    if (container.__ringUniverseSimulation) {
-        container.__ringUniverseSimulation.dispose();
-    }
-
-    container.__ringUniverseSimulation = window.createRingUniverseSimulation(container, {
-        getDarkMode: () => getCookie("darkMode") === "true"
-    });
-}
-
-
-
 function initVideoFacades() {
     document.querySelectorAll('.video-facade').forEach(button => {
         button.addEventListener('click', () => {
@@ -335,45 +320,17 @@ function initVideoFacades() {
     });
 }
 
-function initLazyThreeJS() {
-    const container = document.getElementById('threejs-container');
-    if (!container) return;
-    const appScript = Array.from(document.scripts).find(script => /\/app\.js(?:[?#]|$)/.test(script.src));
-    const simulationUrl = new URL('ring-universe.js', appScript ? appScript.src : document.baseURI).href;
-    let loading = false;
-    const load = async () => {
-        if (loading) return;
-        loading = true;
-        try {
-            if (!window.THREE) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
-            if (!window.createRingUniverseSimulation) await loadScript(simulationUrl);
-            initializeThreeJS();
-        } catch (error) {
-            console.error(error);
-            const retry = document.createElement('button');
-            retry.type = 'button';
-            retry.textContent = 'Load interactive simulation';
-            retry.addEventListener('click', () => {
-                retry.remove();
-                loading = false;
-                load();
-            });
-            container.replaceChildren(retry);
-        }
-    };
-    if (!('IntersectionObserver' in window)) {
-        load();
-        return;
-    }
+function initHomeOptics() {
+    const bench = document.querySelector('[data-home-optics]');
+    if (!bench || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-            observer.disconnect();
-            load();
-        }
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        loadScript(new URL('/resources/home-optics.js', document.baseURI).href).catch(error => console.error(error));
     }, {
-        rootMargin: '300px'
+        rootMargin: '400px'
     });
-    observer.observe(container);
+    observer.observe(bench);
 }
 
 
@@ -418,7 +375,7 @@ function setupHomePageReveals() {
 
 
     const headers = homeContent.querySelectorAll(':scope > header');
-    const sections = homeContent.querySelectorAll(':scope > section, :scope > .blog-section, :scope > .video-container, :scope > .threejs-wrapper');
+    const sections = homeContent.querySelectorAll(':scope > section, :scope > .blog-section, :scope > .video-container');
     const paragraphs = homeContent.querySelectorAll(':scope > p');
     const lists = homeContent.querySelectorAll(':scope > ul');
 
@@ -440,9 +397,6 @@ function setupHomePageReveals() {
 
     const videoContainer = homeContent.querySelector('.video-container');
     if (videoContainer) videoContainer.classList.add('reveal');
-
-    const threejsWrapper = homeContent.querySelector('.threejs-wrapper');
-    if (threejsWrapper) threejsWrapper.classList.add('reveal');
 }
 
 
@@ -569,7 +523,7 @@ function main() {
     initScrollReveal();
 
 
-    initLazyThreeJS();
+    initHomeOptics();
     initVideoFacades();
     initLazySearch();
 

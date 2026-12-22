@@ -27,8 +27,7 @@
     <meta content="Adam Djellouli" name="author" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="IE=edge" http-equiv="X-UA-Compatible" />
-    <link crossorigin="" href="https://fonts.googleapis.com" rel="preconnect" />
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" rel="stylesheet" />
     <link href="/favicon.ico" rel="icon" />
     <link href="/resources/brand/apple-touch-icon.png" rel="apple-touch-icon" />
@@ -59,8 +58,8 @@
     <meta content="Adam Djellouli" property="og:site_name" />
     <meta content="Normalization is a way to organize related facts so a change does not require editing many copies of the same information." property="og:description" />
     <meta content="2026-11-05" property="article:modified_time" />
-    <meta content="summary" name="twitter:card" />
-</head>
+    <meta content="summary_large_image" name="twitter:card"/>
+<meta content="https://adamdjellouli.com/resources/social/databases_notes.jpg" property="og:image"/></head>
 
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -106,7 +105,7 @@
         </ul>
     </nav>
     <main class="site-main" id="main-content" tabindex="-1">
-<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/databases_notes.html">Databases Notes</a></li><li>Database Design</li><li><span aria-current="page">Normalization: Store Each Fact in the Right Place</span></li></ol></div>
+<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/databases_notes.html">Database Notes: SQL, Indexes, Transactions, Scaling</a></li><li>Database Design</li><li><span aria-current="page">Normalization: Store Each Fact in the Right Place</span></li></ol></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js" defer></script>
     <div id="article-wrapper">
@@ -546,8 +545,8 @@ GROUP BY customer_id;</code></pre>
             </table>
             <p>The update succeeded because the raw table has no rule connecting the repeated names. Yet the business rule <code>customer_id → customer_name</code> has been broken. Normalization changes the representation so this fact is stored at its proper owner rather than trusting every writer to repair every copy. This experiment deliberately leaves conflicting names; the normal-form walkthrough below uses the consistent opening data so each split can be compared without also changing values.</p>
             <h2 id="first-normal-form-represent-separate-facts-separately">First normal form: represent separate facts separately</h2>
-            <p>Suppose the bookstore needs to find each ordered product and record its quantity. A column such as <code>products = '10,20,30'</code> bundles several independently meaningful product references into one value. Parsing this string to find product 20 or attach quantities is a warning sign.</p>
-            <p>For this first step, focus on order 101 and leave names, titles, and prices aside. In the table below, each entry inside <code>products</code> is a <code>(product_id, quantity)</code> pair. This makes the quantities part of the input rather than introducing them during the split.</p>
+            <p>Suppose the bookstore needs to find each ordered product and record its quantity. A column such as <code>products</code> holding <code>'(10, 2), (20, 1)'</code> bundles several independently meaningful product references into one value. Having to parse this string to find product 20 or to read its quantity is a warning sign.</p>
+            <p>For this first step, focus on order 101 and leave names, titles, and prices aside. In the before table at the end of this section, each entry inside <code>products</code> is a <code>(product_id, quantity)</code> pair. This makes the quantities part of the input rather than introducing them during the split.</p>
             <p>Separating the order from its individual lines gives two tables:</p>
             <div>
                 <pre><code class="language-text">orders(order_id, customer_id)
@@ -825,7 +824,7 @@ order_items(order_id, line_number, product_id, product_title, quantity, purchase
                 <pre><code class="language-text">order_id → customer_id → customer_name</code></pre>
             </div>
             <p>Similarly, in the 2NF line table, <code>(order_id, line_number) → product_id → product_title</code>.</p>
-            <p>The intermediate 2NF tables still store a customer name with each order and a product title with each line: <code>orders(order_id, customer_id, customer_name)</code> and <code>order_items(..., product_id, product_title, ...)</code>.</p>
+            <p>So the intermediate 2NF tables still store a customer name with each order and a product title with each line: <code>orders(order_id, customer_id, customer_name)</code> and <code>order_items(..., product_id, product_title, ...)</code>. Orders 101 and 102 both say Alice, and lines <code>(101, 1)</code> and <code>(102, 1)</code> both say <em>Database Basics</em>. In each case the repeated value is determined by a non-key column (<code>customer_id</code> or <code>product_id</code>), not by the key of the table it sits in.</p>
             <p>Separating customer and product details from orders and order lines produces the 3NF design:</p>
             <div>
                 <pre><code class="language-text">customers(customer_id, customer_name)
@@ -833,7 +832,7 @@ products(product_id, product_title)
 orders(order_id, customer_id)
 order_items(order_id, line_number, product_id, quantity, purchase_price_cents)</code></pre>
             </div>
-            <p>Now renaming Alice changes one customer row, and changing a catalog title changes one product row. Joins reconstruct the display for each order, rather than storing repeated names or titles.</p>
+            <p>Now renaming Alice changes one customer row, and changing a catalog title changes one product row. The other two anomalies from the opening example also disappear: product 30, <em>Indexing Illustrated</em>, can be inserted into <code>products</code> before anyone orders it, and deleting order line <code>(101, 2)</code> removes only that line while product 20 stays in <code>products</code>. Joins reconstruct the display for each order, rather than storing repeated names or titles.</p>
             <p>The extra hop <code>order_id → customer_id → customer_name</code> is eliminated from <code>orders</code>: it has <code>customer_id</code> but no longer stores <code>customer_name</code>. The product title is also removed from each order item, because <code>product_id</code> already identifies it in <code>products</code>. A later name change from Alice to Alice Smith would affect only the customer row, without requiring edits to either order or any item. The split itself keeps the original name Alice.</p>
             <p>The tables still need foreign keys. For example, <code>orders.customer_id</code> must refer to an existing customer and <code>order_items.product_id</code> must refer to an existing product. Merely moving columns without enforcing valid references would not give the same protection against inconsistent data.</p>
             <p>This illustrates <strong>3NF</strong>: in this example, a non-key attribute must not depend transitively on the key through another non-key attribute. This is a teaching shortcut, not the full definition for overlapping candidate keys; the formal criterion appears below. Here <code>customer_id</code> does not identify an order, and <code>product_id</code> does not identify an order line, so their names and titles belong in separate tables keyed by those IDs.</p>
@@ -1279,6 +1278,7 @@ ORDER BY o.order_id, i.line_number;</code></pre>
                     </tr>
                 </tbody>
             </table>
+            <p>The 3NF and BCNF rows differ only in the prime-attribute exception. For example, suppose each teacher teaches one subject and each student has one teacher per subject. In <code>(student, subject, teacher)</code>, <code>teacher → subject</code>, but teacher alone does not identify a row. Splitting teacher-subject and student-teacher facts is lossless, yet enforcing one teacher per student and subject now needs a cross-table rule. BCNF can therefore trade simpler facts for harder constraint enforcement. The BCNF section below works through this case with rows.</p>
             <p>For the DKNF distinction, imagine a small table of numbered order lines with a positive quantity:</p>
             <table>
                 <thead>
@@ -1306,7 +1306,11 @@ ORDER BY o.order_id, i.line_number;</code></pre>
                     </tr>
                 </tbody>
             </table>
-            <p>If the only business restrictions are that <code>order_id</code> and <code>line_number</code> together must be unique and <code>quantity</code> must be a positive integer, the restrictions follow from the key and the column domains. Now consider a different table with a rule that every order with <code>destination = DE</code> must have <code>delivery_cents = 500</code>:</p>
+            <p>If the only business restrictions are that <code>order_id</code> and <code>line_number</code> together must be unique and <code>quantity</code> must be a positive integer, the restrictions follow from the key and the column domains. Now consider a different table where the delivery fee is set by the destination: every order with <code>destination = DE</code> must have <code>delivery_cents = 500</code>, and every order with <code>destination = FR</code> must have <code>delivery_cents = 900</code>.</p>
+            <p>A row <code>(104, DE, 900)</code> has a unique order ID, a recognized destination and a nonnegative fee, yet violates the stated rule for German orders. Separate domain and key checks do not express the required relationship between <code>destination</code> and <code>delivery_cents</code>. That relationship needs an additional constraint or a different representation; it does not follow automatically from the allowed values of either column or from the key. DKNF asks whether every required constraint follows from domains and keys, not whether a table happens to look small or well-organized.</p>
+            <p>Under this rule <code>destination → delivery_cents</code> is a functional dependency whose determinant is not a key, so the table also fails 3NF, and the same split fixes both. Store each destination's fee once in <code>delivery_rates</code>, keyed by <code>destination</code>, and let each order record only its destination. If the domain of an order's destination is the set of codes in <code>delivery_rates</code>, which a foreign key enforces, the fee rule now follows from the key of <code>delivery_rates</code>: the order no longer has a column in which 900 could be written for a German order.</p>
+            <p>Splitting tables does not achieve DKNF in general. It works here because this rule can be rewritten as a key; a rule comparing several rows, such as "at most 50 orders per destination per day", would still need a separate constraint. See <a href="https://s3.us.cloud-object-storage.appdomain.cloud/res-files/500-tods81.pdf">Fagin's definition of domain-key normal form</a>.</p>
+            <p>Before DKNF, <code>order_deliveries</code> (key: <code>order_id</code>; rule: the destination sets the fee):</p>
             <table>
                 <thead>
                     <tr>
@@ -1326,16 +1330,60 @@ ORDER BY o.order_id, i.line_number;</code></pre>
                         <td>FR</td>
                         <td>900</td>
                     </tr>
+                    <tr>
+                        <td>103</td>
+                        <td>DE</td>
+                        <td>500</td>
+                    </tr>
                 </tbody>
             </table>
-            <p>A row <code>(103, DE, 900)</code> has a unique order ID, a recognized destination and a nonnegative fee, yet violates the stated rule for German orders. Separate domain and key checks do not express the required relationship between <code>destination</code> and <code>delivery_cents</code>. That relationship needs an additional constraint or a different representation; it does not follow automatically from the allowed values of either column or from the key. DKNF asks whether every required constraint follows from domains and keys, not whether a table happens to look small or well-organized. Splitting tables does not automatically achieve this; see <a href="https://s3.us.cloud-object-storage.appdomain.cloud/res-files/500-tods81.pdf">Fagin's definition of domain-key normal form</a>.</p>
-            <p>For a BCNF example, suppose each teacher teaches one subject and each student has one teacher per subject. In <code>(student, subject, teacher)</code>, <code>teacher → subject</code>, but teacher alone does not identify a row. Splitting teacher-subject and student-teacher facts is lossless, yet enforcing one teacher per student and subject now needs a cross-table rule. BCNF can therefore trade simpler facts for harder constraint enforcement.</p>
+            <p>After storing the fee with the destination, <code>delivery_rates</code> (key: <code>destination</code>):</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>destination</th>
+                        <th>delivery_cents</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>DE</td>
+                        <td>500</td>
+                    </tr>
+                    <tr>
+                        <td>FR</td>
+                        <td>900</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p><code>order_destinations</code> (key: <code>order_id</code>; <code>destination</code> references <code>delivery_rates</code>):</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>order_id</th>
+                        <th>destination</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>101</td>
+                        <td>DE</td>
+                    </tr>
+                    <tr>
+                        <td>102</td>
+                        <td>FR</td>
+                    </tr>
+                    <tr>
+                        <td>103</td>
+                        <td>DE</td>
+                    </tr>
+                </tbody>
+            </table>
             <h2 id="bcnf-show-why-overlapping-keys-matter">BCNF: show why overlapping keys matter</h2>
             <p>Suppose each teacher teaches exactly one subject, and a student has one teacher for each subject. For <code>(student, subject, teacher)</code>, the candidate keys are <code>(student, subject)</code> and <code>(student, teacher)</code>. Every attribute is prime because it belongs to a candidate key.</p>
             <p>For example, Lee teaches Databases to Alice and Bob, while Rao teaches Networks to Alice. <code>teacher → subject</code> holds under the business rule. Teacher alone is not a superkey because Lee has several students. The dependency satisfies 3NF because <code>subject</code> is prime, even though <code>teacher</code> is not a superkey. It violates <strong>Boyce–Codd normal form (BCNF)</strong>, which requires a superkey on the left of every nontrivial functional dependency, without the prime-attribute exception.</p>
             <p>To remove the repeated teacher–subject fact, keep each teacher's subject once in <code>teacher_subject(teacher, subject)</code>, keyed by <code>teacher</code>. Record assignments in <code>student_teacher(student, teacher)</code>, keyed by <code>(student, teacher)</code>, with <code>teacher</code> referencing <code>teacher_subject</code>.</p>
             <p>The shared <code>teacher</code> determines the subject, making the join lossless. However, the split does not automatically preserve every original rule. Assigning a new teacher Chen to Databases, then assigning Alice to Chen, would pass the individual table keys but break the rule that Alice has only one teacher for Databases. The corrected <em>BCNF structure</em> therefore still needs a cross-table constraint or transaction-safe validation for that business rule. This is why lossless decomposition and dependency preservation are distinct questions.</p>
-            <p>BCNF is useful when repeated facts remain because of overlapping keys. It is not a command to split every table further regardless of enforcement costs.</p>
             <p>The constraint problem can be seen in actual rows. Suppose the <code>teacher_subject</code> table is extended with another Databases teacher:</p>
             <table>
                 <thead>
@@ -1401,7 +1449,8 @@ ORDER BY o.order_id, i.line_number;</code></pre>
                 </tbody>
             </table>
             <p>Both tables satisfy their own keys and <code>teacher → subject</code>, but the original rule that Alice has only one teacher per subject is violated. This example explains exactly what was lost from local enforcement. The decomposition is lossless, yet the <code>(student, subject) → teacher</code> rule must now be checked across the tables, for example by a safely enforced database-level mechanism. Checking once in application code without concurrency protection would not be enough.</p>
-            <p>Returning to the valid assignments, before BCNF, <code>student_subject_teacher</code> (candidate keys: <code>(student, subject)</code> and <code>(student, teacher)</code>):</p>
+            <p>BCNF is useful when repeated facts remain because of overlapping keys. It is not a command to split every table further regardless of enforcement costs.</p>
+            <p>In the valid assignments, Lee's subject is repeated on both of Lee's rows. If Lee switched to teaching Networks, both rows would need an update, the same kind of update anomaly as Alice's name in the opening example. Returning to those valid assignments, before BCNF, <code>student_subject_teacher</code> (candidate keys: <code>(student, subject)</code> and <code>(student, teacher)</code>):</p>
             <table>
                 <thead>
                     <tr>
@@ -1471,7 +1520,7 @@ ORDER BY o.order_id, i.line_number;</code></pre>
                 </tbody>
             </table>
             <h2 id="4nf-independent-lists-create-repeated-combinations">4NF: independent lists create repeated combinations</h2>
-            <p>Suppose a customer can have several preferred languages and several favorite categories, and these lists are independent. Alice prefers English and German and likes History and Computing. Independence means neither language restricts the categories: storing <code>(customer_name, language, category)</code> requires all four language/category pairings.</p>
+            <p>Suppose a customer can have several preferred languages and several favorite categories, and these lists are independent. Alice prefers English (<code>en</code>) and German (<code>de</code>) and likes History and Computing. Independence means neither language restricts the categories: storing <code>(customer_name, language, category)</code> requires all four language/category pairings.</p>
             <p>These are <strong>multivalued dependencies</strong>: <code>customer_name →→ language</code> and <code>customer_name →→ category</code>. For one customer, the language list is the same regardless of which category is selected, and the category list is the same regardless of language. Adding a language requires a row for every category; deleting one combination can falsely suggest that a language is associated with only one category.</p>
             <p>Assume there are no other dependencies and the key is all three columns. The combined table has no nontrivial functional dependency with a non-superkey determinant, so it is in BCNF. It still violates <strong>4NF</strong>: the multivalued dependencies are nontrivial, and <code>customer_name</code> is not a superkey because a customer has several rows. BCNF alone does not remove this kind of repetition.</p>
             <p>Represent the two independent lists in <code>norm_languages(customer_name, language)</code> and <code>norm_categories(customer_name, category)</code> instead. Each table's two columns together form its key.</p>
@@ -1757,7 +1806,7 @@ ORDER BY l.language, c.category;</code></pre>
             <p>The row <code>(S1, P1, J2)</code> is not a harmless duplicate. It grants an approval that did not exist in the original relation. This is why the pairwise projection is not lossless under the first business rule.</p>
             <p>Replacing the three original triples with only their pairwise projections would admit <code>(S1, P1, J2)</code>, so it changes the meaning of the data.</p>
             <p>In a different business, the rules may explicitly guarantee that any supplier, product and project combination is permitted whenever all three pairwise permissions hold. For that business, the pairwise relationships themselves are the facts. A <strong>join dependency</strong> says that the triple relation must equal the join of these three projections for every valid state of the data.</p>
-            <p>In the valid example below, <code>(S2, P2, J1)</code> does not appear because supplier S2 has no permission for project J1, even though S2 can supply product P2 and P2 is approved for J1. Conversely, <code>(S1, P2, J2)</code> appears because all three relevant pairs are present. Under this business rule, every generated triple is supposed to be present, so the decomposition is lossless. The difference from the earlier counterexample is the <em>meaning of the approval rule</em>, not the shape of the table.</p>
+            <p>This second business's approvals are the before table at the end of this section. There, <code>(S2, P2, J1)</code> does not appear because supplier S2 has no permission for project J1, even though S2 can supply product P2 and P2 is approved for J1. Conversely, <code>(S1, P2, J2)</code> appears because all three relevant pairs are present. Under this business rule, every generated triple is supposed to be present, so the decomposition is lossless. The difference from the earlier counterexample is the <em>meaning of the approval rule</em>, not the shape of the table.</p>
             <p>Assume no pair of columns determines the third, so the candidate key of the combined table is <code>(supplier, product, project)</code>. There are also no independent lists that justify a two-table split. The table can therefore be in 4NF while still having a three-way join dependency not implied by its candidate key. <strong>5NF</strong> removes that remaining redundancy by storing the pairwise facts separately. Each resulting pair table has both columns as its key.</p>
             <p>5NF is useful for genuine multiway relationship rules, but a diagram with three pairwise edges is not enough evidence to remove the triple table. The first example must keep its triple approvals; only the second example's rule justifies the split.</p>
             <p>Before 5NF, <code>approved_supplies</code>, under the rule that all three pairwise permissions imply approval (key: <code>(supplier, product, project)</code>):</p>
@@ -1865,7 +1914,7 @@ ORDER BY l.language, c.category;</code></pre>
             <p>Some temporal designs split independently changing facts into very small relations. A customer's address and credit limit may have different validity intervals. Keeping them in one versioned row can require copying one whenever only the other changes.</p>
             <p>For example, separate address history <code>(customer_id, valid_from, valid_to, address)</code> and credit-limit history <code>(customer_id, valid_from, valid_to, limit_cents)</code> let each fact have its own timeline. Queries must still define interval endpoints, gaps, overlap rules, and how facts are combined at a chosen time. Timestamped tables are not automatically 6NF; the formal criterion concerns irreducible join dependencies.</p>
             <p>Suppose both facts were originally kept in a single versioned customer table, with dates representing the first valid day and the first day after the interval. A range from <code>2026-01-01</code> to <code>2026-02-01</code> includes January but not February 1.</p>
-            <p>On February 1 only the credit limit changed, but the address had to be repeated in a new row. On March 1 only the address changed, but the credit limit had to be copied again. If these two facts genuinely vary independently, their histories can be stored separately. Adjacent intervals with the same address can be combined in the address history; adjacent intervals with the same limit can be combined in the limit history.</p>
+            <p>The combined history is the before table at the end of this section. On February 1 only the credit limit changed, but the address had to be repeated in a new row. On March 1 only the address changed, but the credit limit had to be copied again. If these two facts genuinely vary independently, their histories can be stored separately. Adjacent intervals with the same address can be combined in the address history; adjacent intervals with the same limit can be combined in the limit history.</p>
             <p>For a query asking about <code>2026-02-15</code>, the address row valid on that date says Berlin and the limit row says 150000. The answer is obtained by matching the customer and the overlapping intervals, not by joining on equal <code>valid_from</code> dates: the starts of the two histories need not coincide.</p>
             <table>
                 <thead>

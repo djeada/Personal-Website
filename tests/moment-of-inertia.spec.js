@@ -167,7 +167,7 @@ test.describe('inertia lab in the browser', () => {
 
     test('uses the shared physics-lab template and theme', async ({ page }) => {
         await page.goto('/tools/moment_of_inertia/');
-        await expect(page).toHaveTitle('Moment of Inertia Lab | Adam Djellouli');
+        await expect(page).toHaveTitle('Moment of Inertia Simulator: Why Shape Matters | Adam Djellouli');
         await expect(page.locator('body')).toHaveClass(/tool-page tool-simulation tool-array-visualizer tool-optics-lab/);
         const sheets = await page.evaluate(() => [...document.styleSheets].map(s => (s.href || '').split('/').slice(-2).join('/')));
         expect(sheets).toEqual(expect.arrayContaining(['shared/simulation.css', 'shared/array-visualizer-theme.css', 'shared/optics-lab-theme.css']));
@@ -593,7 +593,7 @@ test.describe('inertia lab in the browser', () => {
         await expect(page.locator('.tool-card:visible')).toHaveCount(1);
         await page.locator('.tool-card:visible').focus();
         await page.keyboard.press('Enter');
-        await expect(page).toHaveTitle('Moment of Inertia Lab | Adam Djellouli');
+        await expect(page).toHaveTitle('Moment of Inertia Simulator: Why Shape Matters | Adam Djellouli');
         await page.getByRole('button', { name: 'Turn the axis', exact: true }).focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#inertia-value')).toHaveText('0.500');

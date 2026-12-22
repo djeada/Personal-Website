@@ -247,6 +247,9 @@
     }
 
 
+    let M = null,
+        quick = false;
+
     function compute(st) {
         const d = MM / st.lpm;
         const g = {
@@ -323,9 +326,12 @@
 
         const sM = Number.isFinite(G.orderAngle(st.m, lamC, d, thetaI)) ? st.m * lamC / d : 0;
         const w = lamC / (g.N * d);
-        const sCheck = [];
-        for (let i = 0; i < 120; i++) sCheck.push(sM + (i / 119 - 0.5) * 8 * w + (i % 7) * 1e-3 * w);
-        const check = G.crossCheck(sCheck, lamC, g, 256);
+        let check = quick && M ? M.check : NaN;
+        if (!Number.isFinite(check)) {
+            const sCheck = [];
+            for (let i = 0; i < 120; i++) sCheck.push(sM + (i / 119 - 0.5) * 8 * w + (i % 7) * 1e-3 * w);
+            check = G.crossCheck(sCheck, lamC, g, 256);
+        }
 
         return {
             st,
@@ -504,7 +510,6 @@
     }
 
 
-    let M = null;
     let angCursor = NaN,
         detCursor = NaN,
         zoomCursor = NaN;
@@ -1055,7 +1060,227 @@
     }
 
 
+
+
+    const waves = {
+        key: "",
+        cell: 1.5,
+        time: 0,
+        canvas: document.createElement("canvas")
+    };
+    const TABLE = 2048;
+    const COS = new Float32Array(TABLE);
+    for (let i = 0; i < TABLE; i++) COS[i] = Math.cos((2 * Math.PI * i) / TABLE);
+
+    const GLOW = Uint8Array.from({
+        length: 256
+    }, (_, i) => 255 * Math.pow(i / 255, 1.5));
+
+    function waveLayout(w, h) {
+        const trueRatio = M.lamC / M.d;
+
+        const ratio = Math.max(trueRatio, 0.12);
+        const d = Math.min(56, Math.max(18, (w < 500 ? 6 : 7) / ratio));
+        const n = Math.max(1, Math.min(7, M.st.N, Math.floor((0.62 * h) / d)));
+        return {
+            ratio,
+            stretched: ratio > trueRatio ? ratio / trueRatio : 0,
+            d,
+            lam: d * ratio,
+            n,
+            gx: Math.round(w * 0.22),
+            cy: h / 2,
+            slitY: Array.from({
+                length: n
+            }, (_, i) => (i - (n - 1) / 2) * d)
+        };
+    }
+
+
+
+    function buildWaves(w, h, g) {
+        const cell = waves.cell,
+            nx = Math.ceil(w / cell),
+            ny = Math.ceil(h / cell);
+        const re = new Float32Array(nx * ny),
+            im = new Float32Array(nx * ny);
+        const sinI = Math.sin(M.thetaI),
+            cosI = Math.cos(M.thetaI);
+        const wrap = TABLE - 1,
+            turn = TABLE / g.lam,
+            quarter = TABLE / 4;
+        const env = new Float32Array(1025);
+        for (let i = 0; i < env.length; i++) {
+            const x = Math.PI * M.st.af * (((i - 512) / 512) - sinI) / g.ratio;
+            env[i] = G.sinc(x);
+        }
+        const first = Math.ceil((g.gx + 3) / cell);
+        for (let iy = 0; iy < ny; iy++) {
+            const y = g.cy - (iy + 0.5) * cell;
+            for (let ix = 0; ix < nx; ix++) {
+                const x = (ix + 0.5) * cell - g.gx,
+                    k = iy * nx + ix;
+                if (ix < first) {
+                    const p = Math.round((x * cosI + y * sinI) * turn);
+                    re[k] = 0.75 * COS[p & wrap];
+                    im[k] = 0.75 * COS[(p - quarter) & wrap];
+                    continue;
+                }
+                let a = 0,
+                    b = 0;
+                for (let s = 0; s < g.n; s++) {
+                    const dy = y - g.slitY[s],
+                        r = Math.sqrt(x * x + dy * dy);
+                    const amp = env[Math.round((dy / r) * 512 + 512)] * g.d / Math.sqrt(g.lam * Math.max(r, g.lam));
+                    const p = Math.round((r + g.slitY[s] * sinI) * turn);
+                    a += amp * COS[p & wrap];
+                    b += amp * COS[(p - quarter) & wrap];
+                }
+                re[k] = a;
+                im[k] = b;
+            }
+        }
+        waves.canvas.width = nx;
+        waves.canvas.height = ny;
+        const ctx = waves.canvas.getContext("2d"),
+            image = ctx.createImageData(nx, ny),
+            rgb = rgbOf(Math.min(720, Math.max(400, M.st.lc)));
+        for (let i = 0; i < nx * ny; i++) {
+            image.data[4 * i] = rgb[0];
+            image.data[4 * i + 1] = rgb[1];
+            image.data[4 * i + 2] = rgb[2];
+        }
+        Object.assign(waves, {
+            re,
+            im,
+            image,
+            ctx
+        });
+    }
+
+    function drawWaves(ctx, w, h) {
+        ctx.fillStyle = pal.background;
+        ctx.fillRect(0, 0, w, h);
+        if (!M) return;
+        const st = M.st,
+            g = waveLayout(w, h);
+        waves.cell = quick ? 2.25 : 1.5;
+        const key = [waves.cell, w, h, st.lc, st.lpm, st.ti, st.af, g.n].join("|");
+        if (waves.key !== key) {
+            buildWaves(w, h, g);
+            waves.key = key;
+        }
+        const {
+            re,
+            im,
+            image
+        } = waves;
+
+        const c = 200 * Math.cos(2 * Math.PI * waves.time),
+            s = 200 * Math.sin(2 * Math.PI * waves.time),
+            px = image.data;
+        for (let i = 0; i < re.length; i++) {
+            const v = re[i] * c + im[i] * s;
+            px[4 * i + 3] = v > 0 ? GLOW[Math.min(255, v | 0)] : 0;
+        }
+        waves.ctx.putImageData(image, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(waves.canvas, 0, 0, waves.canvas.width * waves.cell, waves.canvas.height * waves.cell);
+
+        const sinI = Math.sin(M.thetaI);
+
+        const reach = Math.min(2.4 * g.d, 0.16 * w);
+        ctx.lineWidth = 1;
+        for (const y of g.slitY) {
+            const lead = waves.time - (y * sinI) / g.lam;
+            for (let r = (lead - Math.floor(lead)) * g.lam; r < reach; r += g.lam) {
+                if (r < 2) continue;
+                ctx.strokeStyle = tint(pal.text, 0.5 * (1 - r / reach));
+                ctx.beginPath();
+                ctx.arc(g.gx, g.cy - y, r, -Math.PI / 2, Math.PI / 2);
+                ctx.stroke();
+            }
+        }
+
+
+        ctx.fillStyle = pal.axis;
+        const open = Math.max(2, st.af * g.d);
+        let y0 = 0;
+        for (const y of g.slitY.slice().reverse()) {
+            const top = g.cy - y - open / 2;
+            if (top > y0) ctx.fillRect(g.gx - 2, y0, 5, top - y0);
+            y0 = top + open;
+        }
+        ctx.fillRect(g.gx - 2, y0, 5, h - y0);
+
+        const fs = w < 420 ? 11 : 12;
+        ctx.font = fs + "px " + pal.font;
+        const tag = (text, x, y, align, color) => {
+            const tw = ctx.measureText(text).width;
+            const left = align === "right" ? x - tw : align === "center" ? x - tw / 2 : x;
+            ctx.fillStyle = tint(pal.background, 0.86);
+            ctx.fillRect(left - 4, y - fs / 2 - 3, tw + 8, fs + 6);
+            ctx.fillStyle = color;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(text, left, y);
+        };
+        if (g.n > 1) {
+            const used = [];
+            const orders = G.allowedOrders(g.ratio, 1, M.thetaI).sort((a, b) => (b === st.m) - (a === st.m) || Math.abs(a) - Math.abs(b));
+            for (const m of orders) {
+                if (Math.abs(m) > (w < 500 ? 2 : 3) && m !== st.m) continue;
+                const th = G.orderAngle(m, g.ratio, 1, M.thetaI);
+                const missing = M.missing.includes(m);
+                const ux = Math.cos(th),
+                    uy = -Math.sin(th);
+                const edge = Math.min((w - g.gx - 10) / ux, Math.abs(uy) > 1e-6 ? (h / 2 - 16) / Math.abs(uy) : Infinity);
+                const chosen = m === st.m;
+                ctx.strokeStyle = missing ? pal.warning : chosen ? pal.text : tint(pal.text, 0.6);
+                ctx.lineWidth = chosen ? 1.5 : 1;
+                ctx.setLineDash(chosen ? [] : [4, 5]);
+                ctx.beginPath();
+                ctx.moveTo(g.gx + reach * ux, g.cy + reach * uy);
+                ctx.lineTo(g.gx + edge * ux, g.cy + edge * uy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                const lx = Math.min(w - 8, g.gx + edge * ux),
+                    ly = Math.max(14, Math.min(h - (g.stretched ? 38 : 14), g.cy + edge * uy));
+                if (used.some((q) => Math.abs(q[0] - lx) < 84 && Math.abs(q[1] - ly) < fs + 6)) continue;
+                used.push([lx, ly]);
+                tag("m = " + String(m).replace("-", "−") + (missing ? " (missing)" : ""), lx, ly, "right", missing ? pal.warning : pal.text);
+            }
+        }
+        tag((g.n === 1 ? "1 slit" : g.n + " slits") + (g.n < st.N ? " drawn of " + st.N : ""), 8, 14, "left", pal.text);
+        tag("λ = " + st.lc + " nm", 8, 14 + fs + 6, "left", pal.textMuted);
+        if (g.stretched) tag("λ drawn " + g.stretched.toFixed(1) + "× too long, so angles look too large", g.gx + 14, h - 14, "left", pal.warning);
+    }
+
     M = compute(readState());
+    const waveH = UI.setupCanvas($("waveCanvas"), {
+        aspect: 2.8,
+        minHeight: 260,
+        maxHeight: 380,
+        draw: drawWaves
+    });
+    const waveDesc = UI.describeCanvas(waveH.canvas, "Waves passing through the grating", {
+        label: "Animated waves passing through a few slits of the grating and forming the orders"
+    });
+    const startBtn = $("startStopBtn");
+    const loop = UI.createLoop((dt) => {
+        waves.time = (waves.time + 1.3 * dt) % 1;
+        waveH.redraw();
+    }, {
+        onChange: (on) => {
+            startBtn.textContent = on ? "Pause" : "Start";
+            startBtn.setAttribute("aria-pressed", String(on));
+        }
+    });
+    startBtn.addEventListener("click", () => loop.toggle());
+    $("stepBtn").addEventListener("click", () => {
+        loop.stop();
+        loop.stepOnce(1 / 13);
+    });
     const angH = UI.setupCanvas($("angCanvas"), {
         aspect: 2.6,
         minHeight: 250,
@@ -1290,6 +1515,7 @@
 
         const angParts = orders.filter((m) => Math.abs(m) <= 3).map((m) => "m=" + m + " at " + (G.orderAngle(m, lamC, d, M.thetaI) / DEG).toFixed(2) + "°" + (missing.includes(m) ? " (missing)" : ""));
         angDesc.update("Angular intensity for N = " + st.N + ", " + st.lpm + " lines/mm, a/d = " + st.af + ", θᵢ = " + st.ti + "°. Orders of λc = " + st.lc + " nm: " + angParts.join(", ") + ". " + orders.length + " orders propagate.");
+        waveDesc.update("Plane waves of " + st.lc + " nm arrive at θᵢ = " + st.ti + "° and pass through slits " + fmt(d, 4, "m") + " apart. The waves from the slits add in step in these directions: " + angParts.join(", ") + ".");
         if (sim.ok) {
             let ib = 0;
             for (let i = 1; i < NPIX; i++)
@@ -1300,24 +1526,62 @@
         schemDesc.update("Slit " + st.sw + " µm at the focus of a " + st.fco + " mm collimator, grating " + st.lpm + " lines/mm at θᵢ = " + st.ti + "°, camera " + st.fca + " mm aimed at order " + st.m + (sim.ok ? " (θm = " + (sim.geo.thetaC / DEG).toFixed(2) + "°)." : " (not propagating)."));
     }
 
+
+    const plots = [waveH, angH, detH, zoomH, schemH].map((handle) => ({
+        handle,
+        seen: true,
+        stale: false
+    }));
+
+    function drawStale(all) {
+        for (const p of plots) {
+            if (!p.stale || !(all || p.seen)) continue;
+            p.stale = false;
+
+            if (all || p.handle !== waveH || !loop.isRunning()) p.handle.redraw();
+        }
+    }
+    const watcher = new IntersectionObserver((entries) => {
+        for (const e of entries) plots.find((p) => p.handle.canvas === e.target).seen = e.isIntersecting;
+        drawStale(false);
+    }, {
+        rootMargin: "120px"
+    });
+    plots.forEach((p) => watcher.observe(p.handle.canvas));
+    $("exportHost").addEventListener("click", () => drawStale(true), true);
+
     function render() {
         M = compute(readState());
         updateDom();
-        angH.redraw();
-        detH.redraw();
-        zoomH.redraw();
-        schemH.redraw();
+        plots.forEach((p) => {
+            p.stale = true;
+        });
+        drawStale(!quick);
         angReadout();
         detReadout();
     }
-    let pending = false;
+    let pending = false,
+        lastRender = -Infinity,
+        settle = 0,
+        lastState = "";
 
     function schedule() {
         if (pending) return;
         pending = true;
         requestAnimationFrame(() => {
             pending = false;
+
+            const state = JSON.stringify(readState());
+            if (state === lastState) return;
+            lastState = state;
+            quick = performance.now() - lastRender < 120;
             render();
+            lastRender = performance.now();
+            clearTimeout(settle);
+            if (quick) settle = setTimeout(() => {
+                quick = false;
+                render();
+            }, 150);
         });
     }
 
@@ -1379,7 +1643,7 @@
                 rows
             };
         },
-        canvases: [angH.canvas, detH.canvas, zoomH.canvas, schemH.canvas],
+        canvases: [waveH.canvas, angH.canvas, detH.canvas, zoomH.canvas, schemH.canvas],
         caption: () => M.st.lpm + " lines/mm, N = " + M.st.N + ", a/d = " + M.st.af + ", θi = " + M.st.ti + "°, order " + M.st.m + ", slit " + M.st.sw + " µm, f " + M.st.fco + "/" + M.st.fca + " mm, pixel " + M.st.px + " µm"
     });
 

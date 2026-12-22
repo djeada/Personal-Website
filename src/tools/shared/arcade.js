@@ -4,6 +4,7 @@
     function attach(frame, button) {
         let active = false;
         let userExited = false;
+        let settling = false;
         const doc = document;
         const nativeElement = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
         const label = button.querySelector(".arcade-btn-label");
@@ -18,28 +19,38 @@
             if (on) window.scrollTo(0, 0);
         }
 
-        async function enter() {
+        async function settle() {
+            if (settling) return;
+            settling = true;
+            while (active !== Boolean(nativeElement())) {
+                const method = active ?
+                    frame.requestFullscreen || frame.webkitRequestFullscreen :
+                    doc.exitFullscreen || doc.webkitExitFullscreen;
+                if (!method) break;
+                const wanted = active;
+                try {
+                    await (wanted ? method.call(frame, {
+                        navigationUI: "hide"
+                    }) : method.call(doc));
+                } catch (e) {
+                    if (wanted === active) break;
+                    continue;
+                }
+                if (wanted === active) break;
+            }
+            settling = false;
+        }
+
+        function enter() {
             if (active) return;
             apply(true);
-            const request = frame.requestFullscreen || frame.webkitRequestFullscreen;
-            if (!request) return;
-            try {
-                await request.call(frame, {
-                    navigationUI: "hide"
-                });
-            } catch (e) {}
+            settle();
         }
 
         function exit(byUser) {
             if (byUser) userExited = true;
             apply(false);
-            if (nativeElement()) {
-                const leave = doc.exitFullscreen || doc.webkitExitFullscreen;
-                try {
-                    const result = leave.call(doc);
-                    if (result && result.catch) result.catch(() => {});
-                } catch (e) {}
-            }
+            settle();
         }
 
         function toggle() {
@@ -56,7 +67,7 @@
         }
 
         function onNativeChange() {
-            if (active && !nativeElement()) {
+            if (!settling && active && !nativeElement()) {
                 userExited = true;
                 apply(false);
             }

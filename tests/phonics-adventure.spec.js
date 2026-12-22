@@ -113,6 +113,7 @@ test("a new letter is shown, named and found on one page, with a glowing hint af
 });
 
 test("rounds come in a different order each time they are played", async ({ page }) => {
+  await page.clock.install();
   await start(page);
   const orders = new Set();
   for (let run = 0; run < 4; run += 1) {
@@ -120,7 +121,7 @@ test("rounds come in a different order each time they are played", async ({ page
     const order = [];
     while ((await taskType(page)) !== "reward") {
       order.push(`${await taskType(page)}:${await page.locator("#stage").innerText()}`);
-      await solve(page);
+      await solve(page, { fast: true });
     }
     orders.add(order.join("|"));
     await page.locator("#reward-map").click();

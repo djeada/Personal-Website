@@ -2,6 +2,13 @@ importScripts("../shared/optics/core.js", "../shared/optics/propagation.js");
 
 const P = self.OpticsModels.propagation;
 
+
+let last = {
+    key: "",
+    grid: null,
+    field: null
+};
+
 self.onmessage = (e) => {
     const {
         id,
@@ -12,8 +19,23 @@ self.onmessage = (e) => {
     } = e.data;
     try {
         const t0 = performance.now();
-        const grid = P.createGrid(N, L);
-        const field = P.buildAperture(spec, grid);
+        const key = JSON.stringify([spec, N, L]);
+        if (last.key !== key) {
+            const grid = P.createGrid(N, L);
+            last = {
+                key,
+                grid,
+                field: P.buildAperture(spec, grid)
+            };
+        }
+        const {
+            grid
+        } = last;
+
+        const field = {
+            re: last.field.re.slice(),
+            im: last.field.im.slice()
+        };
         const res = P.propagate(field, grid, params);
         const ms = performance.now() - t0;
         self.postMessage({

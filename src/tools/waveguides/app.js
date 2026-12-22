@@ -20,7 +20,8 @@
         lam: 1550,
         sweep: "lambda",
         inten: false,
-        gap: 2
+        gap: 2,
+        part: "sum"
     };
     const DEFAULT_MODE = "TE0";
     const PRESETS = {
@@ -171,7 +172,8 @@
         lam: "#lambdaSlider",
         sweep: "#sweepSel",
         inten: "#intensityBox",
-        gap: "#gapSlider"
+        gap: "#gapSlider",
+        part: "#partSel"
     }, () => {
         url.update();
         schedule();
@@ -205,6 +207,8 @@
         disp = null,
         coup = null;
     let phase = 0,
+        rayPhase = 0,
+        fieldSpan = 0,
         profCursor = NaN;
 
     const fmt = (v, n = 4) => (Number.isFinite(v) ? Number(v.toPrecision(n)).toString() : "—");
@@ -224,18 +228,20 @@
         readState();
         if (S.geo === "slab") sol = W.solveSlab(input, S.pol);
         else sol = W.solveFibre(input);
-        const labels = sol.modes.map((m) => m.label);
-
-        const current = Array.from(modeSel.options).map((o) => o.value).join("|");
-        if (current !== labels.join("|")) {
+        const optionText = (m) => m.label + (m.vectorModes ? " (" + m.vectorModes + ")" : "") + " · n_eff " + m.neff.toFixed(5);
+        const listed = sol.modes.slice(0, 200);
+        if (Array.from(modeSel.options).map((o) => o.value).join("|") !== listed.map((m) => m.label).join("|")) {
             modeSel.innerHTML = "";
-            for (const m of sol.modes.slice(0, 200)) {
+            for (const m of listed) {
                 const o = document.createElement("option");
                 o.value = m.label;
-                o.textContent = m.label + (m.vectorModes ? " (" + m.vectorModes + ")" : "") + " · n_eff " + m.neff.toFixed(5);
                 modeSel.appendChild(o);
             }
         }
+        listed.forEach((m, k) => {
+            const text = optionText(m);
+            if (modeSel.options[k].textContent !== text) modeSel.options[k].textContent = text;
+        });
 
         let target = wantedMode;
         if (S.geo === "slab" && /^T[EM]\d+$/.test(target)) target = S.pol + target.slice(2);
@@ -285,6 +291,7 @@
             psi,
             inten,
             ex,
+            scale: 1 / mx,
             fn: (xm) => (m.kind === "slab" ? W.slabField(m, xm, true) : W.lpField(m, Math.abs(xm), xm < 0 ? Math.PI : 0)) / mx
         };
     }
@@ -321,9 +328,9 @@
 
     let fieldMap = null;
     const fieldCv = UI.setupCanvas($("fieldCanvas"), {
-        aspect: 2.6,
-        minHeight: 210,
-        maxHeight: 380,
+        aspect: 3.6,
+        minHeight: 200,
+        maxHeight: 290,
         draw(ctx, w, h) {
             if (!sel || !profile) {
                 noData(ctx, w, h, "No guided mode (need n₁ > n₂)");
@@ -390,14 +397,32 @@
             const Q = fieldMap.plot;
             const nx = Math.max(60, Math.min(420, Math.round(Q.w))),
                 ny = Math.max(40, Math.min(180, Math.round(Q.h)));
+            fieldSpan = Z * 1e-6;
+            const part = sel.kind === "slab" ? S.part : "sum";
             const col = new Float64Array(nx),
                 row = new Float64Array(ny);
             const beta = sel.beta * 1e-6;
             for (let i = 0; i < nx; i++) col[i] = Math.cos(beta * (Z * (i + 0.5) / nx) - phase);
             for (let j = 0; j < ny; j++) row[j] = profile.fn((-X + 2 * X * (j + 0.5) / ny) * 1e-6);
             const data = new Float64Array(nx * ny);
-            for (let j = 0; j < ny; j++)
-                for (let i = 0; i < nx; i++) data[j * nx + i] = row[j] * col[i];
+            if (part === "sum") {
+                for (let j = 0; j < ny; j++)
+                    for (let i = 0; i < nx; i++) data[j * nx + i] = row[j] * col[i];
+            } else {
+
+
+                const dir = part === "up" ? 1 : -1,
+                    even = sel.parity === "even",
+                    amp = profile.scale / 2;
+                for (let j = 0; j < ny; j++) {
+                    const x = (-X + 2 * X * (j + 0.5) / ny) * 1e-6,
+                        inside = Math.abs(x) <= sel.a;
+                    for (let i = 0; i < nx; i++) {
+                        const q = beta * (Z * (i + 0.5) / nx) - phase + dir * sel.kx * x;
+                        data[j * nx + i] = inside ? amp * (even ? Math.cos(q) : dir * Math.sin(q)) : NaN;
+                    }
+                }
+            }
             UI.imageFromArray(ctx, data, nx, ny, Q, "diverging", {
                 min: -1,
                 max: 1,
@@ -424,7 +449,7 @@
             const L = Math.min(Q.w * 0.22, 140);
             const cx0 = Q.x + Q.w * 0.06,
                 cy0 = Q.y + Q.h / 2;
-            for (const sgn of [1, -1]) {
+            for (const sgn of part === "up" ? [1] : part === "down" ? [-1] : [1, -1]) {
                 const vx = Math.cos(sel.theta) * sx,
                     vy = -sgn * Math.sin(sel.theta) * sy;
                 const nrm = Math.hypot(vx, vy);
@@ -501,9 +526,9 @@
 
 
     const rayCv = UI.setupCanvas($("rayCanvas"), {
-        aspect: 2.8,
-        minHeight: 230,
-        maxHeight: 360,
+        aspect: 3.6,
+        minHeight: 250,
+        maxHeight: 290,
         draw(ctx, w, h) {
             if (!sel || !profile) {
                 noData(ctx, w, h, "No guided mode (need n₁ > n₂)");
@@ -591,6 +616,33 @@
             ctx.moveTo(map.xToPx(zAir * U.s), map.yToPx(slopeAir * zAir * 1e6));
             ctx.lineTo(z0, map.yToPx(0));
             ctx.stroke();
+
+
+            ctx.fillStyle = PAL.text;
+            for (let k = -1; k < 4; k++) {
+                const z = (k + rayPhase) * period / 2;
+                if (z < zAir || z > zMax) continue;
+                const p = ((z / period) % 1 + 1) % 1;
+                const x = z < 0 ? slopeAir * z * 1e6 : aum * (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4);
+                if (Math.abs(x) > Y) continue;
+                ctx.beginPath();
+                ctx.arc(map.xToPx(z * U.s), map.yToPx(x), 4, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+
+            const zb = Math.min(map.xToPx(fieldSpan * U.s), P.x + P.w - 2),
+                yb = P.y + P.h - 8;
+            if (zb - z0 > 3) {
+                ctx.strokeStyle = PAL.text;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(z0 + 0.5, yb - 5);
+                ctx.lineTo(z0 + 0.5, yb);
+                ctx.lineTo(zb, yb);
+                ctx.lineTo(zb, yb - 5);
+                ctx.stroke();
+                labelBox(ctx, narrow ? "wave plot" : "shown in the wave plot", Math.min(zb + 8, P.x + P.w - (narrow ? 60 : 140)), yb - fs - 1, fs, PAL.textMuted);
+            }
             ctx.restore();
 
             ctx.save();
@@ -881,7 +933,7 @@
         for (let k = 0; k < data.length; k++) data[k] /= mx || 1;
         const cbW = 12,
             gutter = 56;
-        const side = Math.min(w - gutter - fs * 4.5, h - fs * 4);
+        const side = Math.min(w - gutter - fs * 4.5, h - fs * 4.5);
         const rect = {
             x: fs * 3.8,
             y: fs * 0.9,
@@ -1434,9 +1486,9 @@
         };
     }
     const coupleCv = UI.setupCanvas($("coupleCanvas"), {
-        aspect: 3.2,
-        minHeight: 200,
-        maxHeight: 320,
+        aspect: 2.8,
+        minHeight: 270,
+        maxHeight: 370,
         draw(ctx, w, h) {
             const {
                 Lc,
@@ -1447,7 +1499,10 @@
                 return;
             }
             const fs = w < 520 ? 11 : 12;
-            const zMax = 2.4 * Lc;
+
+            const raw = 2.2 * Lc,
+                pow = Math.pow(10, Math.floor(Math.log10(raw)));
+            const zMax = [1, 2, 5, 10].find((m) => m * pow >= raw) * pow;
             const U = lengthUnit(zMax);
             const zs = core.linspace(0, zMax, 400);
             const series = [{
@@ -1473,11 +1528,14 @@
                     dash: [2, 3]
                 });
             }
-            UI.plot(ctx, {
+            const bars = 74;
+            ctx.fillStyle = PAL.background;
+            ctx.fillRect(0, 0, w, bars);
+            const map = UI.plot(ctx, {
                 x: 0,
-                y: 0,
+                y: bars,
                 w,
-                h
+                h: h - bars
             }, {
                 x: {
                     min: 0,
@@ -1500,6 +1558,23 @@
                 }],
                 fontSize: fs
             });
+            const P = map.plot;
+            for (const guide of [0, 1]) {
+                const y = 10 + guide * 34;
+                for (let px = 0; px < P.w; px += 2) {
+                    const p2 = W.couplerPower(zMax * (px + 1) / P.w, Lc);
+                    ctx.fillStyle = tint(PAL.series[guide], 0.06 + 0.94 * (guide ? p2 : 1 - p2));
+                    ctx.fillRect(Math.round(P.x) + px, y, 2, 22);
+                }
+                ctx.strokeStyle = PAL.gridStrong;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(Math.round(P.x) + 0.5, y + 0.5, P.w - 1, 21);
+                ctx.font = fs + "px " + PAL.font;
+                ctx.fillStyle = PAL.text;
+                ctx.textAlign = "right";
+                ctx.textBaseline = "middle";
+                ctx.fillText(guide ? "guide 2" : "guide 1", P.x - 6, y + 11);
+            }
         }
     });
 
@@ -1554,6 +1629,12 @@
         $("dValue").textContent = fmt(Math.pow(10, S.d), 4) + " µm";
         $("lambdaValue").textContent = S.lam + " nm";
         $("gapValue").textContent = fmt(S.gap, 3) + " µm";
+        $("partSel").disabled = !slab;
+        $("partHint").hidden = slab;
+        $("partCaption").textContent = !slab ? "The cut passes through the axis of the fibre." :
+            S.part === "sum" ? "Arrows show the directions ±θ of the two plane waves that add up to the mode." :
+            "Only the plane wave heading " + S.part + " is drawn, inside the core, at half the amplitude of the whole mode. The tail outside belongs to both waves together, so it is left out.";
+        $("speedCaption").textContent = `Time is slowed down: this light really swings ${fmt(C0 / (S.lam * 1e-9) * 1e-12, 3)} million million times a second, here once every 2 seconds. The dots on the ray are not at the same scale as the wave. They show the path, not the speed.`;
         $("fieldBadge").textContent = slab ? `exact slab ${S.pol}` : "LP approximation (φ = 0 / π cut)";
         $("sweepName").textContent = S.sweep === "lambda" ? "λ₀" : "core size d";
 
@@ -1562,13 +1643,13 @@
         $("statNA").textContent = hasGuide ? sol.NA.toFixed(4) : "—";
         if (slab) {
             $("statModes").textContent = hasGuide ? `${sol.modes.length} ${S.pol}` : "0";
-            $("statModesLabel").textContent = `Guided ${S.pol} modes (floor(2V/π)+1 = ${hasGuide ? W.slabModeCountEstimate(V) : 0})`;
-            $("statCutLabel").textContent = "Single-mode below λ (TE1/TM1 cut-off, V = π/2)";
+            $("statModesLabel").textContent = `Guided ${S.pol} modes`;
+            $("statCutLabel").textContent = "Only one mode above this λ";
             $("statCut").textContent = hasGuide ? fmt(2 * sol.d * sol.NA * 1e9, 4) + " nm" : "—";
         } else {
             $("statModes").textContent = hasGuide ? `${sol.lpCount} LP` : "0";
             $("statModesLabel").textContent = hasGuide ? `LP modes (${sol.totalModes} with degeneracy)` : "LP modes";
-            $("statCutLabel").textContent = "Single-mode above λc (LP11 cut-off, V = 2.405)";
+            $("statCutLabel").textContent = "Only one mode above this λ";
             $("statCut").textContent = hasGuide ? fmt(2 * Math.PI * sol.a * sol.NA / W.SINGLE_MODE_FIBRE_V * 1e9, 4) + " nm" : "—";
         }
         $("statNeff").textContent = sel ? sel.neff.toFixed(5) : "—";
@@ -1735,7 +1816,9 @@
     const playBtn = $("playBtn");
     const loop = UI.createLoop((dt) => {
         phase = (phase + 2 * Math.PI * 0.5 * dt) % (2 * Math.PI);
+        rayPhase = (rayPhase + 0.4 * dt) % 1;
         fieldCv.redraw();
+        rayCv.redraw();
     }, {
         onChange: (running) => {
             playBtn.textContent = running ? "Pause" : "Start";
@@ -1746,11 +1829,14 @@
     $("stepBtn").addEventListener("click", () => {
         loop.stop();
         phase = (phase + Math.PI / 4) % (2 * Math.PI);
+        rayPhase = (rayPhase + 0.1) % 1;
         fieldCv.redraw();
+        rayCv.redraw();
     });
     $("resetBtn").addEventListener("click", () => {
         loop.stop();
         phase = 0;
+        rayPhase = 0;
         wantedMode = DEFAULT_MODE;
         ctl.set(DEFAULTS);
         document.querySelectorAll(".wg-presets .preset-option").forEach((b) => b.classList.remove("active"));
@@ -1769,7 +1855,8 @@
             document.querySelectorAll(".wg-presets .preset-option").forEach((b) => b.classList.toggle("active", b === btn));
             $("presetNote").textContent = p.note;
             url.update();
-            schedule();
+
+            renderAll();
         });
     });
 
@@ -1792,8 +1879,5 @@
 
     UI.onThemeChange(() => renderAll());
     renderAll();
-    url.ready.then(() => {
-        renderAll();
-        if (!UI.prefersReducedMotion()) loop.start();
-    });
+    url.ready.then(renderAll);
 })();

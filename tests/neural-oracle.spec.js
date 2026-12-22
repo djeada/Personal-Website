@@ -103,7 +103,7 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#share-fallback')).toBeVisible();
         await expect(page.locator('#share-fallback')).toHaveValue(/challenge=2026-10-09&beat=\d+/);
         expect(await page.locator('#habits li').count()).toBeGreaterThanOrEqual(3);
-        await expect(page.locator('#result-rank')).toContainText('EXPERIMENT COMPLETE ·');
+        await expect(page.locator('#result-rank')).toContainText('Experiment complete:');
         await expect(page.locator('#history .escaped, #history .caught')).toHaveCount(30);
         await page.keyboard.press('2');
         await expect(page.locator('#round')).toHaveText('30 / 30');
@@ -173,7 +173,7 @@ test('game is discoverable through the existing tools filter', async ({ page }) 
     await page.getByLabel('Find a tool').fill('oracle');
     await expect(page.locator('.tool-card:visible')).toHaveCount(1);
     await page.locator('.tool-card:visible').click();
-    await expect(page).toHaveTitle('Outclick the Oracle | Adam Djellouli');
+    await expect(page).toHaveTitle('Can You Beat a Neural Network? Outclick the Oracle');
 });
 
 });

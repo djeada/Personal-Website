@@ -45,6 +45,8 @@ async function record(timeline, frameDir, { only = null, log = () => {} } = {}) 
         await page.route("**/*", route => (allowed.has(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
         const errors = [];
         page.on("pageerror", error => { errors.push(error.message); log(`page error: ${error.message}`); });
+        // The timeline presses Play itself, so the page must not start on its own.
+        await page.addInitScript(() => { window.OPTICS_NO_AUTOPLAY = true; });
         await page.clock.install({ time: EPOCH });
         await page.goto(`http://127.0.0.1:8000/tools/${timeline.tool}/`, { waitUntil: "load" });
         // A slow load (several reels rendering at once) can run past the planned pause point.

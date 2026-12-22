@@ -11,7 +11,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const ctx = canvas.getContext("2d");
     const presets = document.querySelectorAll("[data-coefficients]");
     const views = document.querySelectorAll("[data-view]");
-    const left = 54, rightInset = 24;
+    const left = 54,
+        rightInset = 24;
     let solution = null;
     let plane = false;
     let cursor = null;
@@ -25,12 +26,15 @@ document.addEventListener("DOMContentLoaded", () => {
             const power = coefficients.length - i - 1;
             const sign = a < 0 ? (i ? " − " : "−") : (i ? " + " : "");
             const factor = power && Math.abs(a) === 1 ? "" : Math.abs(a);
-            const exponent = String(power).replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+            const exponent = String(power).replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹" [d]);
             return sign + factor + (power ? "x" : "") + (power > 1 ? exponent : "");
         }).join("");
     }
 
-    function rootText({ real, imag }) {
+    function rootText({
+        real,
+        imag
+    }) {
         if (!imag) return format(real);
         const sign = imag < 0 ? "-" : "+";
         const magnitude = format(Math.abs(imag));
@@ -42,10 +46,13 @@ document.addEventListener("DOMContentLoaded", () => {
     function groupRoots(roots) {
         const groups = [];
         for (const z of roots) {
-            const match = groups.find(r => Math.hypot(r.real - z.real, r.imag - z.imag)
-                <= 1e-12 * Math.hypot(z.real, z.imag));
+            const match = groups.find(r => Math.hypot(r.real - z.real, r.imag - z.imag) <=
+                1e-12 * Math.hypot(z.real, z.imag));
             if (match) match.count++;
-            else groups.push({ ...z, count: 1 });
+            else groups.push({
+                ...z,
+                count: 1
+            });
         }
         return groups;
     }
@@ -86,9 +93,11 @@ document.addEventListener("DOMContentLoaded", () => {
         setView(plane);
     }
 
-    // Frame the roots, including ones far from zero. Use equal units in the complex plane.
+
     function bounds(aspect) {
-        const { groups } = solution;
+        const {
+            groups
+        } = solution;
         if (plane) {
             const halfHeight = Math.max(...groups.map(z => Math.max(Math.abs(z.real) / aspect, Math.abs(z.imag)))) * 1.35 || 1;
             return [-halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight];
@@ -101,7 +110,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const pad = Math.max((hi - lo) * 0.22, imagSpan) || Math.max(2, Math.abs(lo) * 0.25);
         const left = lo - pad;
         const right = hi + pad;
-        let bottom = 0, top = 0;
+        let bottom = 0,
+            top = 0;
         for (let i = 0; i <= 400; i++) {
             const y = evaluate(left + (right - left) * i / 400);
             bottom = Math.min(bottom, y);
@@ -116,11 +126,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const scale = 10 ** Math.floor(Math.log10(unit));
         const step = [1, 2, 5, 10].find(n => n * scale >= unit) * scale;
         const first = Math.ceil(min / step);
-        return Array.from({ length: count + 1 }, (_, i) => (first + i) * step).filter(v => v <= max);
+        return Array.from({
+            length: count + 1
+        }, (_, i) => (first + i) * step).filter(v => v <= max);
     }
 
     function render() {
-        const w = canvas.clientWidth, h = canvas.clientHeight;
+        const w = canvas.clientWidth,
+            h = canvas.clientHeight;
         if (!w || !h) return;
         const ratio = window.devicePixelRatio || 1;
         if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
@@ -139,8 +152,11 @@ document.addEventListener("DOMContentLoaded", () => {
             hint.textContent = "";
             return;
         }
-        const right = w - rightInset, top = 26, bottom = h - 32;
-        const width = right - left, height = bottom - top;
+        const right = w - rightInset,
+            top = 26,
+            bottom = h - 32;
+        const width = right - left,
+            height = bottom - top;
         const [x0, x1, y0, y1] = bounds(width / height);
         if (!Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0) || x1 <= x0 || y1 <= y0) {
             ctx.fillText("Outside the plot range", w / 2, h / 2);
@@ -193,7 +209,8 @@ document.addEventListener("DOMContentLoaded", () => {
         ctx.textAlign = "center";
         const labels = [];
         for (const z of points) {
-            const x = X(z.real), y = Y(z.imag);
+            const x = X(z.real),
+                y = Y(z.imag);
             ctx.fillStyle = z.imag ? colors.moon : colors.verdigris;
             ctx.beginPath();
             ctx.arc(x, y, 6, 0, Math.PI * 2);
@@ -205,7 +222,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const size = ctx.measureText(text).width + 10;
             const pos = y < 28 ? y + 20 : y - 20;
             if (x + size / 2 > w || x - size / 2 < 0 || labels.some(l => Math.abs(l.x - x) < (l.size + size) / 2 && Math.abs(l.pos - pos) < 20)) continue;
-            labels.push({ x, pos, size });
+            labels.push({
+                x,
+                pos,
+                size
+            });
             ctx.fillStyle = colors.canvas;
             ctx.fillRect(x - size / 2, pos - 9, size, 18);
             ctx.fillStyle = z.imag ? colors.moon : colors.verdigris;
@@ -273,6 +294,7 @@ document.addEventListener("DOMContentLoaded", () => {
         event.preventDefault();
         calculate();
     });
+
     function resetResults() {
         solution = null;
         plane = false;
@@ -310,8 +332,14 @@ document.addEventListener("DOMContentLoaded", () => {
         if (canvas.getAttribute("role") !== "slider") return;
         const value = cursor ?? 0.5;
         const step = event.shiftKey ? 0.1 : 0.01;
-        const positions = { Home: 0, End: 1, ArrowLeft: value - step, ArrowRight: value + step,
-            ArrowDown: value - step, ArrowUp: value + step };
+        const positions = {
+            Home: 0,
+            End: 1,
+            ArrowLeft: value - step,
+            ArrowRight: value + step,
+            ArrowDown: value - step,
+            ArrowUp: value + step
+        };
         if (!Object.hasOwn(positions, event.key)) return;
         event.preventDefault();
         cursor = Math.min(1, Math.max(0, positions[event.key]));
