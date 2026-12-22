@@ -101,6 +101,19 @@ const CARDS = {
         marks: [{ item: 0, key: 0, at: s(1) }],
         labels: [{ item: 0, text: "fewer than n - 1 cables → -1", at: s(2) }, { item: 0, text: "otherwise → components - 1", at: s(3) }]
     } },
+    // DP course, part 1, beats 1 and 2: Climbing Stairs, the eight ways tinted by their last move.
+    ways: { stills: [2, 7], card: {
+        type: "ways", tag: "LEETCODE 70 · N = 5", title: "8 ways to climb 5 steps",
+        items: ["1+1+1+1+1", "1+1+1+2", "1+1+2+1", "1+2+1+1", "2+1+1+1", "1+2+2", "2+1+2", "2+2+1"],
+        show: [0, 1, 2, 3, 4, 5, 6, 7].map(k => s(.4 + k * .14)),
+        groups: [{ end: "1", text: "5 ways end with +1 → they came from step 4", at: s(3) }, { end: "2", text: "3 ways end with +2 → they came from step 3", at: s(4) }],
+        formula: [{ text: "ways(n) = ways(n - 1) + ways(n - 2)", at: s(5) }, { text: "ways(0) = ways(1) = 1", at: s(5.6) }]
+    } },
+    // DP course, part 2, beat 9: the knapsack recap, with ∞ drawn as a glyph.
+    knapsack: { stills: [4], card: {
+        type: "sheet", title: "knapsack decisions",
+        rows: ["fewest or most → ∞, then min or max", "how many → add, dp[0] = 1", "is it possible → or", "each item once → loop down", "reusable → loop up"].map((text, k) => ({ text, at: s(.4 + k * .4) }))
+    } },
     // Part 8: the closing card (a section's `closing`).
     closing: { stills: [3.5], card: { type: "next", kicker: "GRAPHS FOR LEETCODE", text: "The notes, with code for every algorithm", url: "adamdjellouli.com", small: "Notes and code linked below" } }
 };

@@ -87,3 +87,30 @@ test('late search control does not resize the desktop header', async ({ page }) 
   expect(await page.locator('nav').boundingBox()).toEqual(before);
   await expectStable(page);
 });
+
+// The page computes its default matrix on load. Its HTML already holds that result, so
+// a paint before app.js runs must look the same as the page after it.
+for (const width of [390, 1280]) {
+  test(`eigenvalues results do not move when a slow script arrives at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1'
+      ? route.continue() : route.abort());
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    await page.route('**/eigenvalues/app.js', async route => { await ready; await route.continue(); });
+    await page.goto('/tools/eigenvalues/index.html', { waitUntil: 'commit' });
+    await page.locator('#transform-equation').waitFor();
+    const snapshot = () => page.evaluate(() => ({
+      text: document.querySelector('.workspace').textContent.replace(/\s+/g, ''),
+      insight: document.querySelector('#eigen-insight').parentElement.parentElement.textContent.replace(/\s+/g, ''),
+      inputs: [...document.querySelectorAll('.workspace input')].map(input => input.value),
+      height: document.querySelector('.workspace').offsetHeight,
+    }));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const before = await snapshot();
+    release();
+    await expect(page.locator('#transformation-canvas')).toHaveAttribute('data-vector', /./);
+    expect(await snapshot()).toEqual(before);
+    await expectStable(page);
+  });
+}

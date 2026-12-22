@@ -3,6 +3,13 @@ const { test, expect } = require("@playwright/test");
 const quiz = "/tools/quiz_app/";
 const cards = "/tools/flash_cards/";
 
+// Google's ad and search scripts log their own console errors, which are not ours to fix.
+// They are answered with an empty script, because aborting them would log an error too.
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https?:\/\/([\w-]+\.)*(googlesyndication\.com|cse\.google\.com|www\.google\.com)\//, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "" }));
+});
+
 function collectErrors(page) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));

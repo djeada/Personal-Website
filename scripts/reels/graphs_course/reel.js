@@ -9,6 +9,7 @@
  *   node scripts/reels/graphs_course/reel.js 01 --list        caption schedule only
  *   node scripts/reels/graphs_course/reel.js 01 --stills 3,20 framing check stills
  *   node scripts/reels/graphs_course/reel.js 01 --no-music    picture only (the .silent.mp4 is always written)
+ *   node scripts/reels/graphs_course/reel.js 01 --course dp_course   another course (see course.js)
  *
  * A reel is a list of clips. Each clip replays one beat of a section (its page,
  * shot targets, spotlight, actions, marks and readout chips) for `length`
@@ -25,7 +26,7 @@ const { parseScript, timeWords } = require("./script");
 const { placeBeat, resolver, finish, serializePages, fmt, FPS } = require("./timeline");
 const { writeBed } = require("./music");
 const { record } = require("./record");
-const { serve, mixdown, loudness, ffmpeg, OUT, WORK } = require("./build");
+const { serve, mixdown, loudness, ffmpeg, OUT, WORK, COURSE } = require("./build");
 
 const FILM = [.02, .258, .98, .81];      // between the caption band (236 px) and the chips in the foot (from 780 px) of 960
 const FILM_TALL = [.02, .258, .98, .9];  // a clip without chips uses the foot too, down to the watermark
@@ -34,8 +35,8 @@ const strip = html => html.replace(/<[^>]+>/g, "");
 
 function loadSection(id, cache) {
     if (!cache[id]) {
-        const module_ = require(`./sections/${id}.js`);
-        const beats = parseScript(path.join(__dirname, "scripts", module_.script));
+        const module_ = require(path.join(COURSE.dir, "sections", `${id}.js`));
+        const beats = parseScript(path.join(COURSE.dir, "scripts", module_.script));
         cache[id] = { ...module_.build(beats), script: beats };   // .beats: the shot list; .script: the parsed beats
     }
     return cache[id];
@@ -91,7 +92,7 @@ function buildReel(def) {
 
     const timeline = {
         id: `reel-${def.id}`, FPS, W: 540, H: 960, SCALE: 2, vertical: true, DURATION, INTRO: 0, OUTRO: END, endCard,
-        title: def.title, mark: "GRAPHS FOR LEETCODE · ADAMDJELLOULI.COM", end: def.end,
+        title: def.title, mark: `${COURSE.brand} · ADAMDJELLOULI.COM`, end: def.end,
         pages: {}, captionsOn: true, captions: [], beats: spans.map(({ words, ...rest }) => rest),
         shots: [], actions: [], cards: [], veils: [{ t: 0, level: 0 }], marks: [], hides: [], chips: [], rates: [], cues: []
     };
@@ -155,7 +156,7 @@ async function main() {
     const id = args.find((a, i) => /^\d+$/.test(a) && !(i && args[i - 1].startsWith("--")));
     if (!id) throw new Error("usage: reel.js <reel number> [--list] [--stills 3,20] [--no-music] [--port 8190]");
     const key = id.padStart(2, "0");
-    const timeline = buildReel({ id: key, ...require(`./reels/${key}.js`) });
+    const timeline = buildReel({ id: key, ...require(path.join(COURSE.dir, "reels", `${key}.js`)) });
     console.log(describe(timeline));
     if (flag("--list")) return;
     const log = message => console.log(`[reel ${key}] ${message}`);

@@ -130,7 +130,8 @@ const serializePages = pages => Object.fromEntries(Object.entries(pages).map(([n
  * true), gap (seconds between one beat's last word and the next beat's first,
  * default LEAD + TAIL = 1.25), maxLength (default 300 s). Without an explicit
  * gap, a section that would run past maxLength gets a tighter gap, down to
- * LEAD + MIN_TAIL; the voice itself is never touched.
+ * LEAD + MIN_TAIL (if even that cannot fit, the gap stays normal and --list warns);
+ * the voice itself is never touched.
  */
 function buildTimeline(section, beats, clips, options = {}) {
     if (section.beats.length !== beats.length) {
@@ -142,7 +143,8 @@ function buildTimeline(section, beats, clips, options = {}) {
     const maxLength = options.maxLength ?? MAX_LENGTH;
     let tail = options.gap !== undefined ? Math.max(0.1, options.gap - LEAD) : TAIL;
     let { spans, end } = layout(section, beats, clips, tail);
-    if (options.gap === undefined && end + outro > maxLength - 1) {
+    // Squeeze only when it gets the section under maxLength; otherwise keep the normal gap.
+    if (options.gap === undefined && end + outro > maxLength - 1 && layout(section, beats, clips, MIN_TAIL).end + outro <= maxLength - 1) {
         // Largest tail that fits, by bisection (minDuration beats make it non-linear).
         let lo = MIN_TAIL, hi = TAIL;
         for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (layout(section, beats, clips, mid).end + outro <= maxLength - 1) lo = mid; else hi = mid; }
@@ -151,10 +153,11 @@ function buildTimeline(section, beats, clips, options = {}) {
     }
     const DURATION = Math.ceil((end + outro) * FPS) / FPS;
     const resolve = resolver(spans);
+    const brand = section.brand || "GRAPHS FOR LEETCODE";
 
     const timeline = {
         id: section.id, FPS, W: 1280, H: 720, SCALE: 1.5, DURATION, INTRO, OUTRO: outro, gap: LEAD + tail, next,
-        part: section.part, title: section.title, mark: `GRAPHS FOR LEETCODE · PART ${section.part}`,
+        part: section.part, title: section.title, mark: `${brand} · PART ${section.part}`,
         pages: serializePages(section.pages),
         captionsOn: options.captions !== false,
         beats: spans.map(({ words, ...rest }) => rest),
@@ -163,8 +166,8 @@ function buildTimeline(section, beats, clips, options = {}) {
     };
     section.beats.forEach((spec, i) => placeBeat(timeline, spec, ref => resolve(ref, i), { first: i === 0, veilAt: i === 0 ? INTRO - 0.6 : spans[i].start }));
     timeline.veils.push({ t: DURATION - outro + 0.6, level: 1 });
-    timeline.cards.unshift({ id: "title", type: "title", from: 0, to: INTRO - 0.3, kicker: "GRAPHS FOR LEETCODE", part: section.part, title: section.title, cue: false });
-    if (closing) timeline.cards.push({ id: "closing", type: "next", from: DURATION - outro + 0.5, to: DURATION + 1, kicker: closing.kicker || "GRAPHS FOR LEETCODE", text: closing.title, url: closing.url, small: closing.small });
+    timeline.cards.unshift({ id: "title", type: "title", from: 0, to: INTRO - 0.3, kicker: brand, part: section.part, title: section.title, cue: false });
+    if (closing) timeline.cards.push({ id: "closing", type: "next", from: DURATION - outro + 0.5, to: DURATION + 1, kicker: closing.kicker || brand, text: closing.title, url: closing.url, small: closing.small });
     else if (next) timeline.cards.push({ id: "next", type: "next", from: DURATION - outro + 0.5, to: DURATION + 1, kicker: "NEXT", text: section.next || "" });
     timeline.cover = section.cover ?? INTRO * 0.6;
     return finish(timeline);

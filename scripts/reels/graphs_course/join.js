@@ -6,6 +6,7 @@
  *
  *   node scripts/reels/graphs_course/join.js                  -> out/graphs-course/graphs-for-leetcode.mp4 + chapters.txt
  *   node scripts/reels/graphs_course/join.js --chapters-only  chapters.txt only (no encode)
+ *   node scripts/reels/graphs_course/join.js --course dp_course   another course (see course.js)
  *
  * Works with whatever section-NN.mp4 files exist (each needs the section-NN.json
  * that build.js writes beside it). Every section opens on its own title card
@@ -18,7 +19,7 @@
 const fs = require("fs");
 const path = require("path");
 const { run } = require("./voice");
-const { ffmpeg, loudness, OUT } = require("./build");
+const { ffmpeg, loudness, OUT, COURSE } = require("./build");
 const { FPS } = require("./timeline");
 
 const FADE = 0.6;
@@ -55,7 +56,7 @@ function main() {
         return `[${i}:v]trim=0:${s.length.toFixed(3)},setpts=PTS-STARTPTS${fade}[v${i}];[${i}:a]atrim=0:${s.length.toFixed(3)},asetpts=PTS-STARTPTS${afade}[a${i}]`;
     });
     const graph = `${parts.join(";")};${list.map((s, i) => `[v${i}][a${i}]`).join("")}concat=n=${list.length}:v=1:a=1[v][a]`;
-    const out = path.join(OUT, "graphs-for-leetcode.mp4");
+    const out = path.join(OUT, COURSE.full);
     ffmpeg([...inputs, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-r", String(FPS),
         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", out]);

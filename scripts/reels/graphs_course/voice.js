@@ -73,10 +73,26 @@ function scratchVoice(beats, { voice, speed = 1, cache, log }) {
  * ignored; the gaps between beats must be the only pauses at least `min` seconds
  * long, so a stray long pause inside a beat (or a missing one) fails the build.
  */
-function recordedVoice(take, beats, { workDir, db = -38, min = 0.8, log }) {
+/*
+ * Split a recorded take into one clip per beat at its pauses of `min` seconds or more.
+ * `splitAt` lists extra beat boundaries (seconds into the take) where the speaker ran
+ * two beats together: each takes the nearest short pause.
+ */
+function recordedVoice(take, beats, { workDir, db = -38, min = 0.8, splitAt = [], log }) {
     if (!fs.existsSync(take)) throw new Error(`voice file not found: ${take}`);
     const length = duration(take);
     const interior = silences(take, db, min).filter(([a, b]) => a > 0.05 && b < length - 0.05);
+    if (splitAt.length) {
+        const short = silences(take, db, 0.25).filter(([a, b]) => a > 0.05 && b < length - 0.05);
+        for (const t of splitAt) {
+            const mid = s => Math.abs((s[0] + s[1]) / 2 - t);
+            const near = short.reduce((best, s) => !best || mid(s) < mid(best) ? s : best, null);
+            if (!near || mid(near) > 2) throw new Error(`--split-at ${t}: no pause within 2s`);
+            log(`split at ${near[0].toFixed(2)}–${near[1].toFixed(2)}s (asked for ${t}s)`);
+            interior.push(near);
+        }
+        interior.sort((x, y) => x[0] - y[0]);
+    }
     if (interior.length !== beats.length - 1) {
         const where = interior.map(([a, b]) => `${a.toFixed(1)}–${b.toFixed(1)}s`).join(", ") || "none";
         throw new Error(`${path.basename(take)}: found ${interior.length + 1} chunks separated by pauses of ${min}s or more at ${db} dB, ` +
