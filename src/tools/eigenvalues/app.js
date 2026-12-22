@@ -61,6 +61,15 @@
                 [1, 0]
             ]
         },
+        spiral: {
+            size: 4,
+            matrix: [
+                [0.9, -0.4, 0, 0],
+                [0.4, 0.9, 0, 0],
+                [0, 0, 2, 1],
+                [0, 0, 1, 2]
+            ]
+        },
         markov: {
             size: 3,
             matrix: [
@@ -113,17 +122,14 @@
         powerValueOutput.value = "";
         powerVectorOutput.value = "";
         setPlottedEigenpairs([], []);
+        document.getElementById("working-steps").parentElement.hidden = true;
         setTeaching("Run a method to find directions that the matrix preserves.", ["Method: not run", "Real eigenpairs: —", "Dominant value: —", "Convergence: —"]);
     }
 
     function updateSizeUI() {
         const size = selectedSize();
         sizeLabel.textContent = `${size}x${size} matrix`;
-        methodStatus.textContent = size <= 3 ?
-            "Exact real eigenpairs and power iteration are available." :
-            "Exact 4x4 solving is unavailable; use power iteration.";
-        exactButton.disabled = size === 4;
-        exactButton.title = size === 4 ? "Exact 4x4 eigenpairs are not supported in this browser tool." : "";
+        methodStatus.textContent = "Finds every real and complex eigenvalue.";
 
         grid.forEach((row, rowIndex) => {
             row.forEach((input, columnIndex) => {
@@ -150,7 +156,7 @@
             const values = [];
             for (let column = 0; column < size; column++) {
                 const raw = grid[row][column].value.trim();
-                const value = Number(raw);
+                const value = window.MatrixInput.parseNumber(raw);
                 if (raw === "" || !Number.isFinite(value)) return null;
                 values.push(value);
             }
@@ -460,7 +466,7 @@
             for (let column = 0; column < size; column++) {
                 const input = grid[row][column];
                 const raw = input.value.trim();
-                const value = Number(raw);
+                const value = window.MatrixInput.parseNumber(raw);
                 if (raw === "" || !Number.isFinite(value)) {
                     input.classList.add("has-error");
                     input.setAttribute("aria-invalid", "true");
@@ -700,7 +706,7 @@
                 </header>
                 <div class="vector-row"></div>
             `;
-            card.querySelector(".lambda-pill").textContent = `λ${"₁₂₃"[index]} = ${formatNumber(root)}`;
+            card.querySelector(".lambda-pill").textContent = `λ${"₁₂₃₄"[index]} = ${formatNumber(root)}`;
             const vectorRow = card.querySelector(".vector-row");
             vectors[index].forEach(value => {
                 const cell = document.createElement("span");
@@ -734,6 +740,99 @@
         resultCards.appendChild(card);
     }
 
+    function precisionFailed() {
+        setStatus("Could not verify the eigenpairs at this precision.", "error");
+        setEmptyState("Numerical limit", "Try power iteration to estimate a dominant eigenpair.");
+    }
+
+    function formatComplex([re, im], both = false) {
+        const real = formatNumber(re),
+            size = formatNumber(Math.abs(im));
+        if (Number(size) === 0) return real;
+        return `${Number(real) === 0 ? "" : `${real} `}${both ? (Number(real) === 0 ? "±" : "± ") : im < 0 ? (Number(real) === 0 ? "-" : "- ") : Number(real) === 0 ? "" : "+ "}${size}i`;
+    }
+
+    function renderComplexResults(pairs) {
+        pairs.forEach(({
+            value,
+            vector
+        }) => {
+            const card = document.createElement("article");
+            card.className = "result-card";
+            card.innerHTML = `<header><h3>Complex pair</h3><span class="lambda-pill"></span></header><div class="vector-row"></div><p class="complex-note"></p>`;
+            card.querySelector(".lambda-pill").textContent = `λ = ${formatComplex(value, true)}`;
+            card.querySelector(".vector-row").append(...vector.map(part => {
+                const cell = document.createElement("span");
+                cell.className = "vector-cell";
+                cell.textContent = formatComplex(part);
+                return cell;
+            }));
+            const angle = Math.atan2(value[1], value[0]) * 180 / Math.PI;
+            card.querySelector(".complex-note").textContent = `The vector is for the + sign. In the plane of this pair, the matrix turns vectors by ${formatNumber(Number(angle.toFixed(2)))}° and scales them by ${formatNumber(Math.hypot(...value))}.`;
+            resultCards.appendChild(card);
+        });
+    }
+
+    function polynomialText(coefficients) {
+        const degree = coefficients.length - 1,
+            power = ["", "λ", "λ²", "λ³", "λ⁴"];
+        return coefficients.map((value, index) => {
+            const size = formatNumber(Math.abs(value)),
+                name = power[degree - index];
+            if (Number(size) === 0) return "";
+            const sign = index === 0 ? "" : value < 0 ? " − " : " + ";
+            return `${sign}${size === "1" && name ? "" : size}${name}`;
+        }).join("");
+    }
+
+    function showWorking(matrix, pairs) {
+        const list = document.getElementById("working-steps"),
+            size = matrix.length,
+            coefficients = window.EigenMath.characteristic(matrix),
+            line = (title, ...parts) => {
+                const item = document.createElement("li"),
+                    heading = document.createElement("b");
+                heading.textContent = title;
+                item.append(heading, ...parts);
+                return item;
+            },
+            code = text => Object.assign(document.createElement("code"), {
+                textContent: text
+            }),
+            table = (rows, end) => {
+                const wrap = document.createElement("div"),
+                    body = document.createElement("table");
+                body.className = "working-matrix";
+                rows.forEach(row => {
+                    const tr = body.insertRow();
+                    row.forEach(cell => {
+                        tr.insertCell().textContent = cell;
+                    });
+                });
+                wrap.className = "working-row";
+                wrap.append(body, end);
+                return wrap;
+            },
+            minus = (value, text) => Number(formatNumber(value)) === 0 ? `−${text}` : `${formatNumber(value)} − ${text}`;
+        const values = pairs.map(({
+            value,
+            multiplicity
+        }) => `${formatComplex(value)}${multiplicity > 1 ? ` (${multiplicity} times)` : ""}`).join(",  ");
+        const trace = matrix.reduce((sum, row, index) => sum + row[index], 0),
+            determinant = (size % 2 ? -1 : 1) * coefficients[size];
+        list.replaceChildren(
+            line("Subtract λ from the diagonal", table(matrix.map((row, i) => row.map((value, j) => i === j ? minus(value, "λ") : formatNumber(value))), "")),
+            line("Set its determinant to zero", code(`${polynomialText(coefficients)} = 0`)),
+            line("Solve for λ", code(values)),
+            line("Check the answer", `The eigenvalues must add up to the trace, ${formatNumber(trace)}, and multiply to the determinant, ${formatNumber(determinant)}.`),
+            ...pairs.filter(pair => pair.value[1] === 0).map(({
+                value,
+                vector
+            }) => line(`Find a vector for λ = ${formatNumber(value[0])}`, table(matrix.map((row, i) => row.map((cell, j) => formatNumber(i === j ? cell - value[0] : cell))), code(`times v = 0,  so v = ${formatVector(vector.map(part => part[0]))}, or any multiple of it`))))
+        );
+        list.parentElement.hidden = false;
+    }
+
     function calculateExact() {
         const {
             matrix,
@@ -748,48 +847,55 @@
         }
 
         const size = matrix.length;
-        if (size === 4) {
-            const message = "Exact 4x4 eigenpairs are not supported here. Use power iteration for the dominant eigenpair.";
-            setStatus(message, "error");
-            setEmptyState("Exact method unavailable", message);
-            return;
-        }
 
 
+        const every = window.EigenMath.solve(matrix);
+        if (!every) return precisionFailed();
+        const complexPairs = every.filter(pair => pair.value[1] > 0).map(pair => ({
+            ...pair,
+            value: pair.value.map(part => part * scale)
+        }));
+        showWorking(matrix.map(row => row.map(value => value * scale)), every.map(pair => ({
+            ...pair,
+            value: pair.value.map(part => part * scale)
+        })));
 
         const shift = matrix[0][0];
         const centered = matrix.map((row, i) => row.map((value, j) => i === j ? value - shift : value));
         const spread = Math.max(...centered.flat().map(Math.abs)) || 1;
         const reduced = centered.map(row => row.map(value => value / spread));
-        const realRoots = size === 2 ? findQuadraticRealRoots(characteristicPolynomial2x2(reduced)) :
+        const realRoots = size === 4 ? every.filter(pair => pair.value[1] === 0).map(pair => (pair.value[0] - shift) / spread) :
+            size === 2 ? findQuadraticRealRoots(characteristicPolynomial2x2(reduced)) :
             findCubicRealRoots(characteristicPolynomial3x3(reduced));
         const scaledRoots = uniqueRoots(realRoots).map(root => {
             const value = root * spread + shift;
             return Math.abs(value) < 1e-14 ? 0 : value;
         });
         if (scaledRoots.length === 0) {
-            exactValuesOutput.value = "No real eigenvalues.";
-            setStatus("The eigenvalues form a complex conjugate pair.");
-            setEmptyState("No real eigenvalues", "No real line stays invariant. Try the arbitrary vector view to see where a vector moves.");
-            setTeaching("This matrix sends every nonzero real vector off its original line.", ["Method: exact", "Real eigenpairs: 0", "Complex eigenvalues: 2", "Real directions: none"]);
+            const count = 2 * complexPairs.reduce((sum, pair) => sum + pair.multiplicity, 0);
+            exactValuesOutput.value = complexPairs.map(pair => formatComplex(pair.value, true)).join(", ");
+            exactVectorsOutput.value = complexPairs.map(pair => `λ=${formatComplex(pair.value)} → [${pair.vector.map(value => formatComplex(value)).join(", ")}]`).join("\n");
+            resultCards.innerHTML = "";
+            renderComplexResults(complexPairs);
+            resultSummary.textContent = "Every eigenvalue is complex, so no real direction is preserved.";
+            setStatus("Exact calculation complete.", "success");
+            setTeaching("This matrix turns every nonzero real vector off its original line.", ["Method: exact", "Real eigenpairs: 0", `Complex eigenvalues: ${count}`, "Real directions: none"]);
             return;
         }
 
-        const vectors = scaledRoots.map(root => findEigenvector(matrix, root));
+        const vectors = size === 4 ? every.filter(pair => pair.value[1] === 0).map(pair => pair.vector.map(value => value[0])) :
+            scaledRoots.map(root => findEigenvector(matrix, root));
         const roots = scaledRoots.map(root => root * scale);
         if (vectors.some((v, i) => !Number.isFinite(roots[i]) || !Math.hypot(...v) ||
-                residual(multiplyMatrixVector(matrix, v), v, scaledRoots[i]) > 1e-8)) {
-            setStatus("Could not verify the eigenpairs at this precision.", "error");
-            setEmptyState("Numerical limit", "Try power iteration to estimate a dominant eigenpair.");
-            return;
-        }
+                residual(multiplyMatrixVector(matrix, v), v, scaledRoots[i]) > 1e-8)) return precisionFailed();
         setPlottedEigenpairs(roots, vectors);
-        exactValuesOutput.value = roots.map(formatNumber).join(", ");
+        exactValuesOutput.value = [...roots.map(formatNumber), ...complexPairs.map(pair => formatComplex(pair.value, true))].join(", ");
         exactVectorsOutput.value = roots.map((root, index) =>
             `λ=${formatNumber(root)} → ${formatVector(vectors[index])}`
         ).join("\n");
         renderExactResults(roots, vectors);
-        resultSummary.textContent = `${roots.length} distinct real eigenvalue${roots.length === 1 ? "" : "s"}. One eigenvector is shown for each.`;
+        renderComplexResults(complexPairs);
+        resultSummary.textContent = `${roots.length} distinct real eigenvalue${roots.length === 1 ? "" : "s"}${complexPairs.length ? ` and ${complexPairs.length} complex pair${complexPairs.length === 1 ? "" : "s"}` : ""}. One eigenvector is shown for each.`;
         const dominant = roots.reduce((best, value) => Math.abs(value) > Math.abs(best) ? value : best, roots[0]);
         const signs = roots.map(Math.sign);
         const behavior = signs.every(sign => sign > 0) ? "Every real eigenvalue is positive, so invariant directions keep their orientation." :
@@ -859,10 +965,19 @@
             setStatus("Matrix edited.");
         });
         input.addEventListener("keydown", event => {
-            if (event.key === "Enter") {
-                if (selectedSize() === 4) calculatePower();
-                else calculateExact();
+            if (event.key === "Enter") calculateExact();
+        });
+        input.addEventListener("paste", event => {
+            const rows = window.MatrixInput.parseTable(event.clipboardData.getData("text"));
+            if (!rows) return;
+            event.preventDefault();
+            if (rows.length !== rows[0].length || rows.length < 2 || rows.length > 4) {
+                setStatus(`The pasted table is ${rows.length}x${rows[0].length}. Paste a square matrix from 2x2 to 4x4.`, "error");
+                return;
             }
+            markPreset();
+            writeMatrix(rows);
+            calculateExact();
         });
     });
 
@@ -883,8 +998,7 @@
         button.addEventListener("click", () => {
             writeMatrix(presets[button.dataset.preset].matrix);
             markPreset(button.dataset.preset);
-            if (selectedSize() === 4) calculatePower();
-            else calculateExact();
+            calculateExact();
         });
     });
 

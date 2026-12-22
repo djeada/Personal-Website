@@ -110,142 +110,24 @@ document.addEventListener("DOMContentLoaded", function() {
 
         apply(input, dt) {
             if (this.type === 'none') return input;
-
-            const fs = 1 / dt;
-            const f0 = this.cutoffFrequency;
-            const Q = this.Q;
-
-            const omega = 2 * Math.PI * f0 / fs;
-            const sinOmega = Math.sin(omega);
-            const cosOmega = Math.cos(omega);
-            const alpha = sinOmega / (2 * Q);
-
-            let b0, b1, b2, a0, a1, a2;
-
-            switch (this.type) {
-                case 'lowpass':
-                    b0 = (1 - cosOmega) / 2;
-                    b1 = 1 - cosOmega;
-                    b2 = (1 - cosOmega) / 2;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosOmega;
-                    a2 = 1 - alpha;
-                    break;
-                case 'highpass':
-                    b0 = (1 + cosOmega) / 2;
-                    b1 = -(1 + cosOmega);
-                    b2 = (1 + cosOmega) / 2;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosOmega;
-                    a2 = 1 - alpha;
-                    break;
-                case 'bandpass':
-                    b0 = alpha;
-                    b1 = 0;
-                    b2 = -alpha;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosOmega;
-                    a2 = 1 - alpha;
-                    break;
-                case 'bandstop':
-                    b0 = 1;
-                    b1 = -2 * cosOmega;
-                    b2 = 1;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosOmega;
-                    a2 = 1 - alpha;
-                    break;
-                default:
-                    return input;
-            }
-
-            b0 /= a0;
-            b1 /= a0;
-            b2 /= a0;
-            a1 /= a0;
-            a2 /= a0;
-
-            const output = b0 * input + b1 * this.x1 + b2 * this.x2 - a1 * this.y1 - a2 * this.y2;
-
+            const {
+                b,
+                a
+            } = this.coefficients || (this.coefficients = window.FilterMath.coefficients(this.type, this.cutoffFrequency, this.Q, 1 / dt));
+            const output = b[0] * input + b[1] * this.x1 + b[2] * this.x2 - a[1] * this.y1 - a[2] * this.y2;
             this.x2 = this.x1;
             this.x1 = input;
             this.y2 = this.y1;
             this.y1 = output;
-
             return output;
         }
 
+        responseAt(f, fs) {
+            return window.FilterMath.response(window.FilterMath.coefficients(this.type, this.cutoffFrequency, this.Q, fs), f, fs);
+        }
 
         magnitudeAt(f, fs) {
-            if (this.type === 'none') return 1;
-
-            const f0 = this.cutoffFrequency;
-            const Q = this.Q;
-            const omega0 = 2 * Math.PI * f0 / fs;
-            const sinO = Math.sin(omega0);
-            const cosO = Math.cos(omega0);
-            const alpha = sinO / (2 * Q);
-
-            let b0, b1, b2, a0, a1, a2;
-
-            switch (this.type) {
-                case 'lowpass':
-                    b0 = (1 - cosO) / 2;
-                    b1 = 1 - cosO;
-                    b2 = (1 - cosO) / 2;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosO;
-                    a2 = 1 - alpha;
-                    break;
-                case 'highpass':
-                    b0 = (1 + cosO) / 2;
-                    b1 = -(1 + cosO);
-                    b2 = (1 + cosO) / 2;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosO;
-                    a2 = 1 - alpha;
-                    break;
-                case 'bandpass':
-                    b0 = alpha;
-                    b1 = 0;
-                    b2 = -alpha;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosO;
-                    a2 = 1 - alpha;
-                    break;
-                case 'bandstop':
-                    b0 = 1;
-                    b1 = -2 * cosO;
-                    b2 = 1;
-                    a0 = 1 + alpha;
-                    a1 = -2 * cosO;
-                    a2 = 1 - alpha;
-                    break;
-                default:
-                    return 1;
-            }
-
-            b0 /= a0;
-            b1 /= a0;
-            b2 /= a0;
-            a1 /= a0;
-            a2 /= a0;
-
-            const w = 2 * Math.PI * f / fs;
-            const cosW = Math.cos(w);
-            const cos2W = Math.cos(2 * w);
-            const sinW = Math.sin(w);
-            const sin2W = Math.sin(2 * w);
-
-            const numReal = b0 + b1 * cosW + b2 * cos2W;
-            const numImag = -(b1 * sinW + b2 * sin2W);
-            const denReal = 1 + a1 * cosW + a2 * cos2W;
-            const denImag = -(a1 * sinW + a2 * sin2W);
-
-            const numMag = Math.sqrt(numReal * numReal + numImag * numImag);
-            const denMag = Math.sqrt(denReal * denReal + denImag * denImag);
-
-            return denMag > 0 ? numMag / denMag : 0;
+            return this.responseAt(f, fs).gain;
         }
     }
 
@@ -267,41 +149,15 @@ document.addEventListener("DOMContentLoaded", function() {
     });
 
 
-    function generateSignal(t, dt) {
-        var y = 0;
-        var omega = 2 * Math.PI * frequency;
-        var phi = phase;
-
-        switch (waveformSelect.value) {
-            case 'sine':
-                y = amplitude * Math.sin(omega * t + phi);
-                break;
-            case 'square':
-                y = amplitude * Math.sign(Math.sin(omega * t + phi));
-                break;
-            case 'triangle':
-                y = (2 * amplitude / Math.PI) * Math.asin(Math.sin(omega * t + phi));
-                break;
-            case 'sawtooth':
-                y = (2 * amplitude / Math.PI) * (((omega * t + phi) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
-                break;
-            case 'pulse':
-                var period = 1 / frequency;
-                var timeInPeriod = ((t + phi / omega) % period + period) % period;
-                y = (timeInPeriod < period * dutyCycle) ? amplitude : 0;
-                break;
-            default:
-                y = 0;
-        }
-        return y;
+    function generateSignal(t) {
+        return window.FilterMath.sample(waveformSelect.value, 2 * Math.PI * frequency * t + phase, amplitude, dutyCycle);
     }
 
 
-    var BUFFER_SIZE = 1024;
-    var WARMUP = 64;
     var timeScale = 0.005;
 
     function buildBuffers(numPoints) {
+        var WARMUP = filter.type === 'none' ? 0 : window.FilterMath.settle(filter.cutoffFrequency, filter.Q, 1 / timeScale);
         var inputBuf = new Float64Array(WARMUP + numPoints);
         var filteredBuf = new Float64Array(WARMUP + numPoints);
         var dt = timeScale;
@@ -319,76 +175,6 @@ document.addEventListener("DOMContentLoaded", function() {
             input: inputBuf.subarray(WARMUP),
             filtered: filteredBuf.subarray(WARMUP)
         };
-    }
-
-
-    function fft(re, im) {
-        var n = re.length;
-        if (n <= 1) return;
-
-
-        for (var i = 1, j = 0; i < n; i++) {
-            var bit = n >> 1;
-            while (j & bit) {
-                j ^= bit;
-                bit >>= 1;
-            }
-            j ^= bit;
-            if (i < j) {
-                var tmp = re[i];
-                re[i] = re[j];
-                re[j] = tmp;
-                tmp = im[i];
-                im[i] = im[j];
-                im[j] = tmp;
-            }
-        }
-
-        for (var len = 2; len <= n; len <<= 1) {
-            var ang = -2 * Math.PI / len;
-            var wRe = Math.cos(ang);
-            var wIm = Math.sin(ang);
-            for (var i = 0; i < n; i += len) {
-                var curRe = 1,
-                    curIm = 0;
-                for (var jj = 0; jj < len / 2; jj++) {
-                    var uRe = re[i + jj];
-                    var uIm = im[i + jj];
-                    var vRe = re[i + jj + len / 2] * curRe - im[i + jj + len / 2] * curIm;
-                    var vIm = re[i + jj + len / 2] * curIm + im[i + jj + len / 2] * curRe;
-                    re[i + jj] = uRe + vRe;
-                    im[i + jj] = uIm + vIm;
-                    re[i + jj + len / 2] = uRe - vRe;
-                    im[i + jj + len / 2] = uIm - vIm;
-                    var tRe = curRe * wRe - curIm * wIm;
-                    curIm = curRe * wIm + curIm * wRe;
-                    curRe = tRe;
-                }
-            }
-        }
-    }
-
-    function computeMagnitudeSpectrum(buf) {
-        if (buf.length < 2) return new Float64Array(1);
-
-        var n = 1;
-        while (n < buf.length) n <<= 1;
-        var re = new Float64Array(n);
-        var im = new Float64Array(n);
-
-        var denom = buf.length - 1;
-        for (var i = 0; i < buf.length; i++) {
-            var w = 0.5 * (1 - Math.cos(2 * Math.PI * i / denom));
-            re[i] = buf[i] * w;
-        }
-        fft(re, im);
-        var half = n / 2;
-        var scale = buf.length / 2;
-        var mag = new Float64Array(half);
-        for (var i = 0; i < half; i++) {
-            mag[i] = Math.sqrt(re[i] * re[i] + im[i] * im[i]) / scale;
-        }
-        return mag;
     }
 
 
@@ -499,24 +285,18 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.font = fonts.axis + 'px ' + SANS;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText('Frequency', metrics.right, metrics.height - 8);
         ctx.save();
         ctx.translate(18, metrics.top + metrics.plotHeight / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Magnitude', 0, 0);
+        ctx.fillText('Amplitude', 0, 0);
         ctx.restore();
         ctx.restore();
     }
 
     function amplitudeMax() {
-        switch (waveformSelect.value) {
-            case 'sawtooth':
-                return Math.max(Math.abs(amplitude), 2);
-            default:
-                return Math.max(Math.abs(amplitude), 1);
-        }
+        return Math.max(Math.abs(amplitude), 1);
     }
 
 
@@ -544,7 +324,8 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.restore();
     }
 
-    function drawSpectrum(ctx, canvas, inputMag, filteredMag) {
+    /* The exact size of each harmonic, before and after the filter. */
+    function drawSpectrum(ctx, canvas) {
         var metrics = getChartMetrics(canvas, {
             left: 52,
             right: 18,
@@ -552,57 +333,35 @@ document.addEventListener("DOMContentLoaded", function() {
             bottom: 34
         });
         var fonts = getChartFontSizes(metrics.width);
-        var fs = 1 / timeScale;
-        var n = inputMag.length;
-        if (n < 2) return;
-        var maxFreqBin = Math.min(n, Math.ceil(6 / (fs / (2 * n))));
-        if (maxFreqBin < 2) maxFreqBin = n;
-
-
-        var maxMag = 0.001;
-        for (var i = 1; i < maxFreqBin; i++) {
-            if (inputMag[i] > maxMag) maxMag = inputMag[i];
-            if (filteredMag[i] > maxMag) maxMag = filteredMag[i];
+        var maxFreq = 6;
+        var parts = [];
+        var largest = 0.001;
+        for (var n = 1; n * frequency <= maxFreq; n++) {
+            var size = window.FilterMath.harmonic(waveformSelect.value, n, amplitude, dutyCycle);
+            var out = size * filter.magnitudeAt(n * frequency, 1 / timeScale);
+            largest = Math.max(largest, size, out);
+            parts.push([n * frequency, size, out]);
         }
-
-        var inputColor = pal.verdigris;
-        var filteredColor = pal.gold;
-        var groupWidth = metrics.plotWidth / maxFreqBin;
-        var barWidth = Math.max(2, groupWidth * 0.32);
+        var barWidth = Math.max(2, Math.min(7, frequency / maxFreq * metrics.plotWidth * 0.3));
 
         ctx.save();
-
-        ctx.fillStyle = inputColor;
-        ctx.globalAlpha = 0.6;
-        for (var i = 1; i < maxFreqBin; i++) {
-            var px = metrics.left + (i / maxFreqBin) * metrics.plotWidth;
-            var barH = (inputMag[i] / maxMag) * metrics.plotHeight;
-            ctx.fillRect(px - barWidth - 1, metrics.bottom - barH, barWidth, barH);
-        }
-
-
-        ctx.fillStyle = filteredColor;
-        ctx.globalAlpha = 0.6;
-        for (var i = 1; i < maxFreqBin; i++) {
-            var px = metrics.left + (i / maxFreqBin) * metrics.plotWidth;
-            var barH = (filteredMag[i] / maxMag) * metrics.plotHeight;
-            ctx.fillRect(px + 1, metrics.bottom - barH, barWidth, barH);
-        }
-        ctx.globalAlpha = 1.0;
-
-
-        var labelColor = pal.ink3;
-        ctx.fillStyle = labelColor;
+        parts.forEach(function(part) {
+            var px = metrics.left + part[0] / maxFreq * metrics.plotWidth;
+            [
+                [pal.verdigris, part[1], -barWidth],
+                [pal.gold, part[2], 0]
+            ].forEach(function(bar) {
+                var barH = bar[1] / largest * metrics.plotHeight;
+                ctx.fillStyle = bar[0];
+                ctx.fillRect(px + bar[2], metrics.bottom - barH, barWidth, barH);
+            });
+        });
+        ctx.fillStyle = pal.ink3;
         ctx.font = fonts.tick + 'px ' + MONO;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        var binHz = fs / (2 * n);
         for (var f = 1; f <= 5; f++) {
-            var bin = Math.round(f / binHz);
-            if (bin < maxFreqBin) {
-                var lx = metrics.left + (bin / maxFreqBin) * metrics.plotWidth;
-                ctx.fillText(f + ' Hz', lx, metrics.bottom + 14);
-            }
+            ctx.fillText(f + ' Hz', metrics.left + f / maxFreq * metrics.plotWidth, metrics.bottom + 14);
         }
         ctx.restore();
     }
@@ -646,7 +405,6 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.fillText('Gain (dB)', metrics.left, 14);
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText('Frequency', metrics.right, metrics.height - 8);
 
 
         ctx.font = fonts.tick + 'px ' + MONO;
@@ -698,6 +456,16 @@ document.addEventListener("DOMContentLoaded", function() {
             ctx.restore();
 
 
+            for (var n = 1; n * frequency <= maxFreq && n <= 60; n++) {
+                if (window.FilterMath.harmonic(waveformSelect.value, n, 1, dutyCycle) < 1e-6) continue;
+                var gain = Math.max(filter.magnitudeAt(n * frequency, fs), 1e-10);
+                var hx = metrics.left + (n * frequency / maxFreq) * metrics.plotWidth;
+                var hy = metrics.top + (1 - (Math.max(dbMin, Math.min(dbMax, 20 * Math.log10(gain))) - dbMin) / dbRange) * metrics.plotHeight;
+                ctx.fillStyle = pal.verdigris;
+                ctx.fillRect(hx - 1, hy, 2, metrics.bottom - hy);
+                ctx.fillRect(hx - 3, hy - 3, 6, 6);
+            }
+
             var markerFreq = filter.cutoffFrequency;
             var markerMag = filter.magnitudeAt(markerFreq, fs);
             var markerDb = 20 * Math.log10(Math.max(markerMag, 1e-10));
@@ -720,7 +488,7 @@ document.addEventListener("DOMContentLoaded", function() {
             ctx.fillStyle = labelColor;
             ctx.font = '500 ' + fonts.marker + 'px ' + MONO;
             var labelLine1 = 'fc=' + markerFreq.toFixed(1) + ' Hz';
-            var labelLine2 = formatDbLabel(markerDb);
+            var labelLine2 = markerDb < -100 ? 'removed' : formatDbLabel(markerDb);
             var lineGap = 14;
             var labelWidth = Math.max(ctx.measureText(labelLine1).width, ctx.measureText(labelLine2).width);
             var labelPaddingX = 6;
@@ -806,16 +574,57 @@ document.addEventListener("DOMContentLoaded", function() {
 
 
         drawSpectrumAxes(spectrumCtx, spectrumCanvas);
-        var inputSpec = computeMagnitudeSpectrum(bufs.input);
-        var filteredSpec = computeMagnitudeSpectrum(bufs.filtered);
-        drawSpectrum(spectrumCtx, spectrumCanvas, inputSpec, filteredSpec);
+        drawSpectrum(spectrumCtx, spectrumCanvas);
 
 
         drawFilterResponse(responseCtx, responseCanvas);
     }
 
 
+    /* What the filter does to each part of the signal. */
+    function updateHarmonics() {
+        var fs = 1 / timeScale,
+            rows = [],
+            kept = [],
+            weakened = [],
+            boosted = [];
+        for (var n = 1; n <= 40 && rows.length < 6; n++) {
+            var size = window.FilterMath.harmonic(waveformSelect.value, n, amplitude, dutyCycle);
+            if (size < 1e-6 && !(amplitude === 0 && n === 1)) continue;
+            var f = n * frequency,
+                r = filter.responseAt(f, fs),
+                name = f.toFixed(1) + ' Hz';
+            rows.push([n === 1 ? 'Fundamental' : 'Harmonic ' + n, f.toFixed(2) + ' Hz', size.toFixed(3), (100 * r.gain).toFixed(0) + '%', (size * r.gain).toFixed(3), (r.phase * 180 / Math.PI).toFixed(0) + '°']);
+            (r.gain > 1.05 ? boosted : r.gain >= Math.SQRT1_2 ? kept : weakened).push(name);
+        }
+        var body = document.getElementById('harmonics');
+        body.replaceChildren.apply(body, rows.map(function(row) {
+            var tr = document.createElement('tr');
+            row.forEach(function(text, i) {
+                var cell = document.createElement(i ? 'td' : 'th');
+                if (!i) cell.scope = 'row';
+                cell.textContent = text;
+                tr.append(cell);
+            });
+            return tr;
+        }));
+        var text = 'No filter is active, so the output equals the input. Choose a filter to change the mix.';
+        if (filter.type !== 'none') {
+            text = [
+                [kept, 'Passes: '],
+                [boosted, 'Boosted by resonance: '],
+                [weakened, 'Cut to under 71%: ']
+            ].filter(function(part) {
+                return part[0].length;
+            }).map(function(part) {
+                return part[1] + part[0].join(', ') + '.';
+            }).join(' ');
+        }
+        document.getElementById('harmonic-summary').textContent = text;
+    }
+
     function updateStats() {
+        updateHarmonics();
         var waveformNames = {
             'sine': 'Sine',
             'square': 'Square',
@@ -877,6 +686,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         if (filterType === 'none') {
             filterParameters.classList.add('hidden');
+            filter.updateParameters('none', cutoffFrequency, 1);
         } else {
             filterParameters.classList.remove('hidden');
 
@@ -949,6 +759,17 @@ document.addEventListener("DOMContentLoaded", function() {
             filter: 'bandpass',
             centerFrequency: 2,
             bandwidth: 1
+        },
+        notch_demo: {
+            waveform: 'square',
+            amplitude: 0.8,
+            frequency: 0.5,
+            phase: 0,
+            velocity: 1,
+            dutyCycle: 0.5,
+            filter: 'bandstop',
+            centerFrequency: 1.5,
+            bandwidth: 0.5
         },
         pulse_pwm: {
             waveform: 'pulse',

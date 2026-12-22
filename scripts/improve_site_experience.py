@@ -43,6 +43,8 @@ def load_seo_text():
     articles = json.loads((SEO_DATA / "articles.json").read_text(encoding="utf-8"))
     for name, title in articles["titles"].items():
         TITLES[f"articles/{name}.html"] = title
+    for name, text in articles["descriptions"].items():
+        DESCRIPTIONS[f"articles/{name}.html"] = text
 
 
 load_seo_text()

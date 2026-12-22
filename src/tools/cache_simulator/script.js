@@ -1,566 +1,363 @@
-'use strict';
+document.addEventListener("DOMContentLoaded", () => {
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+        C = window.CacheModel,
+        toast = window.ToolShared.showToast,
+        RATES = [1, 2, 3, 5, 8, 14, 25, 45, 90, 180],
+        DEFAULTS = {
+            ramSize: 256,
+            blkSize: 4,
+            lines: 16,
+            assoc: "1",
+            policy: "lru",
+            pfDist: 0
+        },
+        kinds = {
+            compulsory: "First visit: this block was never loaded before, so no cache could have had it.",
+            capacity: "Capacity miss: the program uses more blocks than the whole cache can hold.",
+            conflict: "Conflict miss: there was room elsewhere, but blocks that share this set pushed it out."
+        },
+        code = {
+            sequential: "for i in range(n):\n    use(a[i])",
+            reverse: "for i in reversed(range(n)):\n    use(a[i])",
+            strided: "for i in range(0, n, stride):\n    use(a[i])",
+            random: "for i in shuffled(range(n)):\n    use(a[i])",
+            loop: "for repeat in range(2):\n    for i in range(n // 2):\n        use(a[i])",
+            rows: "for row in range(n):\n    for col in range(n):\n        use(m[row][col])",
+            columns: "for col in range(n):\n    for row in range(n):\n        use(m[row][col])",
+            two: "for i in range(n // 2):\n    use(a[i])\n    use(b[i])",
+            custom: "Your own list of addresses"
+        };
+    let pattern = "sequential",
+        custom = [0, 16, 0, 16, 1, 17],
+        addresses = [],
+        result = null,
+        at = 0,
+        playing = false,
+        debt = 0,
+        clock = 0,
+        rows = [],
+        blocks = [],
+        ticks = [];
 
-document.addEventListener("DOMContentLoaded", function() {
-    const $ = selector => document.querySelector(selector);
+    function config() {
+        const lines = +$("lines").value;
+        return {
+            ram: +$("ramSize").value,
+            blk: +$("blkSize").value,
+            lines,
+            assoc: $("assoc").value === "full" ? lines : Math.min(lines, +$("assoc").value),
+            policy: $("policy").value,
+            prefetch: +$("pfDist").value
+        };
+    }
+    const make = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    };
 
-
-    function showToast(message, type = "info") {
-        window.ToolShared.showToast(message, type);
+    function load(keep) {
+        playing = false;
+        const cfg = config();
+        if (!keep) addresses = pattern === "custom" ? custom.filter((a) => a < cfg.ram) : C.patterns[pattern](Object.assign({
+            stride: Math.max(1, Math.min(64, +$("stride").value || 1))
+        }, cfg));
+        if (!addresses.length) addresses = [0];
+        result = C.run(cfg, addresses);
+        at = 0;
+        build(cfg);
+        designs(cfg);
+        render();
     }
 
-
-    class Line {
-        constructor(sz) {
-            this.valid = false;
-            this.tag = null;
-            this.data = new Array(sz).fill(null);
-            this.lru = 0;
-        }
+    function build(cfg) {
+        const head = make("tr"),
+            body = $("cache").tBodies[0];
+        ["Set", "Tag"].forEach((t) => head.append(make("th", "", t)));
+        for (let i = 0; i < cfg.blk; i++) head.append(make("th", "", `+${i}`));
+        $("cache").tHead.replaceChildren(head);
+        rows = Array.from({
+            length: cfg.lines
+        }, (_, i) => {
+            const tr = make("tr", i % cfg.assoc === 0 ? "is-set" : "");
+            const set = make("td", "set", i % cfg.assoc === 0 ? Math.floor(i / cfg.assoc) : "");
+            const tag = make("td"),
+                words = Array.from({
+                    length: cfg.blk
+                }, () => make("td"));
+            tr.append(set, tag, ...words);
+            return {
+                tr,
+                tag,
+                words
+            };
+        });
+        body.replaceChildren(...rows.map((r) => r.tr));
+        blocks = Array.from({
+            length: cfg.ram / cfg.blk
+        }, (_, b) => {
+            const box = make("div", "ram-block");
+            box.title = `Block ${b}: addresses ${b * cfg.blk} to ${(b + 1) * cfg.blk - 1}`;
+            box.append(make("small", "", b * cfg.blk));
+            const words = Array.from({
+                length: cfg.blk
+            }, () => make("i"));
+            const cells = make("span");
+            cells.append(...words);
+            box.append(cells);
+            return {
+                box,
+                words
+            };
+        });
+        $("ramView").style.setProperty("--blk", cfg.blk);
+        $("ramView").replaceChildren(...blocks.map((b) => b.box));
+        ticks = result.steps.map((s, i) => {
+            const t = make("button", s.hit ? "hit" : s.kind);
+            t.type = "button";
+            t.tabIndex = -1;
+            t.title = `${i + 1}. Address ${s.addr}: ${s.hit ? "hit" : `${s.kind} miss`}`;
+            return t;
+        });
+        $("timeline").replaceChildren(...ticks);
+        $("scrub").max = addresses.length;
+        $("pattern-code").textContent = code[pattern];
     }
 
+    function bits(s) {
+        const total = result.bits.tag + result.bits.set + result.bits.offset,
+            text = s ? s.addr.toString(2).padStart(total, "0") : "",
+            parts = [
+                ["tag", result.bits.tag, s && s.tag],
+                ["set", result.bits.set, s && s.set],
+                ["offset", result.bits.offset, s && s.offset]
+            ];
+        let from = 0;
+        $("bits").replaceChildren(...parts.map(([name, width, value]) => {
+            const box = make("div", `bit-${name}`);
+            const digits = width ? (s ? text.slice(from, from + width) : "-".repeat(width)) : "none";
+            from += width;
+            box.append(make("b", "", digits), make("span", "", s && width ? `${name} ${value}` : name));
+            return box;
+        }));
+    }
 
-    class Sim {
-        constructor(cfg) {
-            this.cfg = cfg;
-            this.ram = Array.from({
-                length: cfg.ram
-            }, (_, addr) => ({
-                addr,
-                value: Math.floor(Math.random() * 256)
-            }));
-            this.sets = cfg.lines / cfg.assoc;
-            this.cache = Array.from({
-                length: cfg.lines
-            }, () => new Line(cfg.blk));
-            this.clk = 1;
-            this.stats = {
+    function describe(s) {
+        if (!s) return "The cache is empty. Press Play, or Step to follow one access at a time.";
+        const one = result.cfg.assoc === result.cfg.lines,
+            where = one ? "It may be in any line" : `It belongs in set ${s.set}`;
+        if (s.hit) return `Address ${s.addr} is in block ${s.block}. ${where}, and it is there: a hit.`;
+        const gone = s.evicted === null ? "" : ` Block ${s.evicted} is removed to make room.`,
+            more = s.fetched.length ? ` The cache also prefetches block ${s.fetched.join(" and ")}.` : "";
+        return `Address ${s.addr} is in block ${s.block}. ${where}, but it is not there: a miss.${gone}${more}`;
+    }
+
+    function render() {
+        const s = at ? result.steps[at - 1] : null,
+            cfg = result.cfg,
+            n = s ? s.count : {
                 hits: 0,
                 misses: 0,
                 prefetches: 0,
-                time: 0
+                compulsory: 0,
+                capacity: 0,
+                conflict: 0
             };
-            this.last = {
-                idx: null,
-                result: null,
-                addr: null
-            };
-            this.prefetchedBlocks = [];
-        }
-
-        blockNum(addr) {
-            return Math.floor(addr / this.cfg.blk);
-        }
-        offset(addr) {
-            return addr % this.cfg.blk;
-        }
-        setOf(bnum) {
-            return bnum % this.sets;
-        }
-        tagOf(bnum) {
-            return Math.floor(bnum / this.sets);
-        }
-        linesInSet(set) {
-            const start = set * this.cfg.assoc;
-            return Array.from({
-                length: this.cfg.assoc
-            }, (_, i) => start + i);
-        }
-
-        findLine(set, tag) {
-            for (let idx of this.linesInSet(set)) {
-                const ln = this.cache[idx];
-                if (ln.valid && ln.tag === tag) return idx;
-            }
-            return -1;
-        }
-
-        chooseVictim(set) {
-            let oldest = Infinity,
-                victim = null;
-            for (let idx of this.linesInSet(set)) {
-                const ln = this.cache[idx];
-                if (!ln.valid) return idx;
-                if (ln.lru < oldest) {
-                    oldest = ln.lru;
-                    victim = idx;
-                }
-            }
-            return victim;
-        }
-
-        loadBlock(blockNum) {
-            const set = this.setOf(blockNum);
-            const idx = this.chooseVictim(set);
-            const line = this.cache[idx];
-            const base = blockNum * this.cfg.blk;
-
-            for (let w = 0; w < this.cfg.blk; w++) {
-                const ramWord = this.ram[base + w];
-                line.data[w] = {
-                    addr: ramWord.addr,
-                    value: ramWord.value,
-                    offset: w
-                };
-            }
-
-            line.valid = true;
-            line.tag = this.tagOf(blockNum);
-            line.lru = this.clk++;
-            return idx;
-        }
-
-        access(addr) {
-            this.last.addr = addr;
-            this.prefetchedBlocks = [];
-
-            const bnum = this.blockNum(addr);
-            const set = this.setOf(bnum);
-            const tag = this.tagOf(bnum);
-            let idx = this.findLine(set, tag);
-            const isHit = idx !== -1;
-
-            if (isHit) {
-                this.stats.hits++;
-                this.stats.time += cost.H;
-                this.cache[idx].lru = this.clk++;
-                this.last = {
-                    idx,
-                    result: 'hit',
-                    addr
-                };
-            } else {
-                this.stats.misses++;
-                this.stats.time += cost.M;
-                idx = this.loadBlock(bnum);
-                this.last = {
-                    idx,
-                    result: 'miss',
-                    addr
-                };
-
-                for (let d = 1; d <= this.cfg.pf; d++) {
-                    const pb = bnum + d;
-                    if (pb * this.cfg.blk >= this.cfg.ram) break;
-                    if (this.findLine(this.setOf(pb), this.tagOf(pb)) === -1) {
-                        this.stats.prefetches++;
-                        this.stats.time += cost.P;
-                        this.loadBlock(pb);
-                        this.prefetchedBlocks.push(pb);
-                        log(`Prefetched block ${pb}`);
-                    }
-                }
-            }
-
-            return this.cache[idx].data[this.offset(addr)];
-        }
-
-        store(addr, newValue) {
-            const word = this.access(addr);
-            word.value = newValue;
-            this.ram[addr].value = newValue;
-            log(`Stored ${newValue} at addr ${addr}`);
-        }
-    }
-
-
-    const cost = {
-        H: 10,
-        M: 100,
-        P: 100
-    };
-    const pct = x => (x * 100).toFixed(1) + '%';
-
-
-    function log(msg) {
-        const o = $('#logOutput');
-        const e = document.createElement('div');
-        e.className = 'log-entry';
-        const txt = msg.toLowerCase();
-        if (txt.includes('miss')) e.classList.add('miss');
-        if (txt.includes('hit')) e.classList.add('hit');
-        if (txt.includes('prefetch')) e.classList.add('prefetch');
-        e.textContent = msg;
-        o.appendChild(e);
-        o.scrollTop = o.scrollHeight;
-    }
-
-
-    function buildCacheHeader(blk) {
-        const thead = $('#cache thead tr');
-
-        while (thead.children.length > 3) thead.removeChild(thead.lastElementChild);
-
-        for (let off = 0; off < blk; off++) {
-            const th = document.createElement('th');
-            th.textContent = `Off ${off}`;
-            thead.appendChild(th);
-        }
-
-        const lru = document.createElement('th');
-        lru.textContent = 'LRU';
-        thead.appendChild(lru);
-    }
-
-
-    const ui = {
-        table(sim) {
-            const tbody = $('#cache tbody');
-            tbody.innerHTML = '';
-
-            sim.cache.forEach((line, idx) => {
-                const tr = document.createElement('tr');
-
-                if (sim.last.idx === idx) tr.classList.add(sim.last.result);
-
-                const rowData = [
-                    idx,
-                    line.valid ? 'V' : '',
-                    line.valid ? line.tag : ''
-                ];
-
-                for (let off = 0; off < sim.cfg.blk; off++) {
-                    const word = line.data[off];
-                    rowData.push(
-                        word ?
-                        `${word.value} @ ${word.addr}` :
-                        '–'
-                    );
-                }
-
-                rowData.push(line.valid ? line.lru : '');
-
-                tr.innerHTML = rowData
-                    .map(cell => `<td>${cell}</td>`)
-                    .join('');
-                tbody.appendChild(tr);
+        const inCache = new Map();
+        rows.forEach((r, i) => {
+            const tag = s ? s.tags[i] : null,
+                set = Math.floor(i / cfg.assoc),
+                block = tag === null ? null : tag * result.sets + set,
+                now = s && s.line === i,
+                fresh = block !== null && s.fetched.includes(block);
+            if (block !== null) inCache.set(block, now ? "now" : fresh ? "fresh" : "held");
+            r.tr.className = `${i % cfg.assoc === 0 ? "is-set" : ""}${s && s.set === set ? " in-set" : ""}${now ? (s.hit ? " hit" : " miss") : ""}${fresh ? " prefetch" : ""}`;
+            r.tag.textContent = tag === null ? "" : tag;
+            r.words.forEach((w, k) => {
+                w.textContent = block === null ? "" : block * cfg.blk + k;
+                w.className = now && s.offset === k ? "word" : "";
             });
-        },
-
-        stats(sim) {
-            $('#hits').textContent = sim.stats.hits;
-            $('#misses').textContent = sim.stats.misses;
-            $('#prefetches').textContent = sim.stats.prefetches;
-            $('#rate').textContent = (sim.stats.hits + sim.stats.misses) ?
-                pct(sim.stats.hits / (sim.stats.hits + sim.stats.misses)) :
-                '0%';
-            $('#time').textContent = sim.stats.time + ' ns';
-        },
-
-        ram(sim) {
-            const c = $('#ramView');
-            c.innerHTML = '';
-            sim.ram.forEach(w => {
-                const cell = document.createElement('div');
-                cell.classList.add('ram-cell');
-                if (w.addr === sim.last.addr) cell.classList.add(sim.last.result);
-                if (sim.prefetchedBlocks.includes(sim.blockNum(w.addr))) cell.classList.add('prefetch');
-                if (w.addr % sim.cfg.blk === 0) cell.classList.add('block-boundary');
-                cell.title = `addr ${w.addr} → value ${w.value}`;
-                const lbl = document.createElement('div');
-                lbl.className = 'addr';
-                lbl.textContent = w.addr;
-                cell.append(lbl, document.createTextNode(w.value));
-                c.appendChild(cell);
-            });
-        }
-    };
-
-
-    let chart;
-
-    function chartTheme() {
-        const p = window.ToolShared.palette();
-        const tint = (hex, alpha) => {
-            const n = parseInt(hex.replace('#', ''), 16);
-            return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-        };
-        return {
-            hit: p.verdigris,
-            hitFill: tint(p.verdigris, 0.1),
-            miss: p.rose,
-            missFill: tint(p.rose, 0.1),
-            ink: p.ink2,
-            muted: p.ink3,
-            grid: p.grid,
-            rule: p.rule
-        };
-    }
-
-    function applyChartTheme() {
-        if (!chart) return;
-        const t = chartTheme();
-        const [hits, misses] = chart.data.datasets;
-        hits.borderColor = t.hit;
-        hits.backgroundColor = t.hitFill;
-        misses.borderColor = t.miss;
-        misses.backgroundColor = t.missFill;
-        const o = chart.options;
-        o.plugins.legend.labels.color = t.ink;
-        o.plugins.legend.labels.font = {
-            family: 'IBM Plex Mono, monospace',
-            size: 11
-        };
-        ['x', 'y'].forEach(axis => {
-            const sc = o.scales[axis];
-            sc.ticks = Object.assign(sc.ticks || {}, {
-                color: t.muted,
-                font: {
-                    family: 'IBM Plex Mono, monospace',
-                    size: 10
-                }
-            });
-            sc.title.color = t.muted;
-            sc.title.font = {
-                family: 'IBM Plex Sans, sans-serif',
-                size: 11
-            };
-            sc.border = {
-                color: t.rule
-            };
         });
-        o.scales.y.grid.color = t.grid;
-        chart.update();
-    }
-
-    function newChart() {
-        if (chart) chart.destroy();
-        const ctx = $('#chart').getContext('2d');
-        chart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [{
-                    label: 'Hits',
-                    data: [],
-                    borderWidth: 1.5,
-                    pointRadius: 0,
-                    fill: true
-                }, {
-                    label: 'Misses',
-                    data: [],
-                    borderWidth: 1.5,
-                    pointRadius: 0,
-                    fill: true
-                }]
-            },
-            options: {
-                animation: false,
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                    intersect: false,
-                    mode: 'index'
-                },
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            boxWidth: 10,
-                            boxHeight: 10,
-                            padding: 15
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        title: {
-                            display: true,
-                            text: 'Access #'
-                        },
-                        grid: {
-                            display: false
-                        }
-                    },
-                    y: {
-                        title: {
-                            display: true,
-                            text: 'Cumulative'
-                        },
-                        beginAtZero: true,
-                        grid: {}
-                    }
-                }
-            }
+        blocks.forEach((b, i) => {
+            const state = inCache.get(i);
+            b.box.className = `ram-block${state ? " held" : ""}${state === "fresh" ? " prefetch" : ""}`;
+            b.words.forEach((w, k) => {
+                w.className = s && s.block === i && s.offset === k ? (s.hit ? "hit" : "miss") : "";
+            });
         });
-        applyChartTheme();
+        ticks.forEach((t, i) => {
+            t.classList.toggle("seen", i < at);
+            t.classList.toggle("now", i === at - 1);
+        });
+        bits(s);
+        $("operation-label").textContent = describe(s);
+        $("why").textContent = s && !s.hit ? kinds[s.kind] : "";
+        $("hits").textContent = n.hits;
+        $("misses").textContent = n.misses;
+        $("prefetches").textContent = n.prefetches;
+        $("rate").textContent = at ? `${(100 * n.hits / at).toFixed(1)}%` : "0%";
+        $("time").textContent = at ? `${((n.hits * C.HIT_NS + n.misses * C.MISS_NS) / at).toFixed(1)} ns` : "0 ns";
+        ["compulsory", "capacity", "conflict"].forEach((k) => {
+            $(`n-${k}`).textContent = n[k];
+        });
+        $("step-count").textContent = `${at} / ${addresses.length}`;
+        $("scrub").value = at;
+        $("step-back").disabled = at === 0;
+        $("step").disabled = at === addresses.length;
+        $("play").textContent = playing ? "Pause" : at === addresses.length ? "Replay" : "Play";
+        document.querySelectorAll(".pattern-option").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pattern === pattern)));
     }
 
-    window.ToolShared.onThemeChange(applyChartTheme);
-
-    function pushChart(step, sim) {
-        chart.data.labels.push(step);
-        chart.data.datasets[0].data.push(sim.stats.hits);
-        chart.data.datasets[1].data.push(sim.stats.misses);
-        chart.update();
+    /* The same program on every design with the same amount of storage. */
+    function designs(cfg) {
+        const words = cfg.blk * cfg.lines,
+            sizes = [1, 2, 4, 8, 16].filter((b) => words / b >= 2 && words / b <= 128 && b <= cfg.ram),
+            head = make("tr");
+        head.append(make("th", "", "Lines per set"));
+        sizes.forEach((b) => head.append(make("th", "", `${b}-word blocks`)));
+        $("designs").tHead.replaceChildren(head);
+        const list = [];
+        [1, 2, 4, 8, "full"].forEach((ways) => {
+            const cells = sizes.map((blk) => {
+                const lines = words / blk,
+                    assoc = ways === "full" ? lines : ways;
+                return assoc > lines || (ways !== "full" && assoc === lines) ? null : {
+                    blk,
+                    lines,
+                    ways,
+                    rate: C.rate(Object.assign({}, cfg, {
+                        blk,
+                        lines,
+                        assoc
+                    }), addresses)
+                };
+            });
+            list.push({
+                ways,
+                cells
+            });
+        });
+        const best = Math.max(...list.flatMap((r) => r.cells.filter(Boolean).map((c) => c.rate)));
+        $("designs").tBodies[0].replaceChildren(...list.map((row) => {
+            const tr = make("tr"),
+                th = make("th", "", row.ways === 1 ? "1 (direct mapped)" : row.ways === "full" ? "Any (fully associative)" : `${row.ways}`);
+            th.scope = "row";
+            tr.append(th);
+            row.cells.forEach((c) => {
+                const td = make("td");
+                if (c) {
+                    const b = make("button", c.rate === best ? "best" : "", `${(100 * c.rate).toFixed(0)}%`);
+                    b.type = "button";
+                    b.style.setProperty("--rate", `${(100 * c.rate).toFixed(0)}%`);
+                    const mine = c.blk === cfg.blk && (c.ways === "full" ? cfg.assoc === cfg.lines : cfg.assoc === c.ways && cfg.assoc !== cfg.lines);
+                    b.setAttribute("aria-pressed", String(mine));
+                    b.setAttribute("aria-label", `${c.blk}-word blocks, ${c.ways === "full" ? "fully associative" : `${c.ways} per set`}: ${(100 * c.rate).toFixed(0)}% hits`);
+                    b.onclick = () => {
+                        $("blkSize").value = c.blk;
+                        $("lines").value = c.lines;
+                        $("assoc").value = c.ways;
+                        load(true);
+                    };
+                    td.append(b);
+                } else td.textContent = "";
+                tr.append(td);
+            });
+            return tr;
+        }));
     }
 
+    function go(i) {
+        at = Math.max(0, Math.min(addresses.length, i));
+        if (at === addresses.length) playing = false;
+        render();
+    }
 
-    let sim, seq = [],
-        idx = 0,
-        timer = null;
-    let currentPattern = 'sequential';
-
-
-    function cfg() {
-        const ram = +$('#ramSize').value;
-        const blk = +$('#blkSize').value;
-        const lines = +$('#lines').value;
-        const assoc = +$('#assoc').value;
-        const pf = +$('#pfDist').value;
-        if (lines % assoc) {
-            showToast('Lines must be a multiple of associativity', 'error');
-            throw new Error('Invalid associativity');
+    function tick(now) {
+        if (!playing) return;
+        debt += Math.min(100, now - clock) * RATES[$("speed").value - 1] / 1000;
+        clock = now;
+        const jump = Math.floor(debt);
+        if (jump) {
+            debt -= jump;
+            go(at + jump);
         }
-        return {
-            ram,
-            blk,
-            lines,
-            assoc,
-            pf
-        };
+        if (playing) requestAnimationFrame(tick);
     }
-
-
-    function buildSeq() {
-        const mode = currentPattern;
-        const len = Math.min(+$('#ramSize').value, 256);
-        const stride = +$('#stride').value;
-        let arr = [];
-        switch (mode) {
-            case 'sequential':
-                arr = [...Array(len).keys()];
-                break;
-            case 'reverse':
-                arr = [...Array(len).keys()].reverse();
-                break;
-            case 'strided':
-                for (let i = 0; i < len; i += stride) arr.push(i);
-                break;
-            case 'random':
-                arr = [...Array(len).keys()];
-                for (let i = arr.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [arr[i], arr[j]] = [arr[j], arr[i]];
-                }
-                break;
-        }
-        log(`Pattern '${mode}' created (${arr.length} accesses)`);
-        return arr;
-    }
-
-
-    function hardReset() {
-        clearInterval(timer);
-        newChart();
-        try {
-            sim = new Sim(cfg());
-        } catch (e) {
-            return;
-        }
-        buildCacheHeader(sim.cfg.blk);
-        seq = buildSeq();
-        idx = 0;
-        $('#logOutput').innerHTML = '';
-        ui.table(sim);
-        ui.stats(sim);
-        ui.ram(sim);
-        $('#play').disabled = false;
-        $('#pause').disabled = true;
-        $('#step').disabled = false;
-        showToast('Simulation reset', 'success');
-    }
-
-
-    function step() {
-        if (idx >= seq.length) {
-            log('Sequence complete');
-            showToast('Simulation complete!', 'success');
-            clearInterval(timer);
-            $('#play').disabled = true;
-            $('#pause').disabled = true;
-            $('#step').disabled = true;
-            return;
-        }
-        const addr = seq[idx++];
-        log('► ' + addr);
-        const word = sim.access(addr);
-        log(`   ${sim.last.result.toUpperCase()}, value ${word.value}`);
-        ui.table(sim);
-        ui.stats(sim);
-        ui.ram(sim);
-        pushChart(idx, sim);
-    }
-
 
     function play() {
-        timer = setInterval(step, 400);
-        $('#play').disabled = true;
-        $('#pause').disabled = false;
-        $('#step').disabled = true;
-        showToast('Simulation running...', 'info');
+        if (playing) {
+            playing = false;
+            return render();
+        }
+        if (at === addresses.length) at = 0;
+        playing = true;
+        debt = 1;
+        clock = performance.now();
+        render();
+        requestAnimationFrame(tick);
     }
-
-
-    function pause() {
-        clearInterval(timer);
-        $('#pause').disabled = true;
-        $('#play').disabled = false;
-        $('#step').disabled = false;
-        showToast('Simulation paused', 'info');
-    }
-
-
-    ['#ramSize', '#blkSize', '#lines', '#assoc', '#pfDist'].forEach(s =>
-        $(s).addEventListener('change', hardReset)
-    );
-
-
-    const patternButtons = document.querySelectorAll('.pattern-option');
-    patternButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            patternButtons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            currentPattern = btn.dataset.pattern;
-
-
-            const strideControl = $('#strideControl');
-            if (currentPattern === 'strided') {
-                strideControl.classList.add('visible');
-            } else {
-                strideControl.classList.remove('visible');
-            }
-
-            hardReset();
+    const steer = (by) => () => {
+        playing = false;
+        go(at + by);
+    };
+    $("play").onclick = play;
+    $("step").onclick = steer(1);
+    $("step-back").onclick = steer(-1);
+    $("regen").onclick = () => {
+        playing = false;
+        go(0);
+    };
+    $("scrub").oninput = (e) => {
+        playing = false;
+        go(+e.target.value);
+    };
+    $("timeline").onclick = (e) => {
+        const i = ticks.indexOf(e.target);
+        if (i < 0) return;
+        playing = false;
+        go(i + 1);
+    };
+    ["lines", "blkSize", "assoc", "policy", "pfDist"].forEach((id) => {
+        $(id).onchange = () => load(true);
+    });
+    $("ramSize").onchange = () => load();
+    $("stride").onchange = () => load();
+    document.querySelectorAll(".pattern-option").forEach((b) => {
+        b.onclick = () => {
+            pattern = b.dataset.pattern;
+            $("strideControl").hidden = pattern !== "strided";
+            $("customControl").hidden = pattern !== "custom";
+            load();
+        };
+    });
+    $("use-custom").onclick = () => {
+        const list = $("custom").value.trim().split(/[\s,;]+/).filter(Boolean).map(Number),
+            ram = +$("ramSize").value;
+        if (!list.length || list.length > 512 || list.some((a) => !Number.isInteger(a) || a < 0 || a >= ram)) {
+            toast(`Enter up to 512 whole addresses from 0 to ${ram - 1}`, "error");
+            return;
+        }
+        custom = list;
+        load();
+    };
+    $("reset-config").onclick = () => {
+        Object.entries(DEFAULTS).forEach(([id, v]) => {
+            $(id).value = v;
         });
+        $("stride").value = 4;
+        pattern = "sequential";
+        $("strideControl").hidden = $("customControl").hidden = true;
+        load();
+    };
+    document.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, textarea, select, button, a, summary")) return;
+        if (e.code === "Space") {
+            e.preventDefault();
+            play();
+        } else if (e.code === "ArrowRight") $("step").click();
+        else if (e.code === "ArrowLeft") $("step-back").click();
     });
-
-
-    $('#stride').addEventListener('change', hardReset);
-
-
-    $('#regen').addEventListener('click', hardReset);
-    $('#play').addEventListener('click', play);
-    $('#pause').addEventListener('click', pause);
-    $('#step').addEventListener('click', step);
-
-
-    $('#reset-config').addEventListener('click', () => {
-        $('#ramSize').value = 128;
-        $('#blkSize').value = 4;
-        $('#lines').value = 16;
-        $('#assoc').value = 1;
-        $('#pfDist').value = 1;
-        $('#stride').value = 2;
-
-        patternButtons.forEach(b => b.classList.remove('active'));
-        document.querySelector('[data-pattern="sequential"]').classList.add('active');
-        currentPattern = 'sequential';
-        $('#strideControl').classList.remove('visible');
-
-        hardReset();
-        showToast('Configuration reset to defaults', 'success');
-    });
-
-
-    hardReset();
+    load();
 });

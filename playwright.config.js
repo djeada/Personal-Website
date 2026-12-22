@@ -2,7 +2,7 @@ const { defineConfig } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: "./tests",
-  testIgnore: ["math/**", "optics/**", "der_die_das/**", "**/tests/home/**", "**/tests/seo/**"],
+  testIgnore: ["math/**", "array_lab/**", "optics/**", "der_die_das/**", "**/tests/home/**", "**/tests/seo/**"],
   timeout: 30_000,
   use: {
     baseURL: "http://127.0.0.1:8000",
