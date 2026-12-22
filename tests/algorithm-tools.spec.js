@@ -115,3 +115,52 @@ test("filters: None really turns the filter off", async ({ page }) => {
   await expect(page.locator("#harmonic-summary")).toContainText("output equals the input");
   await expect(page.locator("#harmonics tr").first().locator("td").nth(2)).toHaveText("100%");
 });
+
+const toEnd = (page) => page.locator("#scrub").evaluate((bar) => { bar.value = bar.max; bar.dispatchEvent(new Event("input")); });
+
+test("numerical methods: every method runs, and links open the right problem", async ({ page }) => {
+  await page.goto("/tools/numerical_methods/");
+  await expect(page.locator("#method-name")).toHaveText("Heun's method");
+  for (let i = 0; i < 3; i++) await page.locator("#step").click();
+  await expect(page.locator("#operation-label")).toContainText("This gives y = 0.22195. Off by 0.01.");
+  await expect(page.locator("#exact")).toHaveText("0.231969");
+  await expect(page.locator("#code .is-current")).toHaveText("        y += h * (k1 + k2) / 2");
+  await expect(page.locator("#values-body tr.is-current")).toContainText("0.1539");
+  const answers = { euler: /y\(4\) ≈/, rk4: /y\(4\) ≈/, picard: /Pass 4/, midpoint: /estimate is 0\.69121/, trapezoid: /estimate is 0\.69702/, simpson: /estimate is 0\.6932539/, forward: /h = 0\.00625/, backward: /h = 0\.00625/, central: /h = 0\.00625/ };
+  for (const [method, text] of Object.entries(answers)) {
+    await page.locator("#method").selectOption(method);
+    await toEnd(page);
+    await expect(page.locator("#operation-label")).toHaveText(text);
+    await expect(page.locator("#step")).toBeDisabled();
+  }
+  await page.goto("/tools/numerical_methods/#method=picard&f=x%2By&from=0&to=1&y=1&n=3");
+  await expect(page.locator("#values-body tr").last()).toContainText("1 + x + x² + x³/3 + x⁴/24");
+});
+
+test("numerical methods: mistakes are explained and the last result stays", async ({ page }) => {
+  await page.goto("/tools/numerical_methods/#method=simpson");
+  await page.locator("#count").fill("5");
+  await expect(page.locator("#problem-error")).toContainText("even number");
+  await page.locator("#count").fill("6");
+  await expect(page.locator("#problem-error")).toBeEmpty();
+  await page.locator("#formula").fill("1/(x-1)");
+  await expect(page.locator("#problem-error")).toContainText("no finite value at x = 1");
+  await page.locator("#formula").fill("sinx");
+  await expect(page.locator("#problem-error")).toContainText("sin(x)");
+  await expect(page.locator("#values-body tr")).toHaveCount(7);
+});
+
+test("numerical methods: plays to the end and the plot can be dragged", async ({ page }) => {
+  await page.goto("/tools/numerical_methods/#method=central");
+  await page.locator("#speed").fill("6");
+  await page.locator("#start-run").click();
+  await expect(page.locator("#operation-label")).toHaveAttribute("data-done", "true");
+  await expect(page.locator("#start-run")).toHaveText("Replay");
+  await page.locator("#plot").evaluate((plot) => plot.scrollIntoView({ block: "center", behavior: "instant" }));
+  const box = await page.locator("#plot").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + 100, { steps: 5 });
+  await page.mouse.up();
+  expect(Number(await page.locator("#point").inputValue())).toBeGreaterThan(2.1);
+});

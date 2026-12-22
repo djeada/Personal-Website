@@ -23,7 +23,7 @@ TITLES = {
     "articles/backend_engineers_guide/01_api_design/04_grpc.html": "gRPC: Protocol Buffers and RPC Communication",
 }
 DESCRIPTIONS = {
-    "index.html": "Software engineer in Berlin. Free programming courses, open-source tools and AI projects, 55 interactive browser labs, and short videos on algorithms and physics.",
+    "index.html": "Software engineer in Berlin. Free programming courses, open-source tools and AI projects, 56 interactive browser labs, and short videos on algorithms and physics.",
     "core/tools.html": "Free browser tools for comparing text, working with matrices, and exploring algorithms, statistics, and physics through interactive visualizers.",
 }
 

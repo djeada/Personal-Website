@@ -71,7 +71,7 @@ def add_to_tool(text, tool):
     return text[:line] + block + text[line:]
 
 
-def add_to_article(text, tools):
+def add_to_article(text, tools, article):
     """A short pointer to the matching tools, before the first section."""
     text = BLOCK.sub("", text)
     body = text.find('id="article-body"')
@@ -79,7 +79,7 @@ def add_to_article(text, tools):
     if body < 0 or start < 0:
         return text
     items = "".join(
-        f'<li><a href="/tools/{name}/">{html.escape(label)}</a>: '
+        f'<li><a href="/tools/{name}/{html.escape(tool.get("views", {}).get(article, ""))}">{html.escape(label)}</a>: '
         f"{html.escape(first_sentence(tool['description']))}.</li>"
         for name, label, tool in tools
     )
@@ -197,7 +197,9 @@ def main():
         if relative.startswith("tools/") and relative.count("/") == 2:
             text = add_to_tool(text, tools.get(relative.split("/")[1], {}))
         elif relative in for_article:
-            text = add_to_article(text, for_article[relative])
+            text = add_to_article(
+                text, for_article[relative], relative[len("articles/") : -len(".html")]
+            )
         text = add_preview(text, relative)
         text = add_fonts(text)
         text = add_drawing_sizes(text, path)
