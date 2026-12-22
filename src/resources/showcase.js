@@ -54,6 +54,8 @@
         const target = +element.dataset.count,
             suffix = element.dataset.suffix || '',
             start = performance.now();
+
+        element.style.minWidth = `${element.offsetWidth}px`;
         const step = now => {
             const t = Math.min((now - start) / 1400, 1),
                 eased = 1 - Math.pow(1 - t, 4);

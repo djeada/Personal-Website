@@ -20,7 +20,8 @@
         ref: TH.series[2],
         qpm: TH.series[3],
         none: TH.series[5],
-        ideal: TH.series[4]
+        ideal: TH.series[4],
+        cancel: TH.series[3]
     };
     const SINC2_HALF = 2.7831;
 
@@ -48,7 +49,7 @@
 
     const fmt = (v, d = 3) => (Number.isFinite(v) ? Number(v.toPrecision(d)).toString() : "—");
     const fmtE = (v, d = 2) => (!Number.isFinite(v) ? "—" : v === 0 ? "0" : Math.abs(v) >= 1e-3 && Math.abs(v) < 1e4 ? fmt(v, d + 1) : v.toExponential(d));
-    const fmtPct = (v) => (Number.isFinite(v) ? (v >= 0.01 ? (100 * v).toFixed(2) + " %" : v.toExponential(3)) : "—");
+    const fmtPct = (v) => (Number.isFinite(v) ? (v >= 0.01 ? (100 * v).toFixed(2) + " %" : v >= 1e-5 ? Number((100 * v).toPrecision(4)) + " %" : v.toExponential(3)) : "—");
     const fmtLen = (v) => core.formatSI(v, "m");
     const mwFromLog = (x) => Math.pow(10, x);
     const SUP = {
@@ -240,7 +241,71 @@
             o,
             r,
             r2,
-            s
+            s,
+            chain: buildChain(o)
+        };
+    }
+
+
+
+    function buildChain(o) {
+        const half = o.qpm ? o.qpm.period / 2 : Infinity,
+            lc = Number.isFinite(o.lc) ? o.lc : Infinity;
+        const W = Math.min(o.L, o.qpm ? 6 * half : Infinity, o.qpm && half < 4 * lc ? Infinity : 4 * lc);
+        const edges = [0];
+        if (W > half) {
+            for (let i = 0; i * half < W * (1 - 1e-9); i++) {
+                const a = i * half,
+                    b = Math.min(W, a + half);
+                for (let j = 1; j <= 4; j++) edges.push(a + (b - a) * j / 4);
+            }
+        } else
+            for (let j = 1; j <= 24; j++) edges.push(W * j / 24);
+        const rot = (a, p) => [a[0] * Math.cos(p) - a[1] * Math.sin(p), a[0] * Math.sin(p) + a[1] * Math.cos(p)];
+        const root = Math.sqrt(o.I0),
+            SUB = 8,
+            z = [0],
+            pump = [
+                [1, 0]
+            ],
+            sh = [
+                [0, 0]
+            ];
+        let a1 = [root, 0],
+            a2 = [0, 0];
+        for (let k = 0; k + 1 < edges.length; k++) {
+            const dz = (edges[k + 1] - edges[k]) / SUB,
+                sign = Math.floor((edges[k] + edges[k + 1]) / 2 / half) % 2 ? -1 : 1;
+            for (let i = 0; i < SUB; i++) {
+                const p1 = Math.atan2(a1[1], a1[0]),
+                    p2 = o.dk * (edges[k] + i * dz) - 2 * p1;
+                const r = NLO.solveSHG({
+                    kappa: sign * o.kappa,
+                    dk: o.dk,
+                    L: dz,
+                    I0: Math.max(1e-30, a1[0] * a1[0] + a1[1] * a1[1]),
+                    a2in: rot(a2, p2),
+                    steps: 6,
+                    record: 0
+                });
+                a1 = rot(r.a1, p1);
+                a2 = rot(r.a2, -p2);
+                z.push(edges[k] + (i + 1) * dz);
+                pump.push([a1[0] / root, a1[1] / root]);
+
+                sh.push([a2[1] / root, -a2[0] / root]);
+            }
+        }
+        return {
+            W,
+            half,
+            SUB,
+            z,
+            pump,
+            sh,
+            slices: edges.length - 1,
+            ref: Math.max(1e-30, Math.min(1, o.Gamma * W)),
+            peak: Math.max(1e-30, ...sh.map((p) => Math.hypot(p[0], p[1])))
         };
     }
 
@@ -441,6 +506,7 @@
     let rafPending = false,
         slowTimer = 0,
         kerrTimer = 0,
+        convTimer = 0,
         dirtyShg = true,
         dirtyKerr = true,
         lastState = "";
@@ -462,9 +528,11 @@
         requestAnimationFrame(() => {
             rafPending = false;
             updateVisibility();
+            if (anim.restart && !dirtyShg) followSettings();
             if (dirtyShg) {
                 dirtyShg = false;
                 computeSHG();
+                followSettings();
                 if (sweep) sweep.stale = true;
                 renderSHG();
                 clearTimeout(slowTimer);
@@ -475,16 +543,17 @@
             }
             if (dirtyKerr) {
                 dirtyKerr = false;
-                clearTimeout(kerrTimer);
-                kerrTimer = setTimeout(() => {
+
+                clearTimeout(convTimer);
+                if (!kerrTimer) kerrTimer = setTimeout(() => {
+                    kerrTimer = 0;
                     computeKerr();
                     renderKerr();
-                    setTimeout(() => {
-                        if (!conv) {
-                            computeConv();
-                            renderKerr();
-                        }
-                    }, 60);
+                    clearTimeout(convTimer);
+                    convTimer = setTimeout(() => {
+                        computeConv();
+                        renderKerr();
+                    }, 200);
                 }, 30);
             }
             updateLabels();
@@ -534,6 +603,263 @@
     const descPm = UI.describeCanvas($("pmCanvas"), "Phase-matching diagram.", {
         label: "Phase-matching diagram"
     });
+
+
+
+    const descWave = UI.describeCanvas($("waveCanvas"), "Pump and second-harmonic waves in the crystal, with the contribution of every slice.", {
+        label: "Second-harmonic wave building up slice by slice"
+    });
+    const anim = {
+        phase: 0,
+        front: 1,
+        settle: 0,
+        restart: false
+    };
+    const CYCLES = 10,
+        TRIP = 7,
+        REST = 0.3;
+
+
+    function followSettings() {
+        anim.settle = anim.restart ? 0 : 1.2;
+        anim.front = anim.restart && waveLoop.isRunning() ? 0 : 1;
+        anim.restart = false;
+    }
+
+    const waveLoop = UI.createLoop((dt) => {
+        anim.phase = (anim.phase + dt * CYCLES / TRIP) % 1;
+        if (anim.settle > 0) {
+            anim.settle -= dt;
+            if (anim.settle <= 0) anim.front = 0;
+        } else {
+            anim.front += dt / TRIP;
+            if (anim.front > 1 + REST) anim.front = 0;
+        }
+        wavePlot.redraw();
+    }, {
+        onChange: (running) => {
+            $("waveBtn").textContent = running ? "Pause" : "Start";
+            $("waveBtn").setAttribute("aria-pressed", String(running));
+        }
+    });
+    $("waveBtn").addEventListener("click", () => {
+        if (!waveLoop.isRunning() && anim.front >= 1) anim.front = 0;
+        waveLoop.toggle();
+    });
+    $("waveRestart").addEventListener("click", () => {
+        anim.settle = 0;
+        anim.front = 0;
+        waveLoop.start();
+        wavePlot.redraw();
+    });
+
+    function drawArrow(ctx, x0, y0, x1, y1, color, width) {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        ctx.strokeStyle = ctx.fillStyle = color;
+        if (len < 1.5) {
+            ctx.fillRect(x0 - 1, y0 - 1, 2, 2);
+            return;
+        }
+        const a = Math.atan2(y1 - y0, x1 - x0),
+            hd = Math.min(4 + 2 * width, len * 0.6);
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1 - hd * 0.7 * Math.cos(a), y1 - hd * 0.7 * Math.sin(a));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 - hd * Math.cos(a - 0.45), y1 - hd * Math.sin(a - 0.45));
+        ctx.lineTo(x1 - hd * Math.cos(a + 0.45), y1 - hd * Math.sin(a + 0.45));
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    const waveOpts = {
+
+        get height() {
+            const w = $("waveCanvas").clientWidth || 600;
+            return w < 640 ? 484 : Math.round(Math.max(310, Math.min(360, w / 3.2)));
+        },
+        draw(ctx, w, h) {
+            ctx.fillStyle = TH.background;
+            ctx.fillRect(0, 0, w, h);
+            if (!shg) return;
+            const {
+                o,
+                chain
+            } = shg;
+            const {
+                W,
+                SUB,
+                z,
+                pump,
+                sh,
+                slices
+            } = chain;
+            const narrow = w < 640,
+                f = Math.min(1, anim.front);
+            const A = {
+                x: 14,
+                y: 12,
+                w: narrow ? w - 28 : Math.round(w * 0.66),
+                h: narrow ? 262 : h - 42
+            };
+            const B = narrow ? {
+                x: 14,
+                y: 332,
+                w: w - 28,
+                h: h - 332 - 34
+            } : {
+                x: A.x + A.w + 30,
+                y: 42,
+                w: w - A.x - A.w - 46,
+                h: h - 42 - 44
+            };
+            const X = (zz) => A.x + A.w * zz / W;
+            const label = (s, x, y, color, align = "left") => {
+                ctx.fillStyle = color;
+                ctx.textAlign = align;
+                ctx.textBaseline = "middle";
+                ctx.fillText(s, x, y);
+            };
+
+
+            ctx.fillStyle = TH.panel;
+            ctx.fillRect(A.x, A.y, A.w, A.h);
+            if (chain.half < W) {
+                for (let i = 0; i * chain.half < W * (1 - 1e-9); i++) {
+                    const x0 = X(i * chain.half),
+                        x1 = X(Math.min(W, (i + 1) * chain.half));
+                    if (i % 2) {
+                        ctx.fillStyle = tint(TH.text, 0.07);
+                        ctx.fillRect(x0, A.y, x1 - x0, A.h);
+                    }
+                    ctx.font = "13px " + TH.mono;
+                    label(i % 2 ? "−" : "+", (x0 + x1) / 2, A.y + A.h - 10, TH.textMuted, "center");
+                }
+            }
+            ctx.font = "12px " + TH.font;
+            ctx.strokeStyle = TH.axis;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(A.x + 0.5, A.y + 0.5, A.w - 1, A.h - 1);
+
+            const yPump = A.y + A.h * 0.23,
+                ySlice = A.y + A.h * 0.52,
+                ySh = A.y + A.h * 0.82,
+                amp = A.h * 0.11;
+            const shRef = Math.max(chain.peak, 0.4 * chain.ref),
+                mag = 1 / shRef;
+            label(`Pump, ${fmt(o.lam / NM, 4)} nm`, A.x + 8, A.y + A.h * 0.23 - amp - 11, COL.pump);
+            label("Added by each slice", A.x + 8, ySlice - A.h * 0.1, TH.textMuted);
+            label(`Second harmonic, ${fmt(o.lam / NM / 2, 4)} nm` + (mag > 1.15 ? ` (field drawn ×${fmt(mag, 2)})` : ""), A.x + 8, ySh - amp - 9, COL.sh);
+
+
+            const uz = z.map((v) => v / W);
+            const amplitudeAt = (arr, u) => {
+                let i = Math.min(arr.length - 2, Math.floor(u * (arr.length - 1)));
+                while (i > 0 && uz[i] > u) i--;
+                while (i < arr.length - 2 && uz[i + 1] < u) i++;
+                const t = Math.min(1, Math.max(0, (u - uz[i]) / (uz[i + 1] - uz[i])));
+                return [arr[i][0] + t * (arr[i + 1][0] - arr[i][0]), arr[i][1] + t * (arr[i + 1][1] - arr[i][1])];
+            };
+            const n = Math.max(200, Math.round(A.w / 1.5)),
+                k1 = 2 * Math.PI * CYCLES,
+                wt = 2 * Math.PI * anim.phase;
+            const wave = (arr, k, om, y0, scale, color, from, to, alpha) => {
+                ctx.strokeStyle = tint(color, alpha);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = Math.floor(from * n); i <= Math.ceil(to * n); i++) {
+                    const u = Math.min(to, Math.max(from, i / n)),
+                        a = amplitudeAt(arr, u),
+                        p = k * u - om * wt,
+                        v = a[0] * Math.cos(p) - a[1] * Math.sin(p);
+                    if (i === Math.floor(from * n)) ctx.moveTo(A.x + A.w * u, y0 - scale * v);
+                    else ctx.lineTo(A.x + A.w * u, y0 - scale * v);
+                }
+                ctx.stroke();
+            };
+            ctx.strokeStyle = TH.grid;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (const y of [yPump, ySh]) {
+                ctx.moveTo(A.x, Math.round(y) + 0.5);
+                ctx.lineTo(A.x + A.w, Math.round(y) + 0.5);
+            }
+            ctx.stroke();
+            const k2 = 2 * k1 + o.dk * W;
+            for (const [from, to, alpha] of [
+                    [0, f, 1],
+                    [f, 1, 0.5]
+                ]) {
+                if (to - from < 1e-4) continue;
+                wave(pump, k1, 1, yPump, amp, COL.pump, from, to, alpha);
+                wave(sh, k2, 2, ySh, amp * mag, COL.sh, from, to, alpha);
+            }
+
+
+            const pts = [];
+            for (let k = 0; k <= slices; k++) pts.push(sh[k * SUB]);
+            let longest = 1e-30;
+            for (let k = 0; k < slices; k++) longest = Math.max(longest, Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]));
+            const helps = (k) => Math.hypot(pts[k + 1][0], pts[k + 1][1]) >= Math.hypot(pts[k][0], pts[k][1]) - 1e-12;
+            for (let k = 0; k < slices; k++) {
+                const x0 = X(z[k * SUB]),
+                    x1 = X(z[(k + 1) * SUB]),
+                    len = Math.min(A.h * 0.15, (x1 - x0) * 0.86) / longest;
+                const dx = (pts[k + 1][0] - pts[k][0]) * len / 2,
+                    dy = -(pts[k + 1][1] - pts[k][1]) * len / 2,
+                    cx = (x0 + x1) / 2;
+                const color = helps(k) ? COL.sh : COL.cancel;
+                drawArrow(ctx, cx - dx, ySlice - dy, cx + dx, ySlice + dy, (k + 1) / slices <= f + 1e-6 ? color : tint(color, 0.3), 1.75);
+            }
+
+            let x0 = 0,
+                x1 = 0,
+                y0 = 0,
+                y1 = 0;
+            for (const p of sh) {
+                x0 = Math.min(x0, p[0]);
+                x1 = Math.max(x1, p[0]);
+                y0 = Math.min(y0, p[1]);
+                y1 = Math.max(y1, p[1]);
+            }
+            const S = Math.min(B.w / Math.max(x1 - x0, 0.4 * chain.ref), B.h / Math.max(y1 - y0, 0.4 * chain.ref));
+            const px = (p) => [B.x + B.w / 2 + S * (p[0] - (x0 + x1) / 2), B.y + B.h / 2 - S * (p[1] - (y0 + y1) / 2)];
+            label("Arrows joined tip to tail", narrow ? B.x : B.x - 6, B.y - 22, TH.textMuted);
+            const uf = f * W;
+            for (let k = 0; k < slices; k++) {
+                if (z[k * SUB] >= uf - 1e-12 * W) break;
+                const p = px(pts[k]),
+                    q = px(z[(k + 1) * SUB] <= uf * (1 + 1e-9) ? pts[k + 1] : amplitudeAt(sh, f));
+                drawArrow(ctx, p[0], p[1], q[0], q[1], helps(k) ? COL.sh : COL.cancel, 2);
+            }
+            const now = amplitudeAt(sh, f),
+                tail = px([0, 0]),
+                tip = px(now);
+
+            const straight = Math.abs(y1 - y0) < 0.02 * (x1 - x0) ? 12 : 0;
+            drawArrow(ctx, tail[0], tail[1] + straight, tip[0], tip[1] + straight, TH.text, 2.5);
+            const eta = now[0] * now[0] + now[1] * now[1];
+            label(`Sum so far: ${eta < 1e-20 ? "0 %" : fmtPct(eta)} of the pump intensity`, narrow ? B.x : B.x - 6, B.y + B.h + 24, TH.text);
+
+
+            const xf = A.x + A.w * f;
+            if (f < 1) {
+                ctx.strokeStyle = TH.text;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(Math.round(xf) + 0.5, A.y);
+                ctx.lineTo(Math.round(xf) + 0.5, A.y + A.h);
+                ctx.stroke();
+            }
+            label("0", A.x, A.y + A.h + 14, TH.textMuted);
+            label("z = " + fmtLen(W), A.x + A.w, A.y + A.h + 14, TH.textMuted, "right");
+        }
+    };
+    const wavePlot = UI.setupCanvas($("waveCanvas"), waveOpts);
+
     let zMap = null;
 
     const zPlot = UI.setupCanvas($("zCanvas"), {
@@ -907,6 +1233,12 @@
             $("pmCaption").textContent = "Weak-pump SH intensity over the first 12 coherence lengths (or the whole crystal if shorter). Dotted: ideal Δk = 0. Dashed: no poling, which oscillates with period 2L_c. Solid: poled crystal, where each domain flip resets the phase and the SH grows in steps.";
             if (growth) descPm.update(`Over ${fmt(growth.Lg / (Number.isFinite(o.lc) ? o.lc : growth.Lg), 3)} coherence lengths the poled crystal reaches ${growth.qpm ? fmtE(growth.qpm.I2out / growth.pm.I2out, 3) : "—"} of the ideal SH; the unpoled crystal ${fmtE(growth.none.I2out / growth.pm.I2out, 3)}.`);
         }
+        const ch = shg.chain,
+            whole = ch.W >= o.L * (1 - 1e-9);
+        $("waveBadge").textContent = whole ? "whole crystal" : `first ${fmtLen(ch.W)} of ${fmtLen(o.L)}`;
+        const end = ch.sh[ch.sh.length - 1];
+        descWave.update(`Over ${whole ? "the whole crystal" : "the first " + fmtLen(ch.W)} the second-harmonic field reaches ${fmtE(ch.peak, 3)} of the input pump field and ends at ${fmtE(Math.hypot(end[0], end[1]), 3)}. The contributions of the slices turn by ${fmt(-o.dk * ch.W * 180 / Math.PI, 3)}° in total${o.qpm ? ", apart from the sign flips of the poled layers" : ""}.`);
+        wavePlot.redraw();
         zPlot.redraw();
         dkPlot.redraw();
         pmPlot.redraw();
@@ -1357,7 +1689,7 @@
                 Ilog: 0,
                 steps: 400
             },
-            note: "First-order QPM: η ≈ 0.64 %, which is (2/π)² = 0.405 of an ideally phase-matched crystal with the same d₃₃. Zoom into the growth plot to see the staircase."
+            note: "First-order QPM: η ≈ 0.64 %, which is (2/π)² = 0.405 of an ideally phase-matched crystal with the same d₃₃. The first plot shows the first six layers, and the growth plot shows the steps they make."
         },
         pplnOff: {
             s: {
@@ -1472,6 +1804,7 @@
         $(kind === "shg" ? "shgNote" : "kerrNote").textContent = P.note;
         document.querySelectorAll(kind === "shg" ? "[data-preset]" : "[data-kpreset]").forEach((b) => b.classList.toggle("active", b.dataset[kind === "shg" ? "preset" : "kpreset"] === name));
         url.update();
+        if (kind === "shg") anim.restart = true;
         schedule();
     }
     document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => applyPreset("shg", b.dataset.preset)));
@@ -1503,6 +1836,13 @@
     });
 
 
+    $("waveCanvas").dataset.exportName = "waves";
+    $("zCanvas").dataset.exportName = "z";
+    $("dkCanvas").dataset.exportName = "dk";
+    $("pmCanvas").dataset.exportName = "pm";
+    ["evoCanvas", "timeCanvas", "specCanvas", "convCanvas"].forEach((id, i) => {
+        $(id).dataset.exportName = ["evolution", "time", "spectrum", "convergence"][i];
+    });
     UI.addExportBar($("exportShg"), {
         name: "nonlinear-optics-shg",
         url,
@@ -1514,12 +1854,9 @@
             headers: ["z (mm)", "I1/I1(0)", "I2/I1(0)", "closed form I2/I1(0)"],
             rows: shg ? Array.from(shg.r.z, (z, i) => [z / MM, shg.r.I1[i] / shg.o.I0, shg.r.I2[i] / shg.o.I0, closedForm(shg.o, z)]) : []
         }),
-        canvases: [$("zCanvas"), $("dkCanvas"), $("pmCanvas")],
+        canvases: [$("waveCanvas"), $("zCanvas"), $("dkCanvas"), $("pmCanvas")],
         caption: () => shg ? `${shg.o.cr.toUpperCase()}, λ1 = ${shg.s.lam} nm, L = ${shg.s.L} mm, I = ${fmt(mwFromLog(shg.s.Ilog), 3)} MW/cm², η = ${fmtPct(shg.r.eta)}` : ""
     });
-    $("zCanvas").dataset.exportName = "z";
-    $("dkCanvas").dataset.exportName = "dk";
-    $("pmCanvas").dataset.exportName = "pm";
     UI.addExportBar($("exportKerr"), {
         name: "nonlinear-optics-kerr",
         getState: () => Object.assign({
@@ -1531,9 +1868,6 @@
         }),
         canvases: [$("evoCanvas"), $("timeCanvas"), $("specCanvas"), $("convCanvas")],
         caption: () => kerr ? `β2 = ${ctl.get().b2} ps²/km, γ = ${ctl.get().gam} /W/km, T0 = ${ctl.get().T0} ps, P0 = ${ctl.get().P0} W, L = ${ctl.get().Lf} m, N = ${fmt(kerr.k.N, 3)}` : ""
-    });
-    ["evoCanvas", "timeCanvas", "specCanvas", "convCanvas"].forEach((id, i) => {
-        $(id).dataset.exportName = ["evolution", "time", "spectrum", "convergence"][i];
     });
 
     UI.onThemeChange(() => {

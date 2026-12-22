@@ -665,6 +665,22 @@
         ctx.restore();
     }
 
+
+    function flow(ctx, x0, y0, x1, y1, color, width, alpha) {
+        ctx.save();
+        ctx.strokeStyle = tint(color, 0.35 * alpha);
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.strokeStyle = tint(color, alpha);
+        ctx.setLineDash([12, 12]);
+        ctx.lineDashOffset = -24 * ((ph * 8) % 1);
+        ctx.stroke();
+        ctx.restore();
+    }
+
     function bg(ctx, w, h) {
         ctx.fillStyle = PAL.background;
         ctx.fillRect(0, 0, w, h);
@@ -762,7 +778,7 @@
     }
 
 
-    canvas("pmSpecCanvas", 2.6, (ctx, w, h) => {
+    canvas("pmSpecCanvas", 1.5, (ctx, w, h) => {
         const r = R.pm;
         const lines = r.sb.filter((x) => Math.abs(x.n) <= Math.ceil(r.beta) + 4).map((x) => ({
             n: x.n,
@@ -774,7 +790,7 @@
             minSpan: 3 * S.fm,
             markers: [{
                 x: -c,
-                label: "Carson",
+                label: w < 420 ? "" : "Carson",
                 color: PAL.textMuted
             }, {
                 x: c,
@@ -782,7 +798,7 @@
             }]
         });
     }, "Phase-modulation line spectrum");
-    canvas("pmBesselCanvas", 1.5, (ctx, w, h) => {
+    canvas("pmBesselCanvas", 2.8, (ctx, w, h) => {
         bg(ctx, w, h);
         const bmax = Math.max(6, R.pm.beta * 1.15);
         const xs = core.linspace(0, bmax, 300);
@@ -823,7 +839,7 @@
     canvas("pmPhasorCanvas", 1.5, (ctx, w, h) => {
         bg(ctx, w, h);
         const r = R.pm;
-        const sq = Math.min(h, w * 0.45);
+        const sq = Math.min(h, w * 0.5);
         const cx0 = sq / 2 + 4,
             cy0 = h / 2,
             rad = Math.max(8, sq / 2 - 26);
@@ -848,6 +864,22 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
         const phi = r.beta * Math.sin(2 * Math.PI * ph);
+
+        const top = Math.ceil(r.beta) + 3,
+            byOrder = new Map(r.sb.map((x) => [x.n, x.amp]));
+        let sx = 0,
+            sy = 0;
+        for (let k = 0; k <= 2 * top; k++) {
+            const n = k % 2 ? (k + 1) / 2 : -k / 2,
+                a = byOrder.get(n);
+            if (!a || Math.hypot(a.re, a.im) < 0.01) continue;
+            const t = -2 * Math.PI * n * ph,
+                nx = sx + a.re * Math.cos(t) - a.im * Math.sin(t),
+                ny = sy + a.re * Math.sin(t) + a.im * Math.cos(t);
+            arrow(ctx, cx0 + rad * sx, cy0 - rad * sy, cx0 + rad * nx, cy0 - rad * ny, tint(n === 0 ? PAL.text : n > 0 ? SER[1] : SER[2], 0.85), 1.5);
+            sx = nx;
+            sy = ny;
+        }
         arrow(ctx, cx0, cy0, cx0 + rad * Math.cos(phi), cy0 - rad * Math.sin(phi), SER[0], 3);
         text(ctx, "Re a", cx0 + rad + 6, cy0 + 12, {
             size: 11,
@@ -903,7 +935,7 @@
         const xs = core.linspace(-X, X, 400);
         const P2 = Array.from(xs, (v) => EO.mzmFields(q, v).P2),
             P1 = P2.map((v) => 1 - v);
-        UI.plot(ctx, {
+        const map = UI.plot(ctx, {
             x: 0,
             y: 0,
             w,
@@ -943,6 +975,13 @@
             },
             legendPosition: "left"
         });
+        const V = mzmDriveAt(S.drv === "sine" ? ph : ph * 8);
+        if (Math.abs(V) <= X) {
+            ctx.fillStyle = PAL.text;
+            ctx.beginPath();
+            ctx.arc(map.xToPx(V), map.yToPx(EO.mzmFields(q, V).P2), 5, 0, 2 * Math.PI);
+            ctx.fill();
+        }
     }, "MZM transfer curve");
 
     function mzmDriveAt(t) {
@@ -1245,14 +1284,13 @@
 
         const bw = w * 0.44,
             y0 = h / 2;
-        ctx.strokeStyle = PAL.axis;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(6, y0);
-        ctx.lineTo(bw - 4, y0);
-        ctx.stroke();
+        const T = S.ana === "cross" ? r.res.Tcrossed : r.res.Tparallel;
+        flow(ctx, 6, y0, bw * 0.85, y0, PAL.text, 3, 0.9);
+        if (T > 1e-3) flow(ctx, bw * 0.85, y0, bw - 2, y0, PAL.text, 3, 0.9 * T);
         const box = (x, lab, sub, col) => {
-            ctx.fillStyle = tint(SER[3], 0.14);
+            ctx.fillStyle = PAL.panel;
+            ctx.fillRect(x - 14, y0 - 36, 28, 72);
+            ctx.fillStyle = tint(col, 0.14);
             ctx.strokeStyle = col;
             ctx.lineWidth = 1.5;
             ctx.fillRect(x - 14, y0 - 36, 28, 72);
@@ -1309,6 +1347,10 @@
             else ctx.moveTo(X, Y);
         }
         ctx.stroke();
+        const wt = 2 * Math.PI * ph,
+            ex = Ex.re * Math.cos(wt) + Ex.im * Math.sin(wt),
+            ey = Ey.re * Math.cos(wt) + Ey.im * Math.sin(wt);
+        arrow(ctx, cx0, y0, cx0 + rad * 0.95 * ex, y0 - rad * 0.95 * ey, PAL.text, 2);
         text(ctx, "Γ = " + (r.res.gamma / DEG).toFixed(1) + "°", cx0 - rad, y0 - rad - 10, {
             size: 12
         });
@@ -1331,8 +1373,10 @@
         ctx.strokeRect(cellX, cellY, cellW, cellH);
         const nWave = 9;
         ctx.strokeStyle = tint(SER[0], 0.35);
-        for (let i = 1; i < nWave; i++) {
-            const y = cellY + cellH * i / nWave;
+        const drift = (ph * 2) % 1;
+        for (let i = 0; i <= nWave; i++) {
+            const y = cellY + cellH * (i - drift) / nWave;
+            if (y <= cellY || y >= cellY + cellH) continue;
             ctx.beginPath();
             ctx.moveTo(cellX, y);
             ctx.lineTo(cellX + cellW, y);
@@ -1370,7 +1414,7 @@
         const tin = -S.inc * thB * ex;
         const Lin = cx0 - 10;
 
-        arrow(ctx, cx0 - Lin * Math.cos(tin), cy0 + Lin * Math.sin(tin), cx0, cy0, PAL.text, 2.5);
+        flow(ctx, cx0 - Lin * Math.cos(tin), cy0 + Lin * Math.sin(tin), cx0, cy0, PAL.text, 5, 1);
         text(ctx, "incident ν₀", 10, cy0 + Lin * Math.sin(tin) - 12, {
             size: 12
         });
@@ -1381,15 +1425,7 @@
             const ang = tin + m * 2 * thB * ex;
             const x1 = cx0 + Lout * Math.cos(ang),
                 y1 = cy0 - Lout * Math.sin(ang);
-            ctx.save();
-            ctx.strokeStyle = m === 0 ? PAL.text : m > 0 ? SER[1] : SER[2];
-            ctx.globalAlpha = 0.35 + 0.65 * Math.sqrt(pw);
-            ctx.lineWidth = 1 + 6 * pw;
-            ctx.beginPath();
-            ctx.moveTo(cx0, cy0);
-            ctx.lineTo(x1, y1);
-            ctx.stroke();
-            ctx.restore();
+            flow(ctx, cx0, cy0, x1, y1, m === 0 ? PAL.text : m > 0 ? SER[1] : SER[2], 1 + 6 * pw, 0.35 + 0.65 * Math.sqrt(pw));
             const sh = m === 0 ? "ν₀" : "ν₀ " + (m > 0 ? "+ " : "− ") + (Math.abs(m) === 1 ? "" : Math.abs(m)) + "f_a";
             text(ctx, (m > 0 ? "+" : "") + m + ": " + (short ? "" : sh + " · ") + (100 * pw).toFixed(pw < 0.1 ? 1 : 0) + " %", x1 + 6, y1, {
                 size: 11,
@@ -1574,6 +1610,84 @@
     }, "Order powers versus Klein–Cook Q");
 
 
+    canvas("dcBeamCanvas", 4.4, (ctx, w, h) => {
+        bg(ctx, w, h);
+        const r = R.dc,
+            prop = r.prop,
+            x0 = 66,
+            x1 = w - 62,
+            gw = Math.max(26, h * 0.16),
+            y1 = h * 0.36,
+            y2 = h * 0.62,
+            n = prop.z.length;
+        const X = (i) => x0 + (x1 - x0) * i / (n - 1);
+        [
+            [prop.P1, y1, SER[0], "guide 1"],
+            [prop.P2, y2, SER[1], "guide 2"]
+        ].forEach(([P, y, col, name]) => {
+            ctx.fillStyle = PAL.panel;
+            ctx.fillRect(x0, y - gw / 2, x1 - x0, gw);
+            const strip = ctx.createLinearGradient(x0, 0, x1, 0);
+            for (let i = 0; i <= 100; i++) strip.addColorStop(i / 100, tint(col, 0.45 * P[Math.round(i / 100 * (n - 1))]));
+            ctx.fillStyle = strip;
+            ctx.fillRect(x0, y - gw / 2, x1 - x0, gw);
+            ctx.strokeStyle = PAL.gridStrong;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x0 + 0.5, y - gw / 2 + 0.5, x1 - x0 - 1, gw - 1);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            const cycles = Math.round((x1 - x0) / 34);
+            for (let i = 0; i < n; i++) {
+                const v = Math.sqrt(P[i]) * Math.cos(2 * Math.PI * (cycles * i / (n - 1) - 6 * ph));
+                if (i) ctx.lineTo(X(i), y - gw * 0.42 * v);
+                else ctx.moveTo(X(i), y - gw * 0.42 * v);
+            }
+            ctx.stroke();
+            text(ctx, name, x0 - 8, y, {
+                size: 12,
+                color: col,
+                align: "right"
+            });
+            text(ctx, pct(P[n - 1], 0), x1 + 8, y, {
+                size: 13,
+                color: col
+            });
+        });
+
+        const parts = S.rev ? [
+            [0, 0.5, 1],
+            [0.5, 1, -1]
+        ] : [
+            [0, 1, 1]
+        ];
+        parts.forEach(([a, b, sign]) => {
+            [
+                [y1 - gw / 2 - 12, sign],
+                [y2 + gw / 2 + 5, -sign]
+            ].forEach(([y, sg], k) => {
+                const xa = x0 + (x1 - x0) * a + (a ? 3 : 0),
+                    xb = x0 + (x1 - x0) * b - (b < 1 ? 3 : 0),
+                    V = sg * S.dcv;
+                ctx.fillStyle = V === 0 ? PAL.gridStrong : V > 0 ? SER[4] : SER[2];
+                ctx.fillRect(xa, y, xb - xa, 7);
+                text(ctx, V === 0 ? "0 V" : (V > 0 ? "+" : "−") + fp(Math.abs(V), 3) + " V", (xa + xb) / 2, k ? y + 16 : y - 8, {
+                    size: 11,
+                    align: "center",
+                    color: PAL.textMuted
+                });
+            });
+        });
+        text(ctx, "z = 0", x0, h - 10, {
+            size: 11,
+            color: PAL.textMuted
+        });
+        text(ctx, S.dl + " mm", x1, h - 10, {
+            size: 11,
+            color: PAL.textMuted,
+            align: "right"
+        });
+    }, "Light in the two guides of the coupler", 210);
     canvas("dcZCanvas", 2.8, (ctx, w, h) => {
         bg(ctx, w, h);
         const r = R.dc,
@@ -1772,10 +1886,10 @@
             setText("pmNullV", fmtSI(2.404825557695773 * r.Vpi / Math.PI, "V"));
             setText("pmSpecBadge", S.lg ? "dB, power-normalised" : "power-normalised");
             stats([
-                ["V", fmtSI(r.Vpi, "V"), "V_π (phase)"],
+                ["V", fmtSI(r.Vpi, "V"), "Vπ (phase)"],
                 ["β", fx(r.beta, 3), "Modulation index"],
                 ["J₀²", fp(J(0), 3), "Carrier power"],
-                ["Σ", fx(r.sum, 6), "Σ J_n²"]
+                ["Σ", fx(r.sum, 6), "Sum of all lines"]
             ]);
             desc.pmSpecCanvas.update(`Line spectrum: β = ${fx(r.beta, 3)}, lines every ${fmtSI(r.fm, "Hz")}; carrier ${pct(J(0))}, first sidebands ${pct(J(1))} each, second ${pct(J(2))} each; total ${fx(r.sum, 6)}.`);
             desc.pmBesselCanvas.update(`J_n²(β) curves for n = 0 to 3 with the current β = ${fx(r.beta, 3)} marked; the carrier vanishes at β = 2.405.`);
@@ -1810,8 +1924,8 @@
                 desc.mzmTimeCanvas.update(`First 24 bits of the NRZ drive (±${fp(S.sw * q.Vpi / 2, 3)} V) and the detected power.`);
             }
             stats([
-                ["V", fmtSI(q.Vpi, "V"), "V_π (MZM)"],
-                ["P", fx(r.at0.P2, 3), "P_out at bias"],
+                ["V", fmtSI(q.Vpi, "V"), "Vπ (Mach–Zehnder)"],
+                ["P", fx(r.at0.P2, 3), "Output at bias"],
                 ["∂", fp(r.slope, 3) + " /V", "Slope at bias"], st3
             ]);
             desc.mzmTfCanvas.update(`Transfer curves: main port ${fx(r.at0.P2, 3)} and other port ${fx(r.at0.P1, 3)} at the bias; V_π = ${fmtSI(q.Vpi, "V")}; drive range ${fp(r.excursion[0], 3)} to ${fp(r.excursion[1], 3)} V.`);
@@ -1880,6 +1994,7 @@
                 ["P₂", fx(r.c.P2, 3), "Cross output"],
                 ["Σ", fx(r.c.P1 + r.c.P2, 6), "P₁ + P₂"]
             ]);
+            desc.dcBeamCanvas.update(`Light enters guide 1 of a ${S.dl} mm coupler; ${pct(r.c.P1)} leaves in guide 1 and ${pct(r.c.P2)} in guide 2.`);
             desc.dcZCanvas.update(`Power along a ${S.dl} mm coupler (L_c = ${S.lc} mm, Δβ/2κ = ${fx(r.dbeta / (2 * r.kappa), 3)}): output guide 1 ${fx(r.c.P1, 3)}, guide 2 ${fx(r.c.P2, 3)}.`);
             desc.dcMaxCanvas.update(`Maximum transfer 1/(1+(Δβ/2κ)²) = ${fx(r.c.maxTransfer, 3)} at the current mismatch.`);
             desc.dcVCanvas.update(`Cross-port output versus voltage for uniform and Δβ-reversal electrodes; at ${S.dcv} V: ${fx(r.c.P2, 3)}.`);
@@ -1898,11 +2013,9 @@
 
 
     function setPlay(running) {
-        ["playBtn", "playBtn2"].forEach((id) => {
-            const b = $(id);
-            b.textContent = running ? "Pause" : "Start";
-            b.setAttribute("aria-pressed", String(running));
-        });
+        const b = $("playBtn");
+        b.textContent = running ? "Pause" : "Start";
+        b.setAttribute("aria-pressed", String(running));
     }
     const loop = UI.createLoop((dt) => {
         ph = (ph + dt * 0.4) % 1000;
@@ -1915,23 +2028,25 @@
         if (S.dev === "pm") cv.pmPhasorCanvas.redraw();
         else if (S.dev === "mzm") {
             cv.mzmPhasorCanvas.redraw();
+            cv.mzmTfCanvas.redraw();
             cv.mzmTimeCanvas.redraw();
-        }
+        } else if (S.dev === "pc") cv.pcEllipseCanvas.redraw();
+        else if (S.dev === "aom") cv.aoGeoCanvas.redraw();
+        else cv.dcBeamCanvas.redraw();
     }
-    ["playBtn", "playBtn2"].forEach((id) => $(id).addEventListener("click", () => loop.toggle()));
-    ["stepBtn", "stepBtn2"].forEach((id) => $(id).addEventListener("click", () => {
+    $("playBtn").addEventListener("click", () => loop.toggle());
+    $("stepBtn").addEventListener("click", () => {
         loop.stop();
         ph = Math.round((ph + 1 / 16) * 16) / 16;
         drawAnimated();
-    }));
-    ["resetBtn", "resetBtn2"].forEach((id) => $(id).addEventListener("click", () => {
-        loop.stop();
+    });
+    $("resetBtn").addEventListener("click", () => {
         ph = 0;
         ctl.set(DEFAULTS);
         $("presetNote").textContent = "Defaults restored.";
         url.update();
         render();
-    }));
+    });
 
 
     document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
@@ -2010,9 +2125,6 @@
     UI.onThemeChange(() => render());
     url.ready.then(() => {
         render();
-        if (!UI.prefersReducedMotion()) {
-
-        }
     });
     render();
 })();

@@ -242,26 +242,334 @@
     let cutRow = -1;
     let pending = 0;
 
+    let moving = false,
+        settle = 0;
+
+    let live = null,
+        focusZr = NaN;
+
+    document.querySelector(".options-sidebar").addEventListener("input", (e) => {
+        if (e.target.type !== "range") return;
+        moving = true;
+        clearTimeout(settle);
+        settle = setTimeout(() => {
+            moving = false;
+            refresh();
+        }, 160);
+    }, true);
+
+
     function schedule() {
+        leaveFocus();
+        refresh();
+    }
+
+    function refresh() {
         if (pending) return;
-        setText("computeStatus", "Computing…");
+        if (!moving) setText("computeStatus", "Computing…");
         pending = requestAnimationFrame(() => {
             pending = 0;
+            if (moving && res) {
+                const p = toParams(ctl.get());
+                const what = quickCompute(p);
+                if (what) {
+                    updateText(ctl.get(), p);
+                    for (const k of what) cv[k].redraw();
+                    return;
+                }
+            }
             compute();
             drawAll();
         });
     }
 
+
+    let specs = null;
+
+    function halfBand(re, im, N) {
+        const M = N / 2,
+            out = {
+                re: new Float64Array(M * M),
+                im: new Float64Array(M * M)
+            };
+        for (let y = 0; y < M; y++)
+            for (let x = 0; x < M; x++) {
+                const k = (y < M / 2 ? y : y + M) * N + (x < M / 2 ? x : x + M);
+                out.re[y * M + x] = re[k];
+                out.im[y * M + x] = im[k];
+            }
+        return out;
+    }
+    const energy = (u) => {
+        let e = 0;
+        for (let k = 0; k < u.re.length; k++) e += u.re[k] * u.re[k] + u.im[k] * u.im[k];
+        return e;
+    };
+
+    function makeSpecs(sensor, truth, N) {
+        const eS = energy(sensor),
+            eT = energy(truth);
+        const s = halfBand(sensor.re, sensor.im, N),
+            t = halfBand(truth.re, truth.im, N);
+        const fits = energy(s) > 0.995 * eS && energy(t) > 0.995 * eT;
+        return {
+            of: res,
+            M: fits ? N / 2 : N,
+            N,
+            sensor: fits ? s : sensor,
+            truth: fits ? t : truth,
+            corr: HG.correlation(sensor, truth)
+        };
+    }
+
+    function specsOfRes() {
+        if (specs && specs.of === res) return specs;
+        const N = res.grid.N;
+        const f = (u) => {
+            const v = {
+                re: Float64Array.from(u.re),
+                im: Float64Array.from(u.im)
+            };
+            core.fft2(v.re, v.im, N, N, false);
+            return v;
+        };
+        specs = makeSpecs(f(res.recon.sensor), f(res.recon.truth), N);
+        return specs;
+    }
+
+    function refocus(zr, withTruth) {
+        const sp = specsOfRes(),
+            M = sp.M,
+            df = res.grid.df,
+            il2 = 1 / (res.params.lambda * res.params.lambda),
+            gain = (M * M) / (sp.N * sp.N);
+        const run = (src) => {
+            const u = {
+                re: new Float64Array(M * M),
+                im: new Float64Array(M * M)
+            };
+            for (let y = 0; y < M; y++) {
+                const fy = (y < M / 2 ? y : y - M) * df;
+                for (let x = 0; x < M; x++) {
+                    const k = y * M + x,
+                        fx = (x < M / 2 ? x : x - M) * df,
+                        a = src.re[k],
+                        b = src.im[k],
+                        g = il2 - fx * fx - fy * fy;
+                    if ((a === 0 && b === 0) || g < 0) continue;
+                    const ph = -2 * Math.PI * Math.sqrt(g) * zr,
+                        c = Math.cos(ph) * gain,
+                        s = Math.sin(ph) * gain;
+                    u.re[k] = a * c - b * s;
+                    u.im[k] = a * s + b * c;
+                }
+            }
+            core.fft2(u.re, u.im, M, M, true);
+            return u;
+        };
+        return {
+            n: M,
+            dx: res.grid.L / M,
+            zr,
+            u: HG.dephase(run(sp.sensor), sp.corr.phase),
+            truth: withTruth ? run(sp.truth) : null,
+            rho: sp.corr.rho
+        };
+    }
+
+
+    function quickCompute(p) {
+        const old = res.params;
+        if (!res.recon || p.method !== old.method || ["N", "fill", "bits", "gsPlane", "gsStart"].some((k) => p[k] !== old[k])) return null;
+        const sameObject = ["dx", "lambda", "z", "object", "NAo", "phi"].every((k) => p[k] === old[k]);
+        const same = sameObject && ["geometry", "theta", "azimuth", "beta", "rw", "psError"].every((k) => p[k] === old[k]);
+        if (!same) {
+            if ((p.method !== "filter" && p.method !== "direct") || p.psError !== old.psError) return null;
+            if (!sameObject) {
+                if (ctl.get().hview === "obj") return null;
+                prep = HG.prepare(p);
+            }
+            const {
+                grid,
+                O,
+                spectra
+            } = prep, N = grid.N;
+            const A = Math.sqrt(p.beta * prep.meanI);
+            const car = HG.carrier(grid, p.lambda, p.geometry === "inline" ? 0 : p.theta, p.geometry === "inline" ? 0 : p.azimuth);
+            const ref = {
+                A,
+                psi: 0,
+                c: car.c
+            };
+            const H0 = HG.record(O, grid, ref, {
+                fill: p.fill,
+                spectra
+            });
+            let Hs = 0;
+            for (let i = 0; i < H0.length; i++) Hs = Math.max(Hs, H0[i]);
+            const H = HG.quantize(H0, p.bits, Hs);
+            const F = {
+                re: Float64Array.from(H),
+                im: new Float64Array(N * N)
+            };
+            core.fft2(F.re, F.im, N, N, false);
+            const rw = p.rw * prep.obj.B,
+                win = p.method === "filter" ? rw * rw : Infinity,
+                f = grid.f;
+            const mag = new Float64Array(N * N),
+                sensor = {
+                    re: new Float64Array(N * N),
+                    im: new Float64Array(N * N)
+                },
+                truth = win < Infinity ? {
+                    re: new Float64Array(N * N),
+                    im: new Float64Array(N * N)
+                } : spectra.Oh;
+            const cx = ((car.c[0] % N) + N) % N,
+                cy = ((car.c[1] % N) + N) % N;
+            for (let k = 0; k < N * N; k++) mag[k] = Math.hypot(F.re[k], F.im[k]);
+            F.re[0] -= A * A * N * N;
+            for (let y = 0; y < N; y++)
+                for (let x = 0; x < N; x++) {
+                    if (f[x] * f[x] + f[y] * f[y] > win) continue;
+                    const k = y * N + x,
+                        j = ((y + cy) % N) * N + (x + cx) % N;
+                    sensor.re[k] = F.re[j] / A;
+                    sensor.im[k] = F.im[j] / A;
+                    if (win < Infinity) {
+                        truth.re[k] = spectra.Oh.re[k];
+                        truth.im[k] = spectra.Oh.im[k];
+                    }
+                }
+            res = Object.assign({}, res, {
+                prep,
+                grid,
+                O,
+                obj: prep.obj,
+                meanI: prep.meanI,
+                B: prep.obj.B,
+                A,
+                ref,
+                car,
+                layout: HG.orderLayout(grid, p.lambda, car, prep.obj.B),
+                rw,
+                H,
+                Hs,
+                spectrum: core.fftshift2(mag, N, N)
+            });
+            specs = makeSpecs(sensor, truth, N);
+        } else {
+            specsOfRes();
+            res = Object.assign({}, res);
+            specs.of = res;
+        }
+        res.params = Object.assign({}, old, p);
+        live = refocus(p.zr, true);
+        res.recon = Object.assign({}, res.recon, {
+            corr: specs.corr
+        });
+        return same ? ["rec", "cut"] : (sameObject ? [] : ["obj"]).concat("holo", "spec", "rec", "cut", "sweep");
+    }
+
+
+
+    let focusT = 0;
+
+
+    function focusPath() {
+        const p = [
+            [0, 0],
+            [3, 1],
+            [4.4, 1],
+            [6, 1.5],
+            [6.3, 1.5],
+            [7.9, 1],
+            [9.3, 1],
+            [12.3, 0]
+        ];
+        return res.params.method === "direct" && res.layout.inline ? p.concat([
+            [15.3, -1],
+            [16.7, -1],
+            [18.3, -1.5],
+            [18.6, -1.5],
+            [23.6, 0]
+        ]) : p;
+    }
+
+    function focusAt(t) {
+        const p = focusPath(),
+            T = t % p[p.length - 1][0];
+        const i = p.findIndex((q) => q[0] > T);
+        const [t0, a] = p[i - 1], [t1, b] = p[i];
+        const x = (T - t0) / (t1 - t0);
+        return (a + (b - a) * x * x * (3 - 2 * x)) * res.params.z;
+    }
+
+    function showFocus() {
+        focusZr = focusAt(focusT);
+        live = refocus(focusZr, false);
+        setText("recBadge", "moving focus");
+        cv.rec.redraw();
+    }
+
+
+    function leaveFocus() {
+        focusLoop.stop();
+        if (!Number.isFinite(focusZr)) return false;
+        focusZr = NaN;
+        live = null;
+        return true;
+    }
+    const focusLoop = UI.createLoop((dt) => {
+        if (!res || !res.recon) return;
+        focusT += dt;
+        showFocus();
+    }, {
+        onChange: () => paintPlay()
+    });
+    const isGS = () => ctl.get().meth === "gs";
+
+    function paintPlay() {
+        const on = isGS() ? loop.isRunning() : focusLoop.isRunning();
+        $("playBtn").textContent = on ? "Pause" : "Start";
+        $("playBtn").setAttribute("aria-pressed", String(on));
+        $("focusBackBtn").disabled = isGS();
+    }
+    $("playBtn").addEventListener("click", () => {
+        if (isGS()) $("gsRun").click();
+        else focusLoop.toggle();
+    });
+    $("focusStepBtn").addEventListener("click", () => {
+        if (isGS()) return $("gsStep").click();
+        if (!res || !res.recon) return;
+        focusLoop.stop();
+        focusT += 0.25;
+        showFocus();
+    });
+    $("focusBackBtn").addEventListener("click", () => {
+        if (!leaveFocus()) return;
+        updateStatsRho();
+        cv.rec.redraw();
+    });
+
     function compute() {
         const s = ctl.get(),
             p = toParams(s);
-        const t0 = performance.now();
+        const t0 = performance.now(),
+            old = res;
         try {
-            res = HG.simulate(p, prep);
+
+            res = HG.simulate(p, prep, moving && old ? {
+                table: false,
+                sweep: false
+            } : {});
+            if (!res.table) res.table = old.table;
+            if (!res.sweep) res.sweep = old.sweep;
         } catch (err) {
             setText("computeStatus", "Error: " + (err && err.message || err));
             return;
         }
+        live = null;
         prep = res.prep;
         lastMs = performance.now() - t0;
         if (cutRow < 0 || cutRow >= p.N) cutRow = p.N / 2;
@@ -271,27 +579,36 @@
             resetGS(p);
         }
         updateText(s, p);
-        setText("computeStatus", "Computed in " + Math.round(lastMs) + " ms on a " + p.N + " × " + p.N + " sensor.");
+        paintPlay();
+        if (!moving) setText("computeStatus", "Computed in " + Math.round(lastMs) + " ms on a " + p.N + " × " + p.N + " sensor.");
     }
 
 
     function resetGS(p) {
-        const was = loop.running;
+        const was = loop.isRunning();
         loop.stop();
         gs = HG.gsFromParams(p || toParams(ctl.get()), prep).state;
         updateGSText();
         if (was && p && p.method === "gs") loop.start();
     }
-    const loop = UI.createLoop(() => {
+
+    let gsDue = 0;
+    const loop = UI.createLoop((dt) => {
         if (!gs) return;
         const target = ctl.get().gsn;
+        gsDue = Math.min(3, gsDue + dt * 25);
+        if (gsDue < 1) return;
         const t0 = performance.now();
-        while (gs.iter < target && performance.now() - t0 < 28) HG.gsStep(gs, 1, prep.obj);
+        while (gsDue >= 1 && gs.iter < target && performance.now() - t0 < 14) {
+            HG.gsStep(gs, 1, prep.obj);
+            gsDue--;
+        }
         if (gs.iter >= target) loop.stop();
         gsChanged();
     }, {
         onChange: (running) => {
             $("gsRun").textContent = running ? "Pause" : "Run";
+            paintPlay();
             updateGSText();
         }
     });
@@ -318,12 +635,12 @@
             eT = gs.truthErr[n - 1];
         setText("gsBadge", n + " iteration" + (n === 1 ? "" : "s"));
         setText("gsStatus", n ?
-            "Iteration " + n + ": E_M = " + fmt(eM, 3) + ", true error √(1 − ρ²) = " + fmt(eT, 3) + (loop.running ? " (running)" : "") + "." :
+            "Iteration " + n + ": E_M = " + fmt(eM, 3) + ", true error √(1 − ρ²) = " + fmt(eT, 3) + (loop.isRunning() ? " (running)" : "") + "." :
             "Ready: " + (gs.plane === "fourier" ? "Fourier-plane" : "sensor-plane (Fresnel)") + " intensity plus the object amplitude |o|. Press Run or Step.");
         if (descs.gs) descs.gs.update("Gerchberg–Saxton after " + n + " iterations: measurement-plane error " + fmt(eM, 3) + ", true error " + fmt(eT, 3) + ".");
     }
     $("gsRun").addEventListener("click", () => {
-        if (loop.running) {
+        if (loop.isRunning()) {
             loop.stop();
             return;
         }
@@ -513,13 +830,19 @@
             if (!gs) return null;
             const c = HG.correlation(gs.g, prep.obj);
             return {
+                n: res.grid.N,
+                dx: res.grid.dx,
                 u: HG.dephase(gs.g, c.phase),
                 truth: prep.obj,
                 rho: gs.iter ? c.rho : NaN,
                 label: "GS estimate, object plane"
             };
         }
+        if (live && live.truth) return live;
         return {
+            n: res.grid.N,
+            dx: res.grid.dx,
+            zr: res.params.zr,
             u: res.recon.object,
             truth: res.recon.truthObject,
             rho: res.recon.corr.rho,
@@ -645,35 +968,75 @@
     }
 
     function drawRecon(ctx, w, h) {
-        const r = currentRecon();
+        const r = Number.isFinite(focusZr) && live ? live : currentRecon();
         if (!r) return;
-        const g = res.grid,
-            mode = ctl.get().view;
-        const ap = ampPhase(r.u, g.N, mode);
+        const mode = ctl.get().view;
+        const ap = ampPhase(r.u, r.n, mode);
         maps.rec = drawMap(ctx, w, h, Object.assign({
             data: ap.data,
-            n: g.N,
-            ext: spatialExt(g.N, g.dx),
+            n: r.n,
+            ext: spatialExt(r.n, r.dx),
             xlabel: "x",
             ylabel: "y",
             unit: "mm",
-            overlay: cutOverlay
+            overlay: (c, map) => {
+                if (!Number.isFinite(focusZr)) cutOverlay(c, map);
+                if (Number.isFinite(r.zr)) distanceScale(c, map, r.zr);
+                else if (gs) tag(c, "round " + gs.iter, map.plot.x + 6, map.plot.y + 6);
+            }
         }, mapOpts(mode, truthScale())));
+    }
+
+
+    function distanceScale(c, map, zr) {
+        const P = map.plot,
+            z = res.params.z,
+            twin = zr < 0 || (res.params.method === "direct" && res.layout.inline);
+        const lo = twin ? -1.5 * z : 0,
+            hi = 1.5 * z;
+        const x0 = P.x + 26,
+            x1 = P.x + P.w - 18,
+            y = P.y + P.h - 14;
+        const X = (v) => x0 + (x1 - x0) * (v - lo) / (hi - lo);
+        c.fillStyle = tint(TH.background, 0.8);
+        c.fillRect(P.x, P.y + P.h - 40, P.w, 40);
+        c.strokeStyle = TH.textMuted;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(x0, y);
+        c.lineTo(x1, y);
+        c.font = FS + "px " + TH.font;
+        c.fillStyle = TH.textMuted;
+        c.textAlign = "center";
+        c.textBaseline = "alphabetic";
+        for (const [v, name] of [
+                [0, "camera"],
+                [z, "object"]
+            ].concat(twin ? [
+                [-z, "twin"]
+            ] : [])) {
+            c.moveTo(X(v), y - 5);
+            c.lineTo(X(v), y + 5);
+            c.fillText(name, X(v), y - 11);
+        }
+        c.stroke();
+        c.fillStyle = TH.marker;
+        c.fillRect(X(Math.max(lo, Math.min(hi, zr))) - 4, y - 4, 8, 8);
+        tag(c, "focus at " + (zr * 1e3).toFixed(1).replace("-", "−") + " mm", P.x + 6, P.y + 6);
     }
 
     function cutData() {
         const r = currentRecon();
         if (!r) return null;
-        const g = res.grid,
-            N = g.N,
+        const N = r.n,
             mode = ctl.get().view,
-            row = cutRow;
+            row = Math.min(N - 1, Math.round(cutRow * N / res.grid.N));
         const xs = [],
             ys = [],
             yt = [];
         for (let i = 0; i < N; i++) {
             const k = row * N + i;
-            xs.push((i - N / 2) * g.dx * 1e3);
+            xs.push((i - N / 2) * r.dx * 1e3);
             if (mode === "phase") {
                 const a = Math.hypot(r.u.re[k], r.u.im[k]),
                     at = Math.hypot(r.truth.re[k], r.truth.im[k]);
@@ -689,7 +1052,7 @@
             ys,
             yt,
             mode,
-            y: (row - N / 2) * g.dx
+            y: (row - N / 2) * r.dx
         };
     }
 
@@ -949,17 +1312,17 @@
         fillTable();
 
         setText("objBadge", s.view === "phase" ? "arg o" : "|o|");
-        setText("objCaption", "Ground truth: " + prep.obj.info + ", band-limited to |f| ≤ B = " + cpm(B) + ". Unit plane-wave illumination; " + (s.view === "phase" ? "phase masked where |o| < 5 % of max." : "amplitude in units of the illumination amplitude."));
+        setText("objCaption", "What the computer should find: " + prep.obj.info + ", band-limited to |f| ≤ B = " + cpm(B) + ". Unit plane-wave illumination; " + (s.view === "phase" ? "phase masked where |o| < 5 % of max." : "amplitude in units of the illumination amplitude."));
         setText("holoBadge", s.hview === "obj" ? "|O|² only" : "|O + R|²");
         setText("holoCaption", (s.hview === "obj" ?
                 "Intensity of the object wave alone, |O|², as a camera without a reference would record it. Its phase is gone." :
-                "Recorded hologram H = |O + R|²: a real, non-negative intensity per pixel (" + (p.fill > 0 ? "pixel fill " + p.fill.toFixed(2) : "point sampling") + (p.bits ? ", " + p.bits + "-bit" : ", unquantised") + "). The phase of O is encoded in the fringe positions.") +
+                "The raw picture from the camera, with stripes where the two beams overlap. Hologram H = |O + R|²: a real, non-negative intensity per pixel (" + (p.fill > 0 ? "pixel fill " + p.fill.toFixed(2) : "point sampling") + (p.bits ? ", " + p.bits + "-bit" : ", unquantised") + "). The phase of O is encoded in the fringe positions.") +
             (Number(s.zoom) > 1 ? " Centre " + (100 / Number(s.zoom)).toFixed(1) + " % of the sensor shown, nearest-pixel rendering." : ""));
         setText("recCaption", p.method === "gs" ?
-            "Gerchberg–Saxton estimate in the object plane (global phase aligned to the truth). Same colour scale as panel 1." :
-            "Back-propagated to z_r = " + fmt(p.zr * 1e3, 3) + " mm (" + (s.zr === 1 ? "the object plane" : s.zr.toFixed(2) + " z") + "); global phase aligned to the truth. Same colour scale as panel 1; values above it saturate.");
+            "Gerchberg–Saxton estimate in the object plane (global phase aligned to the truth). Same colour scale as panel 4." :
+            "The picture after tracing the light back from the camera. Shown at z_r = " + fmt(p.zr * 1e3, 3) + " mm (" + (s.zr === 1 ? "the object plane" : s.zr.toFixed(2) + " z") + "); global phase aligned to the truth. Same colour scale as panel 4; values above it saturate.");
         setText("cutBadge", "y = " + fmt((cutRow - p.N / 2) * p.dx * 1e3, 3) + " mm · " + (s.view === "phase" ? "phase" : "amplitude"));
-        setText("sweepCaption", "ρ of the Fourier-filtered off-axis reconstruction versus tilt along the " + (Number(s.az) === 45 ? "diagonal" : Number(s.az) === 90 ? "y axis" : "x axis") + " (same object and sensor, no quantisation). Markers: 3B (orders clear DC), f_N − B (+1 still inside the band), θ_max (2-px fringes). Click or use ←/→ to set θ.");
+        setText("sweepCaption", "How well the picture comes back for each tilt of the reference beam: 1 is perfect. ρ of the Fourier-filtered off-axis reconstruction versus tilt along the " + (Number(s.az) === 45 ? "diagonal" : Number(s.az) === 90 ? "y axis" : "x axis") + " (same object and sensor, no quantisation). Markers: 3B (orders clear DC), f_N − B (+1 still inside the band), θ_max (2-px fringes). Click or use ←/→ to set θ.");
 
         if (descs.obj) {
             descs.obj.update("Ground truth " + p.object + " object, bandwidth " + cpm(B) + ".");
@@ -1060,6 +1423,9 @@
         const pr = PRESETS[name];
         if (!pr) return;
         loop.stop();
+        leaveFocus();
+        clearTimeout(settle);
+        moving = false;
         cutRow = -1;
         ctl.set(Object.assign({}, DEFAULTS, pr.v));
         document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === name));
@@ -1071,6 +1437,7 @@
                 pending = 0;
             }
             compute();
+            resetGS();
             drawAll();
             if (!UI.prefersReducedMotion()) loop.start();
         }

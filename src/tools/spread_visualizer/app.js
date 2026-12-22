@@ -35,7 +35,7 @@ const SERIES = [{
     {
         key: "b",
         label: "Dataset B",
-        color: "#137a55",
+        color: "#0f6c4b",
         fill: "rgba(46, 110, 98, 0.14)"
     }
 ];
@@ -328,7 +328,7 @@ function refreshTheme() {
     const isDark = Boolean(palette.isDark);
     const seriesColors = {
         a: pick("gold", "#1f4fd1"),
-        b: pick("verdigris", "#137a55")
+        b: pick("verdigris", "#0f6c4b")
     };
 
     SERIES.forEach(series => {

@@ -8,59 +8,30 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('simulation dependencies load once, in order, only near the viewport', async ({ page }) => {
+test('the light simulation loads once, only near the viewport, with no library', async ({ page }) => {
   const requests = [];
-  await page.route('**/three.min.js', route => {
-    requests.push('three');
-    return route.fulfill({ contentType: 'application/javascript', body: 'window.THREE = {};' });
-  });
-  await page.route('**/ring-universe.js', route => {
-    requests.push('simulation');
-    return route.fulfill({ contentType: 'application/javascript', body: `
-      if (!window.THREE) throw new Error('Three.js must load first');
-      window.createRingUniverseSimulation = container => {
-        container.dataset.initialized = Number(container.dataset.initialized || 0) + 1;
-        return { dispose() {} };
-      };
-    ` });
+  page.on('request', request => {
+    if (/home-optics\.js|three/.test(request.url())) requests.push(new URL(request.url()).pathname);
   });
   await page.goto('/');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(requests).toEqual([]);
-  const simulation = page.locator('#threejs-container');
-  await simulation.scrollIntoViewIfNeeded();
-  await expect(simulation).toHaveAttribute('data-initialized', '1');
-  expect(requests).toEqual(['three', 'simulation']);
+  await page.locator('.hm-bench').scrollIntoViewIfNeeded();
+  await expect.poll(() => [...new Set(requests)]).toEqual(['/resources/home-optics.js']);
+  // The page asks for the script once, and its worker once more.
+  await expect(page.locator('.hm-bench')).toHaveClass(/is-live/, { timeout: 15000 });
+  const loaded = requests.length;
+  expect(loaded).toBeLessThanOrEqual(2);
   await page.locator('h1').scrollIntoViewIfNeeded();
-  await simulation.scrollIntoViewIfNeeded();
-  await expect(simulation).toHaveAttribute('data-initialized', '1');
-  expect(requests).toHaveLength(2);
-});
-
-test('failed simulation downloads offer a working retry', async ({ page }) => {
-  let attempts = 0;
-  await page.route('**/three.min.js', route => {
-    attempts++;
-    return attempts === 1 ? route.abort() : route.fulfill({
-      contentType: 'application/javascript', body: 'window.THREE = {};',
-    });
-  });
-  await page.route('**/ring-universe.js', route => route.fulfill({
-    contentType: 'application/javascript',
-    body: 'window.createRingUniverseSimulation = c => { c.dataset.initialized = "yes"; return {}; };',
-  }));
-  await page.goto('/');
-  await page.locator('#threejs-container').scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: 'Load interactive simulation' }).click();
-  await expect(page.locator('#threejs-container')).toHaveAttribute('data-initialized', 'yes');
-  expect(attempts).toBe(2);
+  await page.locator('.hm-bench').scrollIntoViewIfNeeded();
+  expect(requests).toHaveLength(loaded);
 });
 
 for (const width of [320, 390, 768]) {
   test(`simulation fits its content container at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
-    const layout = await page.locator('#threejs-container').evaluate(el => {
+    const layout = await page.locator('.hm-bench').evaluate(el => {
       const parent = el.parentElement;
       const rect = el.getBoundingClientRect();
       const outer = parent.getBoundingClientRect();

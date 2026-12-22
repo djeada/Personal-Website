@@ -27,8 +27,7 @@
     <meta content="Adam Djellouli" name="author" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="IE=edge" http-equiv="X-UA-Compatible" />
-    <link crossorigin="" href="https://fonts.googleapis.com" rel="preconnect" />
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" rel="stylesheet" />
     <link href="/favicon.ico" rel="icon" />
     <link href="/resources/brand/apple-touch-icon.png" rel="apple-touch-icon" />
@@ -62,6 +61,9 @@
     <meta content="https://adamdjellouli.com/resources/article-images/41d53327-71e1-4014-9a5c-531ee7a5548a-c31faf8dfa.webp" property="og:image" />
     <meta content="2026-10-30" property="article:modified_time" />
     <meta content="summary_large_image" name="twitter:card" />
+<link href="/resources/katex/katex.min.css" rel="stylesheet" data-math=""/>
+    <link as="font" crossorigin="" href="/resources/katex/fonts/KaTeX_Main-Regular.woff2" rel="preload" type="font/woff2"/>
+    <link as="font" crossorigin="" href="/resources/katex/fonts/KaTeX_Math-Italic.woff2" rel="preload" type="font/woff2"/>
 </head>
 
 <body>
@@ -108,20 +110,9 @@
         </ul>
     </nav>
     <main class="site-main" id="main-content" tabindex="-1">
-<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/databases_notes.html">Databases Notes</a></li><li>Distributed Databases</li><li><span aria-current="page">Consistent Hashing</span></li></ol></div>
+<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol><li><a href="/index.html">Home</a></li><li><a href="/articles/blog_1.html">Writing</a></li><li><a href="/articles/databases_notes.html">Database Notes: SQL, Indexes, Transactions, Scaling</a></li><li>Distributed Databases</li><li><span aria-current="page">Consistent Hashing</span></li></ol></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js" defer></script>
-    <script type="text/x-mathjax-config">
-        MathJax.Hub.Config({
-jax: ["input/TeX", "output/HTML-CSS"],
-extensions: ["tex2jax.js"],
-"HTML-CSS": { preferredFont: "TeX", availableFonts: ["STIX","TeX"] },
-tex2jax: { inlineMath: [ ["$", "$"], ["\\(", "\\)"] ], displayMath: [ ["$$","$$"], ["\\[", "\\]"] ], processEscapes: true, ignoreClass: "tex2jax_ignore|dno" },
-TeX: { noUndefined: { attributes: { mathcolor: "red", mathbackground: "#FFEEEE", mathsize: "90%" } } },
-messageStyle: "none"
-});
-</script>
-    <script async="" id="MathJax-script" src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-MML-AM_CHTML" type="text/javascript"></script>
     <div id="article-wrapper">
         <aside id="article-sidebar">
             <div class="collapsed" id="table-of-contents">
@@ -405,10 +396,10 @@ messageStyle: "none"
             <p>Imagine you're organizing books in a vast library with shelves arranged in a circle. Each book’s position is chosen by the first letter of its title, looping back to the beginning after <strong>Z</strong>. When you install a new shelf or remove one, you’d prefer not to reshuffle every book—only a small, predictable subset should move. <strong>Consistent hashing</strong> gives distributed computer systems that same flexibility: data can be spread across servers, yet when servers come or go only a fraction of keys are remapped.</p>
             <h2 id="the-hash-ring-concept">The Hash Ring Concept</h2>
             <p>Consistent hashing imagines the entire hash space as a circle.
-                For illustration, consider a 32-bit hash (0 → $2^{32} - 1$); after the last value the count “wraps” back to 0, so the ends meet like the edges of a clock dial.</p>
+                For illustration, consider a 32-bit hash (0 → <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2^{32} - 1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8974em;vertical-align:-0.0833em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">32</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>); after the last value the count “wraps” back to 0, so the ends meet like the edges of a clock dial.</p>
             <ul>
-                <li>The ring abstraction lets us reason in angles, but it really represents a modulo - $2^{32}$ number line.</li>
-                <li><strong>Data movement is proportional to the arc length</strong> affected—so scaling out (or shrinking) causes only <em>$O(k / n)$</em> re-shuffles instead of moving everything.</li>
+                <li>The ring abstraction lets us reason in angles, but it really represents a modulo - <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup></mrow><annotation encoding="application/x-tex">2^{32}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8141em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">32</span></span></span></span></span></span></span></span></span></span></span></span> number line.</li>
+                <li><strong>Data movement is proportional to the arc length</strong> affected—so scaling out (or shrinking) causes only <em><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false">(</mo><mi>k</mi><mi mathvariant="normal">/</mi><mi>n</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">O(k / n)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0315em;">k</span><span class="mord">/</span><span class="mord mathnormal">n</span><span class="mclose">)</span></span></span></span></em> re-shuffles instead of moving everything.</li>
                 <li>The same mechanism underpins virtual nodes (VNodes): each physical server advertises many points on the circle, smoothing load without changing the fundamental rules.</li>
             </ul>
             <h3 id="hash-ring-overview">Hash-ring overview</h3>
@@ -426,7 +417,7 @@ messageStyle: "none"
             </div>
             <ul>
                 <li>Every point on the circumference corresponds to a possible hash value.</li>
-                <li>Moving clockwise always increases the hash (mod $2^{32}$) and eventually loops back to 0 (0°).</li>
+                <li>Moving clockwise always increases the hash (mod <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup></mrow><annotation encoding="application/x-tex">2^{32}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8141em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">32</span></span></span></span></span></span></span></span></span></span></span></span>) and eventually loops back to 0 (0°).</li>
                 <li>A node owns the arc from the preceding node (exclusive) to its own position (inclusive). A key maps to the first node clockwise at or after its hash.</li>
             </ul>
             <h2 id="mapping-nodes-and-data-onto-the-ring">Mapping Nodes and Data onto the Ring</h2>

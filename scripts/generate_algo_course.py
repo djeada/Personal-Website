@@ -35,6 +35,7 @@ SRC_DIR = ROOT_DIR / "src"
 COURSE_ROOT = SRC_DIR / "courses" / "algorithms_and_data_structures"
 LESSONS_DIR = COURSE_ROOT / "lessons"
 COURSE_PAGE = COURSE_ROOT / "index.html"
+VIDEO_DATES = ROOT_DIR / "scripts/seo/video_dates.json"
 COURSE_PATH = "/courses/algorithms_and_data_structures/"
 COURSE_URL = f"{SITE_URL}{COURSE_PATH}"
 COURSES_URL = f"{SITE_URL}/core/courses"
@@ -945,6 +946,17 @@ def fetch_playlist() -> List[Video]:
     return videos
 
 
+def add_upload_dates(videos: List[Video]) -> None:
+    """The flat playlist has no dates, and without one a lesson gets no video markup."""
+    known = json.loads(VIDEO_DATES.read_text(encoding="utf-8"))
+    for video in videos:
+        video.upload_date = known.get(video.video_id) or video.upload_date
+        if not video.upload_date:
+            logging.warning(
+                "Add the upload date of %s to %s", video.video_id, VIDEO_DATES
+            )
+
+
 def _attr(tag: str, name: str) -> str:
     match = re.search(rf'\b{name}="([^"]*)"', tag)
     return html_mod.unescape(match.group(1)) if match else ""
@@ -1290,8 +1302,7 @@ def build_lesson_pages(lessons: List[Lesson]) -> None:
     <meta name="author" content="Adam Djellouli">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="/resources/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="{RESOURCE_PREFIX}resources/style.css">
     <link rel="preload" as="image" href="https://i.ytimg.com/vi/{video.video_id}/hqdefault.jpg">
@@ -1326,7 +1337,7 @@ def build_lesson_pages(lessons: List[Lesson]) -> None:
                 <button type="button" class="course-complete-button" data-course-complete="{lesson.number}" aria-pressed="false">
                     <span data-complete-label>Mark lesson complete</span>
                 </button>
-                <a href="https://www.youtube.com/watch?v={video.video_id}" target="_blank" rel="noopener" class="course-youtube-button">Watch on YouTube <span aria-hidden="true">↗</span></a>
+                <a href="https://www.youtube.com/watch?v={video.video_id}" target="_blank" rel="noopener" class="course-youtube-button">Watch on YouTube</a>
             </div>
             <p class="course-storage-note" data-course-storage-note hidden>Progress cannot be saved in this browser, so completed lessons will reset when you leave.</p>
 {_notes_html(lesson, lessons)}
@@ -1487,12 +1498,12 @@ def update_course_page(lessons: List[Lesson]) -> None:
     lessons_html = f"""
             <div class="course-overview-card" data-course-page="overview" data-lesson-total="{total}">
                 <div class="course-overview-copy">
-                    <span class="course-page-badge">Free video course · Python</span>
+                    <span class="course-page-badge">Free video course in Python</span>
                     <h2>Build the patterns behind coding interviews</h2>
                     <p>Every lesson pairs a video walkthrough with notes, the target complexity, and links to deeper articles.</p>
                     <div class="course-overview-actions">
-                        <a href="./lessons/{first.slug}.html" class="course-start-button" data-course-continue>Start lesson 1 <span aria-hidden="true">→</span></a>
-                        <a href="{PLAYLIST_URL}" class="course-playlist-link" target="_blank" rel="noopener">YouTube playlist <span aria-hidden="true">↗</span></a>
+                        <a href="./lessons/{first.slug}.html" class="course-start-button" data-course-continue>Start lesson 1</a>
+                        <a href="{PLAYLIST_URL}" class="course-playlist-link" target="_blank" rel="noopener">YouTube playlist</a>
                     </div>
                     <p class="course-storage-note" data-course-storage-note hidden>Progress cannot be saved in this browser, so it will reset when you leave.</p>
                 </div>
@@ -1505,7 +1516,7 @@ def update_course_page(lessons: List[Lesson]) -> None:
                 </div>
             </div>
             <section class="course-how" aria-labelledby="course-how-title">
-                <div class="course-section-heading"><span class="course-page-badge">A clear routine</span><h2 id="course-how-title">How to use this course</h2></div>
+                <div class="course-section-heading"><h2 id="course-how-title">How to use this course</h2></div>
                 <div class="course-how-grid">
                     <div><span>01</span><h3>Read the problem</h3><p>Each lesson opens with the task in one sentence. Sketch a solution and estimate its complexity first.</p></div>
                     <div><span>02</span><h3>Watch the walkthrough</h3><p>The video loads when you press play. Reveal the key idea in the notes if you get stuck.</p></div>
@@ -1513,7 +1524,7 @@ def update_course_page(lessons: List[Lesson]) -> None:
                 </div>
             </section>
             <section class="course-curriculum" aria-labelledby="curriculum-title">
-                <div class="course-section-heading"><span class="course-page-badge">Curriculum</span><h2 id="curriculum-title">Choose your next problem</h2><p>Start at lesson 1 for the full path, or filter by the pattern you want to practise.</p></div>
+                <div class="course-section-heading"><h2 id="curriculum-title">Choose your next problem</h2><p>Start at lesson 1 for the full path, or filter by the pattern you want to practise.</p></div>
                 <div class="course-discovery" role="search"><label for="course-search">Find a lesson</label><div class="course-search-wrap"><input id="course-search" type="search" placeholder="Search by problem, pattern or LeetCode number…" autocomplete="off"></div></div>
                 <div class="course-filters" role="group" aria-label="Filter lessons by pattern"><button type="button" class="course-filter is-active" data-course-filter="all">All lessons <span>{total}</span></button>{topic_filters}</div>
                 <p class="course-results" aria-live="polite"><strong data-course-result-count>{total}</strong> lessons shown</p>
@@ -1526,8 +1537,8 @@ def update_course_page(lessons: List[Lesson]) -> None:
                 <p>Try a different problem name, number, or pattern.</p>
             </div>
             <aside class="course-channel-card">
-                <div><span class="course-page-badge">Learn with Adam</span><h2>Prefer learning directly on YouTube?</h2><p>Open the complete playlist or visit the channel for more programming walkthroughs.</p></div>
-                <div class="course-overview-actions"><a href="{PLAYLIST_URL}" target="_blank" rel="noopener" class="course-youtube-primary">Play the full playlist</a><a href="{CHANNEL_URL}" target="_blank" rel="noopener" class="course-channel-link">Visit my channel <span aria-hidden="true">↗</span></a></div>
+                <div><h2>Prefer learning directly on YouTube?</h2><p>Open the complete playlist or visit the channel for more programming walkthroughs.</p></div>
+                <div class="course-overview-actions"><a href="{PLAYLIST_URL}" target="_blank" rel="noopener" class="course-youtube-primary">Play the full playlist</a><a href="{CHANNEL_URL}" target="_blank" rel="noopener" class="course-channel-link">Visit my channel</a></div>
             </aside>
             <script src="./course.js"></script>
 """
@@ -1583,6 +1594,7 @@ def main() -> None:
         logging.warning("Playlist returned 0 videos – skipping.")
         return
 
+    add_upload_dates(videos)
     lessons = build_lessons(videos)
     build_lesson_pages(lessons)
     update_course_page(lessons)

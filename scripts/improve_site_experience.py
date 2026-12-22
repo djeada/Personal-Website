@@ -16,7 +16,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1] / "src"
 TITLES = {
-    "tools/neural_oracle/index.html": "Outclick the Oracle | Adam Djellouli",
     "index.html": "Adam Djellouli — Free Programming Courses, Open-Source Tools & Videos",
     "core/tools.html": "Free Developer Tools & Interactive Visualizers",
     "articles/backend_engineers_guide/01_api_design/02_rest.html": "REST APIs: Principles, HTTP Methods, and Examples",
@@ -27,6 +26,26 @@ DESCRIPTIONS = {
     "index.html": "Software engineer in Berlin. Free programming courses, open-source tools and AI projects, 55 interactive browser labs, and short videos on algorithms and physics.",
     "core/tools.html": "Free browser tools for comparing text, working with matrices, and exploring algorithms, statistics, and physics through interactive visualizers.",
 }
+
+
+SEO_DATA = Path(__file__).resolve().parent / "seo"
+SUFFIX = " | Adam Djellouli"
+
+
+def load_seo_text():
+    """Search titles and descriptions live in scripts/seo/*.json."""
+    tools = json.loads((SEO_DATA / "tools.json").read_text(encoding="utf-8"))
+    for name, tool in tools.items():
+        relative = f"tools/{name}/index.html"
+        title = tool["title"]
+        TITLES[relative] = title + SUFFIX if len(title + SUFFIX) <= 65 else title
+        DESCRIPTIONS[relative] = tool["description"]
+    articles = json.loads((SEO_DATA / "articles.json").read_text(encoding="utf-8"))
+    for name, title in articles["titles"].items():
+        TITLES[f"articles/{name}.html"] = title
+
+
+load_seo_text()
 
 
 def label(path):
@@ -239,7 +258,7 @@ def enhance(text, path):
                 if len(parts) > 3:
                     crumbs.append(html.escape(label(Path(parts[-2]))))
         crumbs.append(
-            f'<span aria-current="page">{html.escape(TITLES.get(relative, page_heading(path)))}</span>'
+            f'<span aria-current="page">{html.escape(page_heading(path) if relative.startswith("tools/") else TITLES.get(relative, page_heading(path)))}</span>'
         )
         markup = (
             '<div class="breadcrumbs" role="navigation" aria-label="Breadcrumb"><ol>'

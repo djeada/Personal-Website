@@ -8,7 +8,9 @@ from typing import Dict, Optional
 INPUT_DIR = Path("../src/")
 OUTPUT_FILE = Path("../src/sitemap.xml")
 DOMAIN = "https://adamdjellouli.com/"
-EXCLUDE_PATTERN = re.compile(r"building_blocks|(^|/)google[0-9a-f]+\.html$")
+EXCLUDE_PATTERN = re.compile(
+    r"building_blocks|python_intro/runner|color_palette|(^|/)google[0-9a-f]+\.html$"
+)
 SKIP_CONTENT_PATTERN = re.compile(
     r'http-equiv="refresh"|<meta[^>]+name="robots"[^>]+noindex', re.IGNORECASE
 )

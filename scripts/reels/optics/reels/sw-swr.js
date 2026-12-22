@@ -30,7 +30,8 @@ function build() {
             { act: "click", target: '[data-preset="pec"]' },
             { act: "select", target: "#boundaryType", value: "custom" },
             { act: "set", target: "#rPhaseSlider", value: 180 },
-            { act: "set", target: "#rMagSlider", value: 0 }
+            { act: "set", target: "#rMagSlider", value: 0 },
+            { act: "click", target: "#startStopBtn" }
         ],
         captions: [
             { t: 0.4, end: 5.4, lines: ["A wave runs into", "a perfect <em>absorber</em>."], sub: "r = 0: nothing comes back" },

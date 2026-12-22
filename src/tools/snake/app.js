@@ -201,7 +201,10 @@
         const live = mode === "playing" || mode === "paused";
         const look = live ? engine.peek() : null;
         const adv = look && !look.fatal ? progress : 0;
-        const { x: fx, y: fy } = look ? look.dir : state.dir;
+        const {
+            x: fx,
+            y: fy
+        } = look ? look.dir : state.dir;
 
         drawnHead = {
             x: snake[0].x + fx * adv,
@@ -325,7 +328,7 @@
         const dt = Math.min(MAX_FRAME_MS, now - lastFrame);
         lastFrame = now;
         const interval = engine.speed();
-        // Keep input responsive when a turn needs to finish the current cell first.
+
         const boost = state.queue.length ? Math.max(TURN_BOOST, interval / MAX_TURN_STEP_MS) : 1;
         carry += dt * boost;
         while (carry >= interval && mode === "playing") {
@@ -442,7 +445,7 @@
         if (mode === "playing") {
             const blocked = progress > 0 && engine.peek().fatal;
             if (engine.turn(direction) && blocked && !engine.peek().fatal) {
-                // The head was waiting in place. Start the escape from that cell.
+
                 carry = 0;
                 progress = 0;
             }

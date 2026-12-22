@@ -488,6 +488,9 @@
         lamSlider: {
             unit: "nm"
         },
+        layerDSlider: {
+            label: "Thickness of the chosen layer (nm)"
+        },
         lminSlider: {
             unit: "nm"
         },
@@ -593,6 +596,60 @@
 
     let res = null;
 
+
+
+    function partialWaves(ms, lam, th, pol) {
+        const C = tf.complex,
+            one = C.cx(1, 0),
+            k0 = 2 * Math.PI / lam,
+            st = tf.normalizeStack(ms),
+            kx = st.n0 * Math.sin(th);
+        const N = [C.cx(st.n0, 0), ...st.layers.map((l) => l.N), st.Ns],
+            d = [0, ...st.layers.map((l) => l.d), 0];
+        const q = N.map((n) => tf.kzBranch(C.mul(n, n), kx)),
+            eta = N.map((n, j) => (pol === "p" ? C.div(C.mul(n, n), q[j]) : q[j]));
+        const last = N.length - 1,
+            across = q.map((v, j) => C.expi(C.scale(v, k0 * d[j])));
+        const rI = [],
+            back = new Array(last + 1);
+        back[last] = C.cx(0, 0);
+        let front = C.cx(0, 0);
+        const fronts = new Array(last + 1).fill(front);
+        for (let j = last - 1; j >= 0; j--) {
+            rI[j] = C.div(C.sub(eta[j], eta[j + 1]), C.add(eta[j], eta[j + 1]));
+            back[j] = C.div(C.add(rI[j], front), C.add(one, C.mul(rI[j], front)));
+            front = fronts[j] = C.mul(back[j], C.mul(across[j], across[j]));
+        }
+        const media = [];
+        let rear = one,
+            z0 = 0;
+        for (let j = 0; j <= last; j++) {
+            const fwd = j === 0 ? one : C.div(C.mul(rear, C.add(one, rI[j - 1])), C.add(one, C.mul(rI[j - 1], fronts[j])));
+            rear = C.mul(fwd, across[j]);
+            media.push({
+                z0,
+                z1: z0 + d[j],
+                kq: C.scale(q[j], k0),
+                fwd,
+                rear,
+                back: back[j]
+            });
+            z0 += d[j];
+        }
+        media[0].z0 = -Infinity;
+        media[last].z1 = Infinity;
+        return media;
+    }
+
+
+    function wavesAt(m, z, first) {
+        const C = tf.complex;
+        if (first) return [C.expi(C.scale(m.kq, z)), C.mul(m.back, C.expi(C.scale(m.kq, -z)))];
+        const f = C.mul(m.fwd, C.expi(C.scale(m.kq, z - m.z0)));
+        const b = m.z1 === Infinity ? C.cx(0, 0) : C.mul(C.mul(m.rear, m.back), C.expi(C.scale(m.kq, m.z1 - z)));
+        return [f, b];
+    }
+
     function modelStack() {
         return {
             n0: stack.n0,
@@ -609,6 +666,18 @@
         };
     }
     const polMix = (s, p, pol) => (pol === "s" ? s : pol === "p" ? p : 0.5 * (s + p));
+
+
+    const memo = {};
+
+    function remember(name, key, make) {
+        const k = JSON.stringify(key);
+        if (!memo[name] || memo[name].k !== k) memo[name] = {
+            k,
+            v: make()
+        };
+        return memo[name].v;
+    }
 
     function compute() {
         const c = ctl.get();
@@ -627,11 +696,12 @@
         };
         const NS = 601;
         const lams = core.linspace(lmin * NM, lmax * NM, NS);
-        const sp = tf.spectrum(ms, lams, th, {
+        const same = [ms, th, c.method, back];
+        const sp = remember("spectrum", [same, lmin, lmax], () => tf.spectrum(ms, lams, th, {
             method: c.method,
             back,
             compare: true
-        });
+        }));
         const lamNm = Array.from(lams, (l) => l / NM);
         const R = [],
             T = [],
@@ -669,23 +739,17 @@
             const Nd = 161,
                 dMax = c.scanMax * NM;
             const d = [],
-                Rsc = [],
-                XYZ = [];
+                Rsc = [];
             const COLNM = [];
             for (let l = 380; l <= 780; l += 10) COLNM.push(l);
-            for (let i = 0; i < Nd; i++) {
-                const di = dMax * i / (Nd - 1);
-                const st = {
-                    n0: ms.n0,
-                    ns: ms.ns,
-                    layers: ms.layers.map((L, j) => (j === li ? Object.assign({}, L, {
-                        d: di
-                    }) : L))
-                };
-                d.push(di / NM);
-                Rsc.push(tf.power(st, lam, th, pol, {
-                    method: c.method
-                }).R);
+            const withThickness = (di) => ({
+                n0: ms.n0,
+                ns: ms.ns,
+                layers: ms.layers.map((L, j) => (j === li ? Object.assign({}, L, {
+                    d: di
+                }) : L))
+            });
+            const colourAt = (st) => {
                 const cache = new Map();
                 for (const l of COLNM) cache.set(l, tf.power(st, l * NM, th, "u", {
                     method: c.method
@@ -695,7 +759,20 @@
                     const t = (nmv - lo) / 10;
                     return cache.get(lo) * (1 - t) + cache.get(lo + 10) * t;
                 };
-                XYZ.push(tf.colourOf(interp));
+                return tf.colourOf(interp);
+            };
+
+            const XYZ = remember("scanColours", [withThickness(0), li, th, c.method, dMax], () =>
+                Array.from({
+                    length: Nd
+                }, (_, i) => colourAt(withThickness(dMax * i / (Nd - 1)))));
+            for (let i = 0; i < Nd; i++) {
+                const di = dMax * i / (Nd - 1);
+                const st = withThickness(di);
+                d.push(di / NM);
+                Rsc.push(tf.power(st, lam, th, pol, {
+                    method: c.method
+                }).R);
             }
             const maxY = Math.max(1e-6, ...XYZ.map((x) => x.Y));
             const exposure = Math.min(50, 1 / maxY);
@@ -712,8 +789,8 @@
         const colPower = (nmv) => (back ? tf.withBackside(ms, nmv * NM, th, "u", back) : tf.power(ms, nmv * NM, th, "u", {
             method: c.method
         }));
-        const cR = tf.colourOf((nmv) => colPower(nmv).R);
-        const cT = tf.colourOf((nmv) => colPower(nmv).T);
+        const cR = remember("colourR", same, () => tf.colourOf((nmv) => colPower(nmv).R));
+        const cT = remember("colourT", same, () => tf.colourOf((nmv) => colPower(nmv).T));
         res = {
             c,
             pol,
@@ -733,7 +810,43 @@
             lmin,
             lmax,
             back,
-            ms
+            ms,
+            wave: sampleWaves(ms, lam, th, pol === "p" ? "p" : "s")
+        };
+    }
+
+
+    function sampleWaves(ms, lam, th, pol) {
+        const media = partialWaves(ms, lam, th, pol),
+            last = media.length - 1,
+            total = media[last].z0;
+        const stretch = Math.min(2, 1 / Math.max(0.1, Math.cos(th)));
+        const shown = Math.min(total, 4 * lam);
+        const zMin = -1.5 * stretch * lam / ms.n0,
+            zMax = shown + (shown < total ? 0 : lam / ms.ns.n);
+        const n = 700,
+            z = new Float64Array(n),
+            F = [new Float64Array(n), new Float64Array(n)],
+            B = [new Float64Array(n), new Float64Array(n)];
+        let j = 0,
+            peak = 0;
+        for (let i = 0; i < n; i++) {
+            const zi = zMin + (zMax - zMin) * i / (n - 1);
+            while (j < last && zi >= media[j].z1) j++;
+            const [f, b] = wavesAt(media[j], zi, j === 0);
+            z[i] = zi / NM;
+            [F[0][i], F[1][i], B[0][i], B[1][i]] = [f.re, f.im, b.re, b.im];
+            peak = Math.max(peak, Math.hypot(f.re, f.im), Math.hypot(b.re, b.im));
+        }
+        const r = media[0].back;
+        return {
+            z,
+            F,
+            B,
+            peak,
+            pol,
+            r: Math.hypot(r.re, r.im),
+            cut: shown < total
         };
     }
 
@@ -771,6 +884,146 @@
     const pct = (v) => (Math.abs(v) < 5e-12 ? (v = 0, "0.000 %") : Number.isFinite(v) ? (100 * v).toFixed(v > 0.9995 || v < 0.0005 ? 3 : 2) + " %" : "NaN");
     const polLabel = (p) => (p === "u" ? "unpolarised" : p + "-pol");
 
+    let wavePhase = 0;
+    const WAVE_COL = {
+        F: PAL.series[2],
+        B: PAL.series[3],
+        sum: PAL.series[4]
+    };
+    const wave = UI.setupCanvas($("waveCanvas"), {
+        aspect: 2.5,
+        minHeight: 330,
+        maxHeight: 400,
+        draw(ctx, w, h) {
+            ctx.fillStyle = PAL.background;
+            ctx.fillRect(0, 0, w, h);
+            if (!res) return;
+            const {
+                z,
+                F,
+                B,
+                peak,
+                r,
+                cut,
+                pol
+            } = res.wave;
+            const n = z.length,
+                x0 = 34,
+                x1 = w - 10,
+                top = 20,
+                bottom = h - 34,
+                head = 17,
+                laneH = (bottom - top) / 3;
+            const X = (v) => x0 + (x1 - x0) * (v - z[0]) / (z[n - 1] - z[0]);
+            const label = (s, x, y, align, color, bold) => {
+                ctx.font = (bold ? "600 " : "") + "12px " + PAL.font;
+                ctx.textAlign = align;
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = color;
+                ctx.fillText(s, x, y);
+            };
+
+            const nMax = Math.max(stack.n0, stack.ns, ...stack.layers.map((l) => l.n));
+            const band = (za, zb, idx, k, name) => {
+                const a = X(Math.max(z[0], za)),
+                    b = X(Math.min(z[n - 1], zb));
+                if (b <= a) return;
+                ctx.fillStyle = tint(PAL.text, 0.2 * Math.max(0, idx - 1) / Math.max(0.52, nMax - 1));
+                ctx.fillRect(a, top, b - a, bottom - top);
+                if (k > 0) {
+                    ctx.fillStyle = tint(PAL.series[4], 0.16);
+                    ctx.fillRect(a, top, b - a, bottom - top);
+                }
+                ctx.strokeStyle = PAL.gridStrong;
+                ctx.lineWidth = 1;
+                if (za > z[0]) {
+                    ctx.beginPath();
+                    ctx.moveTo(Math.round(a) + 0.5, top);
+                    ctx.lineTo(Math.round(a) + 0.5, bottom);
+                    ctx.stroke();
+                }
+                ctx.font = "12px " + PAL.font;
+                if (ctx.measureText(name).width < b - a - 4) label(name, (a + b) / 2, top - 9, "center", PAL.textMuted);
+            };
+            band(-Infinity, 0, stack.n0, 0, "n₀ = " + stack.n0);
+            let at = 0;
+            stack.layers.forEach((L) => {
+                band(at, at + L.d, L.n, L.k, L.name || "layer");
+                at += L.d;
+            });
+            band(at, Infinity, stack.ns, stack.ks, "substrate, n = " + stack.ns);
+
+            const c = Math.cos(wavePhase),
+                s = Math.sin(wavePhase);
+            const lane = (i, lim, re, im, color, title, value) => {
+                const y0 = top + i * laneH,
+                    mid = y0 + head + (laneH - head) / 2,
+                    k = (laneH - head) / 2 / lim;
+                ctx.strokeStyle = PAL.gridStrong;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x0, mid);
+                ctx.lineTo(x1, mid);
+                ctx.stroke();
+                const line = (fn, width, dash) => {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = width;
+                    ctx.setLineDash(dash);
+                    ctx.beginPath();
+                    for (let q = 0; q < n; q++) ctx.lineTo(X(z[q]), mid - k * fn(q));
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                };
+                if (i === 2) {
+                    line((q) => Math.hypot(re(q), im(q)), 1, [5, 4]);
+                    line((q) => -Math.hypot(re(q), im(q)), 1, [5, 4]);
+                }
+                line((q) => re(q) * c + im(q) * s, 2.5, []);
+                label(title, x0 + 4, y0 + 9, "left", color, true);
+                if (value) label(value, x1 - 4, y0 + 9, "right", PAL.text, true);
+                const unit = lim >= 2 ? 2 : 1;
+                for (const v of [unit, 0, -unit]) label(v < 0 ? "−" + unit : String(v), x0 - 6, mid - k * v, "right", PAL.textMuted);
+            };
+            const lim = Math.max(1.08, peak * 1.03);
+            const wide = w >= 520;
+            const power = 100 * r * r;
+            lane(0, lim, (q) => F[0][q], (q) => F[1][q], WAVE_COL.F, wide ? "Running forward →" : "Forward →", "");
+            lane(1, lim, (q) => B[0][q], (q) => B[1][q], WAVE_COL.B, wide ? "← Coming back" : "← Back",
+                (wide ? "reflected wave: height " + r.toFixed(3) + ", power " : "power ") + power.toFixed(2) + " %");
+            lane(2, Math.max(2.1, 2 * lim), (q) => F[0][q] + B[0][q], (q) => F[1][q] + B[1][q], WAVE_COL.sum, wide ? "Both together: the real field" : "Both together",
+                pol === "p" ? "p light, along the layers" : res.c.th > 0 ? "s light" : "");
+
+            const ticks = UI.niceTicks(z[0], z[n - 1], wide ? 8 : 4);
+            for (const t of ticks) {
+                ctx.strokeStyle = PAL.axis;
+                ctx.beginPath();
+                ctx.moveTo(X(t), bottom);
+                ctx.lineTo(X(t), bottom + 4);
+                ctx.stroke();
+                label(String(t).replace("-", "−"), X(t), bottom + 12, "center", PAL.textMuted);
+            }
+            label(cut ? "depth (nm); only the first part of the layer fits" : "depth (nm)", (x0 + x1) / 2, h - 8, "center", PAL.text);
+        }
+    });
+    const dWave = UI.describeCanvas(wave.canvas, "Waves in the stack", {
+        label: "Forward wave, returning wave and total field through the layers, animated"
+    });
+    const playBtn = $("playBtn");
+    const loop = UI.createLoop((dt) => {
+        wavePhase = (wavePhase + 2 * Math.PI * 0.5 * dt) % (2 * Math.PI);
+        wave.redraw();
+    }, {
+        onChange: (running) => {
+            playBtn.textContent = running ? "Pause" : "Start";
+            playBtn.setAttribute("aria-pressed", String(running));
+        }
+    });
+    playBtn.addEventListener("click", () => loop.toggle());
+    $("stepBtn").addEventListener("click", () => {
+        loop.stop();
+        wavePhase += Math.PI / 8;
+        wave.redraw();
+    });
     const spec = UI.setupCanvas($("specCanvas"), {
         aspect: 2.5,
         minHeight: 240,
@@ -1208,6 +1461,8 @@
         stack.layers.forEach((L, j) => row((j + 1) + ": " + (L.name || "layer"), pct(fr((f) => f.absorbed[j])), keys.map((k) => peakIn(fs[k], j + 1).toFixed(3)).join(" / ")));
         row("Transmitted into substrate (T)", pct(fr((f) => f.T)), keys.map((k) => peakIn(fs[k], stack.layers.length + 1).toFixed(3)).join(" / "));
 
+        $("waveBadge").textContent = "λ₀ = " + c.lam + " nm, θ₀ = " + c.th + "°";
+        dWave.update("At λ₀ = " + c.lam + " nm and θ₀ = " + c.th + "° the wave coming back from the stack has " + res.wave.r.toFixed(3) + " times the amplitude of the incoming wave, so " + pct(res.wave.r ** 2) + " of the " + res.wave.pol + " power is reflected by the films.");
         const warns = [];
         if (res.back && res.back.mode === "coherent") {
             const nsr = stack.ns,
@@ -1256,13 +1511,41 @@
 
     let pending = false;
 
+
+    const MAX_D = 1000,
+        layerD = $("layerDSlider");
+
+    function syncThickness() {
+        const L = stack.layers[Number($("scanLayer").value) || 0];
+        const off = !L || L.d > MAX_D;
+        layerD.disabled = off;
+        layerD.__opticsNum.input.disabled = off;
+        if (L && Math.abs(Number(layerD.value) - Math.min(MAX_D, L.d)) > 0.05) layerD.value = String(L.d);
+        $("layerDVal").textContent = L ? String(L.d) : "";
+        $("layerDNote").hidden = !off;
+        $("layerDNote").textContent = L ? "This layer is " + UI.formatSI(L.d * NM, "m", 3) + " thick. Edit it in the table." : "There are no films. Add a layer in the table first.";
+    }
+
+    function setThickness(d) {
+        const li = Number(ctl.get().scanL) || 0;
+        if (!stack.layers[li]) return;
+        stack.layers[li].d = d;
+        const inp = body.querySelector('input[data-field="d"][data-idx="' + li + '"]');
+        if (inp) inp.value = String(d);
+        updateQwot();
+        changed();
+    }
+    layerD.addEventListener("input", () => setThickness(Number(layerD.value)));
+
     function changed() {
+        if (url) syncThickness();
         if (url) url.update();
         if (pending) return;
         pending = true;
         requestAnimationFrame(() => {
             pending = false;
             compute();
+            wave.redraw();
             spec.redraw();
             ang.redraw();
             field.redraw();
@@ -1305,15 +1588,7 @@
     };
     drag(spec.canvas, () => specMap, (x) => setSlider("lamSlider", Math.round(x)));
     drag(ang.canvas, () => angMap, (x) => setSlider("thetaSlider", Math.min(89.5, Math.max(0, Math.round(x * 10) / 10))));
-    drag(scanCv.canvas, () => scanMap, (x) => {
-        const li = Number(ctl.get().scanL) || 0;
-        if (!stack.layers[li]) return;
-        stack.layers[li].d = Math.max(0, Math.round(x * 10) / 10);
-        const inp = body.querySelector('input[data-field="d"][data-idx="' + li + '"]');
-        if (inp) inp.value = String(stack.layers[li].d);
-        updateQwot();
-        changed();
-    });
+    drag(scanCv.canvas, () => scanMap, (x) => setThickness(Math.max(0, Math.round(x * 10) / 10)));
 
     UI.addExportBar($("exportHost"), {
         name: "thin-films",
@@ -1332,7 +1607,7 @@
             headers: ["lambda (nm)", "Rs", "Ts", "As", "Rp", "Tp", "Ap"],
             rows: res.lamNm.map((l, i) => [l, res.sp.Rs[i], res.sp.Ts[i], res.sp.As[i], res.sp.Rp[i], res.sp.Tp[i], res.sp.Ap[i]])
         }),
-        canvases: [spec.canvas, ang.canvas, field.canvas, scanCv.canvas],
+        canvases: [wave.canvas, spec.canvas, ang.canvas, field.canvas, scanCv.canvas],
         caption: () => "n0 = " + stack.n0 + " | " + stack.layers.map((l) => (l.name || "L") + " " + l.d + " nm (" + l.n + (l.k ? "+" + l.k + "i" : "") + ")").join(" | ") + " | ns = " + stack.ns + (stack.ks ? "+" + stack.ks + "i" : "") + "; θ0 = " + ctl.get().th + "°"
     });
 

@@ -45,7 +45,6 @@
     const sweepStatus = $("sweepStatus");
     const presetNote = $("presetNote");
     const levelsPanel = $("levelsPanel");
-    const cavityPanel = $("cavityPanel");
     const ro = (id) => $(id);
 
 
@@ -152,6 +151,8 @@
         };
         photons = [];
         sparks = [];
+        pumpDots = [];
+        outDots = [];
         pushSample(0);
     }
 
@@ -239,13 +240,13 @@
         const delay = r > 1 ? p.tau * Math.log(r / (r - 1)) : Infinity;
         switch (name) {
             case "below":
-                return "Expected: N rises to 0.6 N_th and the gain stays below the loss line. q stays at tens of photons (spontaneous emission only), and P_out is at the nanowatt level.";
+                return "A faint glow only. N rises to 0.6 of its threshold value N_th, and the gain stays below the loss line. q stays at tens of photons (spontaneous emission only), and P_out is at the nanowatt level.";
             case "at":
-                return "Expected: N creeps up to N_th over about 1 ms, with no spike. Near M = 1 the photon number grows very slowly, and the output stays orders of magnitude below the lasing level.";
+                return "On the edge. N creeps up to N_th over about 1 ms, with no spike. Near M = 1 the photon number grows very slowly, and the output stays orders of magnitude below the lasing level.";
             case "closed":
-                return "Expected: threshold drops to " + fmt(d.thresholdPumpPower, "W") + ". The cavity lases (P_circ → " + fmt(model.powers(p, model.steadyState(p).q).circulating, "W") + "), but P_out = 0 exactly because T₂ = 0.";
+                return "A mirror that lets nothing out. The threshold drops to " + fmt(d.thresholdPumpPower, "W") + ". The cavity lases (P_circ → " + fmt(model.powers(p, model.steadyState(p).q).circulating, "W") + "), but P_out = 0 exactly because T₂ = 0.";
             default:
-                return "Expected: first spike near t ≈ τ ln(r/(r−1)) = " + fmt(delay, "s") + ", then damped relaxation oscillations at f_R ≈ " + fmt(an.frequency, "Hz") + " decaying as e^(−t/" + fmt(1 / an.gamma, "s") + "). Gain clamps at g_th and P_out → " + fmt(pOut, "W") + ".";
+                return "A working laser. First spike near t ≈ τ ln(r/(r−1)) = " + fmt(delay, "s") + ", then damped relaxation oscillations at f_R ≈ " + fmt(an.frequency, "Hz") + " decaying as e^(−t/" + fmt(1 / an.gamma, "s") + "). Gain clamps at g_th and P_out → " + fmt(pOut, "W") + ".";
         }
     }
 
@@ -274,7 +275,17 @@
         if (!opts || !opts.silentUrl) url.update();
     }
 
-    presetButtons.forEach((btn) => btn.addEventListener("click", () => applyPreset(btn.dataset.preset)));
+    presetButtons.forEach((btn) => btn.addEventListener("click", () => {
+        applyPreset(btn.dataset.preset);
+
+        if (!UI.prefersReducedMotion()) loop.start();
+        else if (!loop.isRunning()) {
+            advance(plotWindow());
+            updateIllustration(1 / 30);
+            updateLiveReadouts();
+            drawAll();
+        }
+    }));
 
     const sliderKeys = {
         pump: (v) => {
@@ -336,8 +347,8 @@
 
     function applyLevelsVisibility() {
         levelsPanel.hidden = !showEnergyLevels.checked;
-        cavityPanel.classList.toggle("wide", !showEnergyLevels.checked);
-        cavityPlot.resize();
+        $("gainPanel").classList.toggle("wide", !showEnergyLevels.checked);
+        gainPlot.resize();
         if (!levelsPanel.hidden) levelsPlot.resize();
     }
 
@@ -346,7 +357,7 @@
         refreshModel();
         const d = derivedParams;
         qSteady = model.steadyState(params).q;
-        $("stat-pump").textContent = d.pumpRatio.toFixed(2) + " × P_th";
+        $("stat-pump").textContent = d.pumpRatio.toFixed(2) + " × threshold";
         $("stat-reflectivity").textContent = (cavity.R2 * 100).toFixed(1) + "%";
         $("stat-pout").textContent = fmt(model.powers(params, qSteady).output, "W");
         const regime = model.classify(params);
@@ -494,6 +505,8 @@
     const MAX_DOTS = 40;
     let photons = [];
     let sparks = [];
+    let pumpDots = [];
+    let outDots = [];
     const numAtoms = 12;
     let atoms = [];
     const rng = core.createRng ? core.createRng(1064) : null;
@@ -568,6 +581,43 @@
             }
         });
 
+
+        const emit = (perSecond) => {
+            const n = perSecond * wallDt;
+            return Math.floor(n) + (rand() < n % 1 ? 1 : 0);
+        };
+        for (let n = emit(Math.min(30, 7 * derivedParams.pumpRatio)); n > 0; n--) pumpDots.push({
+            x: gr.x0 + rand() * (gr.x1 - gr.x0),
+            y: 0,
+            depth: 0.25 + 0.5 * rand()
+        });
+        pumpDots.forEach((p) => {
+            p.y += 1.1 * wallDt;
+        });
+        pumpDots = pumpDots.filter((p) => p.y < p.depth);
+        for (let n = emit(14 * Math.min(1.2, state[0] / derivedParams.thresholdInversion)); n > 0; n--) {
+            const a = rand() * Math.PI * 2;
+            sparks.push({
+                x: gr.x0 + rand() * (gr.x1 - gr.x0),
+                y: 0.25 + rand() * 0.5,
+                vx: Math.cos(a),
+                vy: Math.sin(a),
+                life: 1
+            });
+        }
+        const steadyOut = model.powers(params, qSteady).output;
+        if (steadyOut > 1e-6) {
+            const level = model.powers(params, state[1]).output / steadyOut;
+            for (let n = emit(16 * Math.min(4, level)); n > 0; n--) outDots.push({
+                x: 0,
+                y: 0.38 + 0.24 * rand()
+            });
+        }
+        outDots.forEach((p) => {
+            p.x += 0.9 * wallDt;
+        });
+        outDots = outDots.filter((p) => p.x < 0.45);
+
         const speed = 0.9 * wallDt;
         photons = photons.filter((ph) => {
             ph.x += ph.dir * speed;
@@ -622,7 +672,7 @@
         setFont(ctx, 12);
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("L = " + (params.L * 100).toFixed(1) + " cm, T_rt = 2L/c = " + fmt(derivedParams.roundTripTime, "s"), (left + right) / 2, 24);
+        ctx.fillText("L = " + (params.L * 100).toFixed(1) + " cm, round trip " + fmt(derivedParams.roundTripTime, "s"), (left + right) / 2, 24);
 
 
         const gr = gainRegion();
@@ -636,32 +686,40 @@
         ctx.fillStyle = PAL.textMuted;
         setFont(ctx, 12);
         ctx.textBaseline = "top";
-        ctx.fillText("gain medium l_g = " + (params.gainLength * 100).toFixed(1) + " cm", (gx0 + gx1) / 2, bottom - 10);
+        ctx.fillText((narrow ? "crystal " : "gain medium (crystal), ") + (params.gainLength * 100).toFixed(1) + " cm", (gx0 + gx1) / 2, bottom - 10);
 
 
         const pw = model.powers(params, state[1]);
         if (pw.output > 1e-6) {
             const a = Math.min(1, Math.max(0.1, Math.log10(pw.output / 1e-6) / 6));
-            const grad = ctx.createLinearGradient(right, 0, w, 0);
-            grad.addColorStop(0, tint(COLORS.beam, a));
-            grad.addColorStop(1, tint(COLORS.beam, 0));
-            ctx.fillStyle = grad;
-            const bh = 6 + 16 * a;
+            const bh = 0.3 * (bottom - top);
+            ctx.fillStyle = tint(PAL.marker, 0.22 * a);
             ctx.fillRect(right + 4, midY - bh / 2, w - right - 4, bh);
         }
+        const dot = (x, y, radius, color) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+        };
+        outDots.forEach((p) => {
+            const px = right + 5 + p.x * span;
+            if (px < w - 3) dot(px, top + p.y * (bottom - top), 3, PAL.marker);
+        });
+        pumpDots.forEach((p) => dot(left + p.x * span, top - 12 + p.y * (bottom - top + 12), 2.5, PAL.series[6]));
         ctx.fillStyle = pw.output > 1e-6 ? COLORS.beam : PAL.textMuted;
         setFont(ctx, 12, 600);
         ctx.textAlign = "center";
         const outX = Math.min(w - 30, (right + w) / 2 + 4);
         ctx.textBaseline = "bottom";
-        ctx.fillText("P_out", outX, midY - 16);
+        ctx.fillText("output", outX, midY - 0.15 * (bottom - top) - 5);
         setFont(ctx, 12);
         ctx.textBaseline = "top";
-        ctx.fillText(params.R2 >= 1 ? "0" : fmt(pw.output, "W"), outX, midY + 16);
+        ctx.fillText(params.R2 >= 1 ? "0" : fmt(pw.output, "W"), outX, midY + 0.15 * (bottom - top) + 5);
 
 
         sparks.forEach((s) => {
-            ctx.fillStyle = tint(PAL.marker, 0.6 * s.life);
+            ctx.fillStyle = tint(PAL.series[3], 0.75 * s.life);
             ctx.beginPath();
             ctx.arc(left + s.x * span, top + s.y * (bottom - top), 2.5, 0, Math.PI * 2);
             ctx.fill();
@@ -768,7 +826,7 @@
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("pump R_p", 0, 0);
+        ctx.fillText("pump", 0, 0);
         ctx.restore();
         drawArrow(ctx, right - 16, yE2 + 3, right - 16, yE1 - 3, PAL.marker);
         ctx.fillStyle = PAL.marker;
@@ -790,7 +848,7 @@
         ctx.fillStyle = PAL.textMuted;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText("N/N_th = " + (state[0] / derivedParams.thresholdInversion).toFixed(3), left, h - 16);
+        ctx.fillText("inversion / threshold = " + (state[0] / derivedParams.thresholdInversion).toFixed(3), left, h - 16);
     }
 
 
@@ -930,7 +988,7 @@
             y: {
                 min: 0,
                 max: top,
-                label: "P_out",
+                label: "output",
                 unit: U.u
             },
             series: (xs) => [{
@@ -952,7 +1010,16 @@
         ctx.textAlign = "right";
         ctx.textBaseline = "top";
         const m = maps.out;
-        if (pSS > 0) ctx.fillText("steady state " + fmt(pSS, "W"), m.plot.x + m.plot.w - 6, Math.min(m.plot.y + m.plot.h - 16, m.yToPx(pSS * U.s) + 4));
+        if (pSS > 0) {
+            const text = "steady state " + fmt(pSS, "W"),
+                right = m.plot.x + m.plot.w - 6,
+                line = m.yToPx(pSS * U.s),
+                y = line + 18 > m.plot.y + m.plot.h ? line - 17 : line + 4;
+            ctx.fillStyle = tint(PAL.background, 0.75);
+            ctx.fillRect(right - ctx.measureText(text).width - 3, y - 1, ctx.measureText(text).width + 6, 14);
+            ctx.fillStyle = COLORS.analytic;
+            ctx.fillText(text, right, y);
+        }
     }
 
     function drawGain(ctx, w, h) {
@@ -1180,7 +1247,7 @@
 
 
     const cavityPlot = UI.setupCanvas($("cavityCanvas"), {
-        aspect: 2.1,
+        aspect: 1.7,
         minHeight: 230,
         maxHeight: 300,
         draw: drawCavity
@@ -1345,7 +1412,6 @@
     resetBtn.addEventListener("click", () => resetSimulation());
 
     function resetSimulation() {
-        loop.stop();
         loop.reset();
         refreshModel();
         resetState();

@@ -25,7 +25,7 @@
     const PRESETS = {
         slit100: {
             state: {},
-            note: "Acceptance case: 100 µm slit, λ = 550 nm, L = 1 m. Expect the first dark fringe at y₁ ≈ 5.50 mm (= λL/a) and a central maximum 11.0 mm wide that holds 90.3 % of the power."
+            note: "A 100 µm slit, λ = 550 nm, L = 1 m. Expect the first dark fringe at y₁ ≈ 5.50 mm (= λL/a) and a central maximum 11.0 mm wide that holds 90.3 % of the power."
         },
         circle100: {
             state: {
@@ -60,7 +60,7 @@
                 lam: 380,
                 L: 50
             },
-            note: "Audit case: a = 200 µm, λ = 380 nm, L = 50 mm gives N_F ≈ 0.53. Expect a warning, because the sinc² curve is not what a screen 50 mm away would show."
+            note: "a = 200 µm, λ = 380 nm, L = 50 mm gives a Fresnel number of about 0.53. Expect a warning, because the sinc² curve is not what a screen 50 mm away would show."
         }
     };
 
@@ -420,7 +420,7 @@
         ctx.fillStyle = C.textMuted;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(S.du.label + (S.du.unit ? " [" + S.du.unit + "]" : ""), P.x + P.w + 10, P.y + P.h + 6);
+        ctx.fillText(S.du.label + (S.du.unit ? " [" + S.du.unit + "]" : ""), P.x + P.w + 12, P.y + P.h + 20);
     }
 
     function drawCut(ctx, w, h) {
@@ -543,6 +543,88 @@
         });
     }
 
+
+    function amplitudeAt(xmm) {
+        const beta = Math.PI * S.params.size * Model.sinThetaFromY(xmm * 1e-3, S.params.L) / S.params.lambda;
+        if (Math.abs(beta) < 1e-6) return 1;
+        return S.type === "circular" ? 2 * Model.besselJ1(beta) / beta : Math.sin(beta) / beta;
+    }
+
+
+
+    const wave = {
+        key: "",
+        canvas: document.createElement("canvas")
+    };
+    const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+    function buildWaves(xs, h, g) {
+        const px = 1.5;
+        const nx = Math.ceil(xs / px),
+            ny = Math.ceil(h / px);
+        const amp = new Float32Array(nx * ny),
+            turn = new Uint8Array(nx * ny);
+        const cy = h / 2,
+            dist = xs - g.xa;
+
+        const slopes = new Float32Array(1201);
+        const slopeMax = 3 * g.half / dist;
+        for (let i = 0; i < slopes.length; i++) slopes[i] = amplitudeAt((i / 1200) * slopeMax * dist / g.half * S.Rmm);
+        const toTurn = 256 / g.lamPx;
+        for (let iy = 0; iy < ny; iy++) {
+            const y = Math.abs((iy + 0.5) * px - cy);
+            for (let ix = 0; ix < nx; ix++) {
+                const x = (ix + 0.5) * px - g.xa,
+                    i = iy * nx + ix;
+                if (x < 0) {
+                    amp[i] = 0.62 * smooth((g.half - y) / 4);
+                    turn[i] = Math.round(x * toTurn);
+                    continue;
+                }
+                const slope = x > 0 ? y / x : Infinity;
+                const a = slope < slopeMax ? slopes[Math.round((slope / slopeMax) * 1200)] : 0;
+                const r = Math.hypot(x, y);
+                const far = smooth((r / g.gap - 0.4) / 1.2);
+                const near = (1 - far) * smooth((g.gap / 2 - y) / 3 + 0.5);
+                const fromFar = far * Math.pow(Math.abs(a), 0.75);
+                amp[i] = Math.max(near, fromFar);
+                turn[i] = near > fromFar ? Math.round(x * toTurn) : Math.round(r * toTurn) + (a < 0 ? 128 : 0);
+            }
+        }
+        wave.canvas.width = nx;
+        wave.canvas.height = ny;
+        wave.amp = amp;
+        wave.turn = turn;
+        wave.image = wave.canvas.getContext("2d").createImageData(nx, ny);
+        const rgb = UI.wavelengthToRGB(S.s.lam);
+        const d = wave.image.data;
+        for (let i = 0; i < amp.length; i++) {
+            d[4 * i] = rgb[0];
+            d[4 * i + 1] = rgb[1];
+            d[4 * i + 2] = rgb[2];
+        }
+    }
+
+    function drawWaves(ctx, xs, h, g) {
+        const key = [xs, h, S.type, S.s.a, S.s.lam, S.s.L, S.R].join("|");
+        if (wave.key !== key) {
+            buildWaves(xs, h, g);
+            wave.key = key;
+        }
+        const {
+            amp,
+            turn,
+            image
+        } = wave;
+        const crest = new Float32Array(256);
+        for (let k = 0; k < 256; k++) crest[k] = 255 * Math.pow(0.5 + 0.5 * Math.cos((2 * Math.PI * k) / 256), 1.6);
+        const now = Math.round((phase / g.lamPx) * 256);
+        for (let i = 0; i < amp.length; i++) image.data[4 * i + 3] = amp[i] * crest[(turn[i] - now) & 255];
+        wave.canvas.getContext("2d").putImageData(image, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(wave.canvas, 0, 0, wave.canvas.width * 1.5, wave.canvas.height * 1.5);
+    }
+
     function drawSchematic(ctx, w, h) {
         if (!S) return;
         const fs = w < 420 ? 11 : 12;
@@ -552,43 +634,16 @@
             xs = Math.round(w * 0.8),
             cy = h / 2;
         const half = h * 0.42;
-        const gap = Math.max(10, Math.min(h * 0.32, 10 + Math.sqrt(S.s.a) * 3));
+        const gap = Math.min(h * 0.24, 6 + Math.sqrt(S.s.a) * 1.7);
         const col = UI.wavelengthToCSS(S.s.lam, 1);
-        const colA = (a) => UI.wavelengthToCSS(S.s.lam, a);
-        const lamPx = 14 * (S.s.lam / 550);
+        const lamPx = 16 * (S.s.lam / 550);
         const off = ((phase % lamPx) + lamPx) % lamPx;
-
-        ctx.lineWidth = 2;
-        for (let x = off; x < xa; x += lamPx) {
-            ctx.strokeStyle = colA(0.55);
-            ctx.beginPath();
-            ctx.moveTo(x, cy - half);
-            ctx.lineTo(x, cy + half);
-            ctx.stroke();
-        }
-
-        const dist = xs - xa;
-        const Iat = (phi) => {
-            const v = Math.tan(phi) * dist;
-            if (Math.abs(v) > half) return 0;
-            return probeValue((v / half) * S.Rmm, 0);
-        };
-        ctx.lineWidth = 1.6;
-        for (let r = off; r < dist; r += lamPx) {
-            if (r < 2) continue;
-            const segs = 48;
-            const phiMax = Math.PI / 2 - 0.05;
-            for (let k = 0; k < segs; k++) {
-                const p0 = -phiMax + (2 * phiMax * k) / segs,
-                    p1 = p0 + (2 * phiMax) / segs;
-                const I = Iat((p0 + p1) / 2);
-                if (I < 0.004) continue;
-                ctx.strokeStyle = colA(Math.min(0.9, 0.15 + 0.85 * Math.sqrt(I)));
-                ctx.beginPath();
-                ctx.arc(xa, cy, r, p0, p1);
-                ctx.stroke();
-            }
-        }
+        drawWaves(ctx, xs, h, {
+            xa,
+            half,
+            gap,
+            lamPx
+        });
 
         if (S.s.wav) {
             ctx.lineWidth = 1;
@@ -613,16 +668,20 @@
         ctx.fillRect(xa - 4, 0, 8, cy - gap / 2);
         ctx.fillRect(xa - 4, cy + gap / 2, 8, h - cy - gap / 2);
 
-        ctx.fillStyle = tint(C.axis, 0.32);
-        ctx.fillRect(xs, cy - half, 4, 2 * half);
-        const prof = Math.max(20, w - xs - 14);
+        ctx.fillStyle = tint(C.axis, 0.2);
+        ctx.fillRect(xs, cy - half, 7, 2 * half);
+        for (let y = -half; y < half; y += 1) {
+            ctx.fillStyle = UI.wavelengthToCSS(S.s.lam, Math.sqrt(probeValue(((y + 0.5) / half) * S.Rmm, 0)));
+            ctx.fillRect(xs, cy + y, 7, 1);
+        }
+        const prof = Math.max(20, w - xs - 19);
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         for (let i = 0; i <= 160; i++) {
             const v = -half + (2 * half * i) / 160;
             const I = probeValue((v / half) * S.Rmm, 0);
-            const x = xs + 6 + prof * I,
+            const x = xs + 11 + prof * I,
                 y = cy + v;
             if (i === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
@@ -647,17 +706,22 @@
             ctx.font = fs + "px " + C.font;
             ctx.textAlign = "left";
             ctx.textBaseline = "bottom";
-            ctx.fillText("θ₁ = " + (S.mins[0].theta * 1e3).toPrecision(3) + " mrad", xa + 12, cy - 4);
+            const label = "First dark angle θ₁ = " + (S.mins[0].theta * 1e3).toPrecision(3) + " mrad";
+            ctx.textAlign = "right";
+            ctx.fillText(label, xs - 6, fs + 8);
         }
 
         ctx.font = fs + "px " + C.font;
         ctx.fillStyle = C.textMuted;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText("NOT TO SCALE", 8, 6);
+        ctx.fillStyle = tint(C.background, 0.8);
+        ctx.fillRect(0, 0, xa - 4, fs * 2 + 14);
+        ctx.fillStyle = C.textMuted;
+        ctx.fillText("Not to scale", 8, 6);
         ctx.textBaseline = "bottom";
         ctx.fillStyle = C.text;
-        ctx.fillText((S.type === "circular" ? "D = " : "a = ") + S.s.a + " µm", Math.max(4, xa - 40), h - 4);
+        ctx.fillText((S.type === "circular" ? "D = " : "a = ") + S.s.a + " µm", xa + 10, h - 4);
         ctx.textAlign = "right";
         ctx.fillText("L = " + core.formatSI(S.params.L, "m", 3), xs + 2, h - 4);
         ctx.textAlign = "left";
@@ -684,9 +748,9 @@
         draw: drawPower
     });
     const schH = UI.setupCanvas(schCanvas, {
-        aspect: 1.9,
-        minHeight: 200,
-        maxHeight: 360,
+        aspect: 1.2,
+        minHeight: 260,
+        maxHeight: 520,
         draw: drawSchematic
     });
 
@@ -802,13 +866,13 @@
             warn.innerHTML = "<strong>" + (S.regime === "fresnel" ? "Far-field model not valid" : "Far-field model only approximate") +
                 ":</strong> Fresnel number N<sub>F</sub> = b²/(λL) = " + S.nf.toPrecision(3) + " (b = " + (circ ? "D" : "a") + "/2 = " +
                 (s.a / 2) + " µm). Fraunhofer theory needs N<sub>F</sub> ≪ 1; at this distance the screen shows a near-field (Fresnel) pattern " +
-                "that differs from the curves below. Increase L or reduce the aperture, or compute the near field with the " +
+                "that differs from the curves above. Increase L or reduce the aperture, or compute the near field with the " +
                 '<a href="../aperture_propagation/">aperture propagation (numerical Fresnel) tool</a>.';
         } else {
             warn.hidden = true;
             warn.textContent = "";
         }
-        const badge = S.regime === "fraunhofer" ? "Fraunhofer, N_F = " + S.nf.toExponential(1) : "outside Fraunhofer regime";
+        const badge = S.regime === "fraunhofer" ? "far field, Fresnel no. " + S.nf.toExponential(1) : "far-field model not reliable";
         $("detBadge").textContent = badge;
         $("cutBadge").textContent = (S.s.norm === "peak" ? "peak-normalized" : S.s.norm === "power" ? "power-normalized" : "absolute") + ", " + scaleText();
 
@@ -850,7 +914,7 @@
 
     const startBtn = $("startStopBtn");
     const loop = UI.createLoop((dt) => {
-        phase += 40 * dt;
+        phase += 32 * dt;
         schH.redraw();
     }, {
         onChange: (running) => {

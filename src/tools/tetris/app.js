@@ -577,7 +577,7 @@
             y: e.clientY,
             startX: e.clientX,
             startY: e.clientY,
-            t: performance.now(),
+            t: e.timeStamp,
             moved: 0,
             soft: 0
         };
@@ -607,7 +607,7 @@
         const t = touch;
         touch = null;
         if (e.type === "pointercancel" || mode !== "playing") return;
-        const dt = performance.now() - t.t;
+        const dt = e.timeStamp - t.t;
         const totalX = e.clientX - t.startX;
         const totalY = e.clientY - t.startY;
         const cellPx = board.getBoundingClientRect().width / W;

@@ -1,33 +1,3 @@
-/*
- * Graph Algorithm Visualization
- *
- * The maze is generated from a seed (mulberry32), so the same seed, size and wall
- * density always give the same grid, and switching algorithm keeps the maze.
- *
- * URL parameters (all optional; cells are written row,col and counted from 0):
- *   algo=bfs            dfs | bfs | dijkstra | astar | multi (multi-source BFS) | islands
- *                       | zeroone (0-1 BFS: open cells cost 0, breaking a wall costs 1)
- *   size=15             grid size, 5..50
- *   density=25          wall (water) density in percent, 0..70
- *   mud=20              mud density in percent of the open cells, 0..50. Mud is
- *                       placed in puddles from the same seed; stepping into mud
- *                       costs 5 for Dijkstra and A*, while BFS and DFS ignore cost
- *   seed=7              maze seed, a positive integer
- *   start=0,0           start cell (also the default single source)
- *   end=14,14           target cell
- *   sources=0,0;7,3     multi-source BFS sources (replaces the default start source)
- *   distances=1         show distance numbers on visited cells (grids up to 20)
- *   speed=5             animation speed, 1..10
- *   grid=0              hide grid lines
- *   click=sources       what a canvas click places: walls | mud | sources
- * With algo=islands and no size or density, the grid defaults to 12 x 12 at 55%.
- *
- * For recorders: #maze-canvas carries data-state (idle | running | paused | done),
- * data-algorithm, data-visited, data-path-length, data-path-cost, data-level and data-islands;
- * #search-status carries the same data-state and a one-line description of the
- * last step. window.GraphsDebug.snapshot() returns the whole grid as plain data.
- */
-
 const fallbackPalette = {
     canvas: "#ffffff",
     panel2: "#eef1f5",
@@ -38,9 +8,9 @@ const fallbackPalette = {
     ink3: "#5b6676",
     gold: "#1f4fd1",
     onGold: "#ffffff",
-    verdigris: "#137a55",
+    verdigris: "#0f6c4b",
     moon: "#6d4fd0",
-    ember: "#b25a0c",
+    ember: "#9c4c08",
     rose: "#c23b3b",
     isDark: false
 };
@@ -177,7 +147,7 @@ document.addEventListener("DOMContentLoaded", function() {
         "zeroone": "0-1 BFS: open cells cost 0, walls cost 1"
     };
 
-    // Modes with a natural "level" boundary get the Step level / Step island button.
+
     const boundaryLabels = {
         "bfs": "Step level",
         "multi": "Step level",
@@ -248,8 +218,8 @@ document.addEventListener("DOMContentLoaded", function() {
         const extent = cellSize * visualizer.gridSize;
         const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
 
-        // The bitmap matches the grid exactly, so there is no dead strip on the right
-        // or bottom, and it is drawn at device resolution so the numbers stay sharp.
+
+
         mazeCanvas.width = Math.round(extent * dpr);
         mazeCanvas.height = Math.round(extent * dpr);
         mazeCanvas.style.width = `${extent}px`;
@@ -387,7 +357,9 @@ document.addEventListener("DOMContentLoaded", function() {
             this.startPref = null;
             this.endPref = null;
             this.sourcePrefs = null;
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
             this.updateDensityLabel();
             this.updateAlgorithmName();
             this.updateModeUI();
@@ -409,10 +381,13 @@ document.addEventListener("DOMContentLoaded", function() {
             if (levelStat) levelStat.hidden = mode !== "multi";
             if (islandsStat) islandsStat.hidden = mode !== "islands";
             if (pathCostStat) pathCostStat.hidden = !PATH_MODES.includes(mode);
-            // Walls and mud can be painted in every path mode; sources only exist in multi-source BFS.
+
             if (clickModeCard) clickModeCard.hidden = mode === "islands";
-            // Sources only exist in multi-source BFS; 0-1 BFS gives mud no meaning.
-            const offered = { sources: mode === "multi", mud: mode !== "zeroone" };
+
+            const offered = {
+                sources: mode === "multi",
+                mud: mode !== "zeroone"
+            };
             clickModeInputs.forEach((input) => {
                 if (!(input.value in offered)) return;
                 input.closest("label").hidden = !offered[input.value];
@@ -545,9 +520,9 @@ document.addEventListener("DOMContentLoaded", function() {
             this.placeMud();
         }
 
-        // Mud comes in puddles: pick a random open cell, grow it into 3 to 8 cells by
-        // random adjacent steps, repeat until the requested share of open cells is mud.
-        // It has its own random stream, so the walls of a seed never depend on the mud.
+
+
+
         placeMud() {
             if (!this.mudDensity) return;
             const random = mulberry32(Math.imul(this.seed, 0x9E3779B1) ^ 0x5BD1E995);
@@ -580,16 +555,19 @@ document.addEventListener("DOMContentLoaded", function() {
             return this.maze.some((row) => row.some((cell) => !cell.wall && cell.cost > 1));
         }
 
-        // What it costs to step into a cell. Dijkstra and A* read it; 0-1 BFS has its
-        // own rule (open cells 0, walls 1), and BFS and DFS ignore cost while searching.
+
+
         stepCost(cell) {
             if (this.mode() === "zeroone") return cell.wall ? 1 : 0;
             return cell.cost || 1;
         }
 
-        // Every in-bounds neighbour, walls included (0-1 BFS can break through them).
+
         allNeighbors(cell) {
-            const { x, y } = cell;
+            const {
+                x,
+                y
+            } = cell;
             const out = [];
             if (y > 0) out.push(this.maze[y - 1][x]);
             if (x < this.gridSize - 1) out.push(this.maze[y][x + 1]);
@@ -598,14 +576,13 @@ document.addEventListener("DOMContentLoaded", function() {
             return out;
         }
 
-        // The deque strip under the grid: front on the left. Long deques show their
-        // first and last entries around a "+N" gap, so both ends stay visible.
+
+
         renderDeque() {
             if (!dequeList) return;
             const items = this.deque || [];
             const fresh = this.dequeNew || new Set();
-            const shown = items.length <= DEQUE_SHOWN ? items :
-                [...items.slice(0, DEQUE_SHOWN - 5), null, ...items.slice(items.length - 4)];
+            const shown = items.length <= DEQUE_SHOWN ? items : [...items.slice(0, DEQUE_SHOWN - 5), null, ...items.slice(items.length - 4)];
             const nodes = shown.map((entry) => {
                 const li = document.createElement("li");
                 if (!entry) {
@@ -634,7 +611,7 @@ document.addEventListener("DOMContentLoaded", function() {
             mazeCanvas.dataset.deque = String(items.length);
         }
 
-        // The cost of the current path: the sum of the cells it steps into (the start is free).
+
         pathCost(path = this.path) {
             let total = 0;
             for (let k = 1; k < path.length; k++) total += this.stepCost(path[k]);
@@ -651,8 +628,8 @@ document.addEventListener("DOMContentLoaded", function() {
             return algorithmSelect.options[algorithmSelect.selectedIndex].value;
         }
 
-        // Every run gets an id; a loop from an earlier run sees a newer id and stops,
-        // so a quick Reset + Start can never leave two searches drawing at once.
+
+
         isActive(run) {
             return this.searchingInProgress && this.runId === run;
         }
@@ -695,7 +672,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         async startSearch(options = {}) {
             if (this.searchingInProgress) {
-                // Start while stepping switches the paused run to continuous play.
+
                 if (!options.step) {
                     this.stepMode = false;
                     this.runUntilBoundary = false;
@@ -780,7 +757,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 const length = this.path.length - 1;
                 this.setStatus(`Done. 0-1 BFS breaks through ${broken} wall${broken === 1 ? "" : "s"}: cost ${broken}, ${length} step${length === 1 ? "" : "s"}.`);
             } else if (this.path.length > 0 && this.hasMud()) {
-                // On a weighted grid, say which quantity each algorithm minimised.
+
                 const length = this.path.length - 1;
                 const notes = {
                     dfs: "a path, not the cheapest or the shortest",
@@ -815,8 +792,8 @@ document.addEventListener("DOMContentLoaded", function() {
             }
         }
 
-        // Reset clears the search and rebuilds the maze from the current seed, which
-        // also discards hand-drawn walls. "New maze" is the way to get a fresh one.
+
+
         resetMaze(options = {}) {
             this.stopSearch();
             this.startTime = null;
@@ -839,14 +816,18 @@ document.addEventListener("DOMContentLoaded", function() {
         newMaze() {
             this.seed = this.seed >= 2147483646 ? 1 : this.seed + 1;
             if (seedInput) seedInput.value = this.seed;
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
             showToast(`New maze, seed ${this.seed}`, "info");
         }
 
         handleSeedChange() {
             this.seed = clampInt(seedInput.value, 1, 2147483646, this.seed);
             seedInput.value = this.seed;
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
         }
 
         stepSearch() {
@@ -856,7 +837,9 @@ document.addEventListener("DOMContentLoaded", function() {
                 this.paused = false;
                 this.setRunState("running");
             } else {
-                this.startSearch({ step: true });
+                this.startSearch({
+                    step: true
+                });
             }
         }
 
@@ -867,7 +850,10 @@ document.addEventListener("DOMContentLoaded", function() {
                 this.paused = false;
                 this.setRunState("running");
             } else {
-                this.startSearch({ step: true, untilBoundary: true });
+                this.startSearch({
+                    step: true,
+                    untilBoundary: true
+                });
             }
         }
 
@@ -875,7 +861,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this.stopSearch();
             this.updateAlgorithmName();
             this.updateModeUI();
-            // The maze stays exactly as it is; only the search state is cleared.
+
             this.startTime = null;
             this.clearSearchState();
             this.setRunState("idle");
@@ -903,20 +889,26 @@ document.addEventListener("DOMContentLoaded", function() {
             const size = clampInt(gridSizeInput.value, 5, 50, null);
             if (size === null) return;
             this.gridSize = size;
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
             setCanvasSize();
         }
 
         handleWallDensityChange() {
             this.wallDensity = clampInt(wallDensityInput.value, 0, MAX_DENSITY, DEFAULT_WALL_DENSITY);
             this.updateDensityLabel();
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
         }
 
         handleMudDensityChange() {
             this.mudDensity = clampInt(mudDensityInput.value, 0, MAX_MUD_DENSITY, DEFAULT_MUD_DENSITY);
             this.updateDensityLabel();
-            this.resetMaze({ quiet: true });
+            this.resetMaze({
+                quiet: true
+            });
             this.updateModeUI();
         }
 
@@ -969,7 +961,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     showToast("Reset or let the run finish before painting mud", "warning");
                     return;
                 }
-                // Painting over a wall turns it into mud; painting mud again clears it.
+
                 const mud = cell.wall || cell.cost === 1;
                 cell.wall = false;
                 cell.cost = mud ? MUD_COST : 1;
@@ -984,8 +976,8 @@ document.addEventListener("DOMContentLoaded", function() {
             this.drawMaze();
         }
 
-        // One checkpoint per algorithm step. "boundary" marks the last step of a BFS
-        // level (or of an island's flood), where Step level stops.
+
+
         async delay(run, boundary = false) {
             this.updateStats();
             this.drawMaze();
@@ -1034,9 +1026,9 @@ document.addEventListener("DOMContentLoaded", function() {
             this.closedSet.push(cell);
         }
 
-        // Iterative DFS with an explicit stack of (cell, neighbour iterator) frames.
-        // Each step either goes one cell deeper or pops a dead end (backtracks), so the
-        // stack is always the current path from the start. O(V + E) overall.
+
+
+
         async depthFirstSearch(run) {
             const frame = (cell) => ({
                 cell,
@@ -1118,7 +1110,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 let pushed = 0;
                 for (let neighbor of neighbors) {
                     if (!neighbor.visited) {
-                        // Mark when you push: a cell enters the queue at most once.
+
                         neighbor.visited = true;
                         neighbor.frontier = true;
                         neighbor.distance = current.distance + 1;
@@ -1134,8 +1126,8 @@ document.addEventListener("DOMContentLoaded", function() {
             }
         }
 
-        // Rotting-oranges style BFS: every source starts in the queue at level 0 and
-        // each level is processed as a block whose size is read before it starts.
+
+
         async multiSourceBFS(run) {
             const queue = this.getSources();
             let head = 0;
@@ -1174,8 +1166,8 @@ document.addEventListener("DOMContentLoaded", function() {
             this.level = level;
         }
 
-        // Number of Islands: scan row by row; every unvisited land cell starts a new
-        // island, which is flooded with BFS and coloured before the scan moves on.
+
+
         async countIslands(run) {
             for (let i = 0; i < this.gridSize; i++) {
                 for (let j = 0; j < this.gridSize; j++) {
@@ -1227,12 +1219,15 @@ document.addEventListener("DOMContentLoaded", function() {
             this.scanCell = null;
         }
 
-        // 0-1 BFS (Minimum Obstacle Removal): moving into an open cell costs 0 and
-        // breaking into a wall costs 1. A 0-cost move goes to the front of the deque,
-        // a 1-cost move to the back, so the deque stays sorted by cost without a heap.
-        // An entry whose cell was finished cheaper in the meantime is stale and skipped.
+
+
+
+
         async zeroOneBFS(run) {
-            const deque = [{ cell: this.startNode, d: 0 }];
+            const deque = [{
+                cell: this.startNode,
+                d: 0
+            }];
             this.deque = deque;
             this.dequeNew = new Set(deque);
             this.startNode.distance = 0;
@@ -1271,7 +1266,10 @@ document.addEventListener("DOMContentLoaded", function() {
                     next.previous = cell;
                     next.visited = true;
                     next.frontier = true;
-                    const item = { cell: next, d };
+                    const item = {
+                        cell: next,
+                        d
+                    };
                     if (weight === 0) {
                         deque.unshift(item);
                         front += 1;
@@ -1316,7 +1314,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 let improved = 0;
                 for (let neighbor of neighbors) {
                     if (!neighbor.visited) {
-                        // Stepping into a cell costs that cell's weight: 1, or 5 for mud.
+
                         const alt = current.distance + this.stepCost(neighbor);
                         if (alt < neighbor.distance) {
                             neighbor.distance = alt;
@@ -1421,7 +1419,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 mud: p.ember,
                 ink: p.ink,
                 onSolid: p.isDark ? p.canvas : "#ffffff",
-                // Land is neutral grey and water is the accent, so islands use the other hues.
+
                 islands: [p.verdigris, p.ember, p.moon, p.rose]
             };
         }
@@ -1451,11 +1449,20 @@ document.addEventListener("DOMContentLoaded", function() {
                 ctx.fillRect(cell.x * cs + pad, cell.y * cs + pad, cs - pad * 2, cs - pad * 2);
                 ctx.globalAlpha = 1;
             };
-            // Mud: a brown fill (the ember hue pulled toward the ink) with three square
-            // specks, so it reads as terrain and never as a wall, a visited cell or the path.
+
+
             const speck = Math.max(2, Math.round(cs * 0.11));
-            const specks = [[0.24, 0.28], [0.6, 0.2], [0.42, 0.64], [0.7, 0.62]];
-            const drawSpecks = (cell, color, alpha, box = { x: 0, y: 0, w: cs }) => {
+            const specks = [
+                [0.24, 0.28],
+                [0.6, 0.2],
+                [0.42, 0.64],
+                [0.7, 0.62]
+            ];
+            const drawSpecks = (cell, color, alpha, box = {
+                x: 0,
+                y: 0,
+                w: cs
+            }) => {
                 ctx.globalAlpha = alpha;
                 ctx.fillStyle = color;
                 specks.forEach(([fx, fy]) => {
@@ -1471,7 +1478,11 @@ document.addEventListener("DOMContentLoaded", function() {
             const drawMud = (cell, pad = 0) => {
                 mudFill(cell, pad);
                 const w = cs - pad * 2;
-                drawSpecks(cell, p.isDark ? c.bg : c.ink, p.isDark ? 0.5 : 0.3, { x: pad, y: pad, w });
+                drawSpecks(cell, p.isDark ? c.bg : c.ink, p.isDark ? 0.5 : 0.3, {
+                    x: pad,
+                    y: pad,
+                    w
+                });
             };
             const outline = (cell, color, width) => {
                 ctx.strokeStyle = color;
@@ -1488,7 +1499,7 @@ document.addEventListener("DOMContentLoaded", function() {
                         if (cell.wall) {
                             fill(cell, c.water, p.isDark ? 0.2 : 0.3);
                         } else if (cell.component < 0) {
-                            // Unvisited land: a light neutral, clearly brighter than the water.
+
                             fill(cell, c.land, p.isDark ? 0.5 : 0.16);
                         } else {
                             const color = c.islands[cell.component % c.islands.length];
@@ -1501,7 +1512,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     if (cell.wall) {
                         const wallAlpha = p.isDark ? 0.55 : 0.85;
                         const core = Math.round(cs * 0.24);
-                        // 0-1 BFS walks into walls at cost 1; the wall keeps its colour as a core.
+
                         if (zeroOneMode && cell.onPath) {
                             fill(cell, c.path);
                             fill(cell, c.bg, 1, core);
@@ -1533,13 +1544,13 @@ document.addEventListener("DOMContentLoaded", function() {
                     if (cell.onPath) {
                         fill(cell, c.path);
                         if (mud) {
-                            // The path keeps its colour; a mud core shows it went through mud.
+
                             mudFill(cell, Math.round(cs * 0.24));
                         }
                         continue;
                     }
                     if (mud && cell.closed && !cell.onStack && !cell.frontier) {
-                        // Visited mud: the visited tint shows as a ring, the mud keeps its colour.
+
                         fill(cell, c.visited, p.isDark ? 0.36 : 0.22);
                         drawMud(cell, Math.max(2, Math.round(cs * 0.12)));
                         continue;
@@ -1572,7 +1583,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 ctx.globalAlpha = 1;
             }
 
-            // DFS: the stack is the current path from the start; draw it as a line.
+
             if (mode === "dfs" && this.stackCells.length > 1 && !this.path.length) {
                 ctx.strokeStyle = c.frontier;
                 ctx.lineWidth = Math.max(2, cs * 0.14);
@@ -1597,7 +1608,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 ctx.lineWidth = Math.max(2, cs * 0.1);
                 const w = ctx.lineWidth;
                 ctx.strokeRect(this.scanCell.x * cs + w / 2, this.scanCell.y * cs + w / 2, cs - w, cs - w);
-                // A thin rule along the scanned row reads as the scan line.
+
                 ctx.globalAlpha = 0.5;
                 ctx.fillStyle = c.ink;
                 ctx.fillRect(0, this.scanCell.y * cs + cs - 2, this.scanCell.x * cs, 2);

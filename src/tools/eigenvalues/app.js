@@ -212,9 +212,9 @@
             grid: colors.ruleStrong || "#9aa6b5",
             text: colors.ink3 || "#5b6676",
             vector: colors.gold || "#1f4fd1",
-            result: colors.verdigris || "#137a55",
+            result: colors.verdigris || "#0f6c4b",
             basisOne: colors.moon || "#6d4fd0",
-            basisTwo: colors.ember || "#b25a0c"
+            basisTwo: colors.ember || "#9c4c08"
         };
     }
 
@@ -478,10 +478,13 @@
             };
         }
 
-        // Scale the entries before using fixed tolerances or forming powers.
-        // Eigenvectors are unchanged. Restore the eigenvalues' scale for display.
+
+
         const scale = Math.max(...matrix.flat().map(Math.abs)) || 1;
-        return { matrix: matrix.map(row => row.map(value => value / scale)), scale };
+        return {
+            matrix: matrix.map(row => row.map(value => value / scale)),
+            scale
+        };
     }
 
     function writeMatrix(matrix) {
@@ -669,9 +672,13 @@
             vector = normalized;
             const Av = multiplyMatrixVector(matrix, vector);
             const eigenvalue = dot(vector, Av) / dot(vector, vector);
-            // The Rayleigh quotient alone can be constant even for a rotation.
+
             if (residual(Av, vector, eigenvalue) < tolerance) {
-                return { eigenvalue, eigenvector: vector, iterations: iteration };
+                return {
+                    eigenvalue,
+                    eigenvector: vector,
+                    iterations: iteration
+                };
             }
         }
         throw new Error(`Power iteration did not converge in ${maxIterations} steps. The matrix may have no single dominant real direction.`);
@@ -728,7 +735,11 @@
     }
 
     function calculateExact() {
-        const { matrix, scale, error } = readMatrix();
+        const {
+            matrix,
+            scale,
+            error
+        } = readMatrix();
         clearOutputs();
         if (!matrix) {
             setStatus(error, "error");
@@ -744,8 +755,8 @@
             return;
         }
 
-        // Shift A by a multiple of I before solving, so a large common
-        // diagonal does not mask the differences between nearby roots.
+
+
         const shift = matrix[0][0];
         const centered = matrix.map((row, i) => row.map((value, j) => i === j ? value - shift : value));
         const spread = Math.max(...centered.flat().map(Math.abs)) || 1;
@@ -767,7 +778,7 @@
         const vectors = scaledRoots.map(root => findEigenvector(matrix, root));
         const roots = scaledRoots.map(root => root * scale);
         if (vectors.some((v, i) => !Number.isFinite(roots[i]) || !Math.hypot(...v) ||
-            residual(multiplyMatrixVector(matrix, v), v, scaledRoots[i]) > 1e-8)) {
+                residual(multiplyMatrixVector(matrix, v), v, scaledRoots[i]) > 1e-8)) {
             setStatus("Could not verify the eigenpairs at this precision.", "error");
             setEmptyState("Numerical limit", "Try power iteration to estimate a dominant eigenpair.");
             return;
@@ -788,7 +799,11 @@
     }
 
     function calculatePower() {
-        const { matrix, scale, error } = readMatrix();
+        const {
+            matrix,
+            scale,
+            error
+        } = readMatrix();
         clearOutputs();
         if (!matrix) {
             setStatus(error, "error");

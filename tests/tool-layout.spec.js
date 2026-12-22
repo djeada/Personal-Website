@@ -216,8 +216,8 @@ for (const name of referenceTools) {
         pageWidth: document.documentElement.scrollWidth,
         viewportWidth: document.documentElement.clientWidth,
         contentPadding: content ? parseFloat(getComputedStyle(content).paddingTop) : 0,
-        headingCenter: headingRect.left + headingRect.width / 2,
-        viewportCenter: document.documentElement.clientWidth / 2,
+        headingLeft: headingRect.left,
+        breadcrumbLeft: document.querySelector("main .breadcrumbs").getBoundingClientRect().left,
         headingAlignment: getComputedStyle(heading.parentElement).textAlign,
       };
     });
@@ -226,8 +226,8 @@ for (const name of referenceTools) {
     expect(theme.surface).toBe("#171e27");
     expect(theme.pageWidth).toBeLessThanOrEqual(theme.viewportWidth + 1);
     expect(theme.contentPadding).toBe(0);
-    expect(theme.headingAlignment).toBe("center");
-    expect(Math.abs(theme.headingCenter - theme.viewportCenter)).toBeLessThanOrEqual(2);
+    expect(theme.headingAlignment).not.toBe("center");
+    expect(Math.abs(theme.headingLeft - theme.breadcrumbLeft)).toBeLessThanOrEqual(1);
   });
 }
 
@@ -265,7 +265,7 @@ for (const name of ["graphs", "sorting", "searching"]) {
     expect(layout.intrinsicWidth).toBeGreaterThan(600);
     expect(layout.semanticLegend).toBeGreaterThanOrEqual(3);
     expect(layout.current).toBe("#1f4fd1");
-    expect(layout.frontier).toBe("#137a55");
+    expect(layout.frontier).toBe("#0f6c4b");
   });
 }
 

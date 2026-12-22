@@ -242,7 +242,7 @@
         const accentSoft = colors.goldSoft || "rgba(31, 79, 209, 0.1)";
         const gridLine = colors.grid || "rgba(14, 18, 24, 0.08)";
         const firstColor = colors.rose || "#c23b3b";
-        const secondColor = colors.verdigris || "#137a55";
+        const secondColor = colors.verdigris || "#0f6c4b";
         const displayFont = "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif";
         const monoFont = "'IBM Plex Mono', ui-monospace, monospace";
         const sansFont = "'IBM Plex Sans', system-ui, sans-serif";
@@ -257,7 +257,10 @@
             return;
         }
 
-        const { B, C } = lastProductPlot;
+        const {
+            B,
+            C
+        } = lastProductPlot;
         const apply = (M, point) => [M[0][0] * point[0] + M[0][1] * point[1], M[1][0] * point[0] + M[1][1] * point[1]];
         const stages = [{
                 title: "1. Input",
@@ -437,7 +440,11 @@
 
     function setProductPlot(A, B, C) {
         const available = Boolean(A && A.length === 2 && A[0].length === 2 && B.length === 2 && B[0].length === 2);
-        lastProductPlot = A ? { B, C, available } : null;
+        lastProductPlot = A ? {
+            B,
+            C,
+            available
+        } : null;
         geometryCanvas.parentElement.classList.toggle("is-unavailable", !available);
         geometryCanvas.dataset.available = String(available);
         if (available) {
@@ -445,9 +452,9 @@
         } else {
             delete geometryCanvas.dataset.product;
             delete geometryCanvas.dataset.stage;
-            geometryMessage.textContent = lastProductPlot
-                ? "This product is valid, but its input and output spaces cannot all be drawn on one 2D plane."
-                : "Choose the 2D geometry preset or multiply two 2 × 2 matrices.";
+            geometryMessage.textContent = lastProductPlot ?
+                "This product is valid, but its input and output spaces cannot all be drawn on one 2D plane." :
+                "Choose the 2D geometry preset or multiply two 2 × 2 matrices.";
         }
         stageButtons.forEach(button => button.disabled = !available);
         setGeometryStage(0);
@@ -466,7 +473,12 @@
                 cell.setAttribute("aria-label", `Result row ${rowIndex + 1} column ${colIndex + 1}, ${fmt(value)}. Show calculation`);
                 cell.addEventListener("click", () => showBreakdown(rowIndex, colIndex, A, B, result));
                 cell.addEventListener("keydown", event => {
-                    const offset = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+                    const offset = {
+                        ArrowUp: [-1, 0],
+                        ArrowDown: [1, 0],
+                        ArrowLeft: [0, -1],
+                        ArrowRight: [0, 1]
+                    } [event.key];
                     if (!offset) return;
                     event.preventDefault();
                     const next = resultTable.rows[rowIndex + offset[0]]?.cells[colIndex + offset[1]]?.querySelector(".result-cell");

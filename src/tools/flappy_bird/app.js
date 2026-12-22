@@ -273,7 +273,7 @@
             state.bird.vy = flight.flap;
             sound('flap');
         } else {
-            showOverlay('THE WOODS ARE LISTENING', 'Ready to fly?', 'Glide between ancient gates and collect their light.', 'Begin flight');
+            showOverlay('The woods are listening', 'Ready to fly?', 'Glide between ancient gates and collect their light.', 'Begin flight');
         }
         requestFrame();
     }

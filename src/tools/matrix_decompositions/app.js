@@ -29,9 +29,9 @@
             text: colors.ink3 || "#5b6676",
             base: colors.moon || "#6d4fd0",
             transformed: colors.rose || "#c23b3b",
-            column1: colors.ember || "#b25a0c",
+            column1: colors.ember || "#9c4c08",
             column2: colors.ink2 || "#3a4452",
-            direction1: colors.verdigris || "#137a55",
+            direction1: colors.verdigris || "#0f6c4b",
             direction2: colors.gold || "#1f4fd1"
         };
     };
@@ -173,13 +173,16 @@
         const trace = a + d;
         const delta = Math.hypot(a - d, 2 * b);
         if (!Number.isFinite(trace + delta)) throw new Error("Values are too large. Try smaller numbers.");
-        // Both uses (AᵀA and covariance) are positive semidefinite. Build an
-        // orthonormal basis even for a diagonal matrix or equal eigenvalues.
+
+
         const first = (trace + delta) / 2;
         const values = [first, Math.max(0, (trace - delta) / 2)];
         const direction = a >= d ? [first - d, b] : [b, first - a];
         const primary = delta === 0 ? [1, 0] : normalize(direction);
-        return { values, vectors: [primary, perpendicular(primary)] };
+        return {
+            values,
+            vectors: [primary, perpendicular(primary)]
+        };
     }
 
     function eigen2x2(A) {
@@ -198,7 +201,14 @@
             };
         }
         if (a === d && b === 0 && c === 0) {
-            return { real: true, values: [a, a], vectors: [[1, 0], [0, 1]] };
+            return {
+                real: true,
+                values: [a, a],
+                vectors: [
+                    [1, 0],
+                    [0, 1]
+                ]
+            };
         }
         const root = Math.sqrt(discriminant);
         const values = root === 0 ? [trace / 2] : [(trace + root) / 2, (trace - root) / 2];
@@ -227,7 +237,11 @@
             singularValues[1] = 0;
             U[1] = perpendicular(U[0]);
         }
-        return { singularValues, U, V };
+        return {
+            singularValues,
+            U,
+            V
+        };
     }
 
     function pca2d(points) {
@@ -330,8 +344,8 @@
         ctx.globalAlpha = 0.8;
         ctx.strokeStyle = gridColor;
         ctx.lineWidth = 1;
-        // A unit-by-unit loop can lock up the page for large coordinates.
-        // Choose a 1/2/5 tick interval with a minimum spacing in screen pixels.
+
+
         const target = 44 / scale;
         const magnitude = 10 ** Math.floor(Math.log10(target));
         const step = [1, 2, 5, 10].find(factor => factor * magnitude >= target) * magnitude;
@@ -610,10 +624,10 @@
         }
         const defective = result.vectors.length === 1;
         renderResults([
-            metricsCard("Scale on each fixed direction", result.values.map((value, index) => [index === 0 ? "λ₁" : "λ₂", fmt(value)])),
-            card("Directions that stay on their line", result.vectors.map((vector, index) => `v${index + 1} = ${vectorFmt(vector)}`).join("\n"), true),
-            card("Your matrix A", matrixFmt(A), true)
-        ], defective ? "The repeated eigenvalue has only one independent eigenvector. The matrix is not diagonalizable." :
+                metricsCard("Scale on each fixed direction", result.values.map((value, index) => [index === 0 ? "λ₁" : "λ₂", fmt(value)])),
+                card("Directions that stay on their line", result.vectors.map((vector, index) => `v${index + 1} = ${vectorFmt(vector)}`).join("\n"), true),
+                card("Your matrix A", matrixFmt(A), true)
+            ], defective ? "The repeated eigenvalue has only one independent eigenvector. The matrix is not diagonalizable." :
             "These are the directions that matrix A scales without turning away from their line.");
         const insight = defective ? "A full eigendecomposition needs two independent eigenvectors. Try SVD to see how this matrix stretches the plane." :
             result.values[0] === result.values[1] ? "Every direction is invariant. The two coordinate axes are one possible basis." :

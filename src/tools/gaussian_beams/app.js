@@ -300,6 +300,7 @@
             invRs,
             gouys,
             wMax,
+            sagMax: zs.reduce((m, z, i) => Math.max(m, ws[i] * ws[i] * Math.abs(invRs[i]) / 2), 0),
             zc,
             cur,
             thetaMax,
@@ -331,6 +332,9 @@
     const descCut = UI.describeCanvas(cutCanvas, "Line cut", {
         label: "Intensity and phase line cuts through the beam axis"
     });
+
+    const ARCS = 12;
+    let wavePhase = 0.5;
 
     function drawEnvelope(ctx, W, H) {
         if (!model) return;
@@ -419,44 +423,40 @@
 
         let E = null;
         if (st.s.arcs) {
-            const nA = 11,
+            const spacing = L / ARCS,
                 pxPerM = P.w / L;
-            const arcs = [];
-            for (let i = 0; i < nA; i++) {
-                const z = L * (i + 0.5) / nA;
-                if (tr.lenses.some((Ls) => Math.abs(Ls.z - z) < 0.02 * L)) continue;
-                arcs.push({
-                    z,
-                    s: GB.stateAt(tr, z),
-                    hi: false
-                });
-            }
-            arcs.push({
-                z: zc,
-                s: cur,
-                hi: true
-            });
-            const spacing = P.w / nA;
-            const maxSag = Math.max(...arcs.map((a) => Math.abs(a.s.w * a.s.w * a.s.invR / 2) * pxPerM));
-            if (maxSag > 0) {
-                const raw = Math.min(22, 0.4 * spacing) / maxSag;
-                const p10 = Math.pow(10, Math.floor(Math.log10(raw)));
-                E = Math.max(1, Math.floor(raw / p10) * p10);
-            } else E = 1;
-            for (const a of arcs) {
-                ctx.strokeStyle = a.hi ? TH.cursor : COL.arc;
-                ctx.lineWidth = a.hi ? 2 : 1.4;
-                ctx.globalAlpha = a.hi ? 1 : 0.75;
-                ctx.beginPath();
-                for (let j = 0; j <= 40; j++) {
-                    const r = a.s.w * (-1 + 2 * j / 40);
-                    const x = map.xToPx(a.z / MM) - E * (r * r * a.s.invR / 2) * pxPerM;
-                    const y = map.yToPx(r / wu.s);
-                    if (j) ctx.lineTo(x, y);
-                    else ctx.moveTo(x, y);
+
+            const maxSag = model.sagMax * pxPerM;
+            E = maxSag > 0 ? Math.max(1, Number((Math.min(24, 0.42 * P.w / ARCS) / maxSag).toPrecision(2))) : 1;
+            const arc = (z, s, color, width, alpha) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                const n = 30,
+                    reach = 1.3;
+                let x0 = 0,
+                    y0 = 0;
+                for (let j = 0; j <= n; j++) {
+                    const u = reach * (-1 + 2 * j / n),
+                        r = u * s.w;
+                    const x = map.xToPx(z / MM) - E * (r * r * s.invR / 2) * pxPerM,
+                        y = map.yToPx(r / wu.s);
+                    if (j) {
+                        const mid = u - reach / n;
+                        ctx.globalAlpha = alpha * Math.exp(-mid * mid);
+                        ctx.beginPath();
+                        ctx.moveTo(x0, y0);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                    }
+                    x0 = x;
+                    y0 = y;
                 }
-                ctx.stroke();
+            };
+            for (let i = -1; i <= ARCS; i++) {
+                const z = (i + wavePhase) * spacing;
+                arc(z, GB.stateAt(tr, z), COL.arc, 2, 1);
             }
+            arc(zc, cur, TH.text, 2.5, 1);
             ctx.globalAlpha = 1;
         }
 
@@ -543,7 +543,7 @@
             ctx.font = "12px " + TH.font;
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            const lines = ["arc sag ×" + E];
+            const lines = ["curvature drawn ×" + Number(E).toLocaleString("en")];
             if (cur.invR === 0) lines.push("cursor: planar (R = ∞)");
             lines.forEach((txt, i) => {
                 const y = P.y + P.h - 22 - 18 * (lines.length - i);
@@ -1027,6 +1027,15 @@
         descCut.update(`I(x) peaks at ${fmtIntensity(GB.intensity(0, cur.w, st.P))} and falls to I₀/e² at x = ±${fmtLen(cur.w)}. Phase across ±w varies by ${((2 * Math.PI * st.n / st.lambda0) * cur.w * cur.w * Math.abs(cur.invR) / 2).toFixed(3)} rad.`);
     }
 
+
+    function updateArcNote() {
+        const {
+            st
+        } = model, crests = st.L / ARCS * st.n / st.lambda0;
+        $("arcNote").textContent = "Real crests are " + UI.formatSI(st.lambda0 / st.n, "m") + " apart, so each line drawn here stands for about " +
+            Number(crests.toPrecision(2)).toLocaleString("en") + " of them.";
+    }
+
     function render() {
         renderPending = false;
         compute();
@@ -1035,6 +1044,7 @@
         intH.redraw();
         phH.redraw();
         cutH.redraw();
+        updateArcNote();
         updateDOM();
     }
 
@@ -1316,7 +1326,7 @@
                 L: 3000
             },
             cursor: (m) => m.tr.segments[0].z0 + m.tr.segments[0].zR,
-            note: "Expected: at the cursor (z = zR = 1.241 m) w = √2 w₀ = 707 µm and R = 2zR = 2.48 m, the most curved wavefront anywhere; Gouy phase π/4."
+            note: "Look for: at the cursor (z = zR = 1.241 m) w = √2 w₀ = 707 µm and R = 2zR = 2.48 m, the most curved wavefront anywhere; Gouy phase π/4."
         },
         focus: {
             v: {
@@ -1332,7 +1342,7 @@
                 L: 300
             },
             cursor: (m) => m.tr.segments[1].z0,
-            note: "Expected: waist w₀′ = 33.85 µm at 99.885 mm after the lens (0.115 mm before the focal plane), zR′ = 3.38 mm, I₀ = 5.56 × 10⁴ W/cm² at 1 W, planar wavefront at the cursor."
+            note: "Look for: waist w₀′ = 33.85 µm at 99.885 mm after the lens (0.115 mm before the focal plane), zR′ = 3.38 mm, I₀ = 5.56 × 10⁴ W/cm² at 1 W, planar wavefront at the cursor."
         },
         self: {
             v: {
@@ -1348,7 +1358,7 @@
                 L: 450
             },
             cursor: (m) => m.tr.segments[1].z0,
-            note: "Expected: Self's formula puts the output waist 248.3 mm after the lens with m = 1.72 (172 µm). Geometric imaging would predict 300 mm and m = 2."
+            note: "Look for: Self's formula puts the output waist 248.3 mm after the lens with m = 1.72 (172 µm). Geometric imaging would predict 300 mm and m = 2."
         },
         kepler: {
             v: {
@@ -1366,7 +1376,7 @@
                 L: 1500
             },
             cursor: () => 1.2,
-            note: "Expected: lenses separated by f₁ + f₂ = 200 mm (afocal). The output w ≈ 3 × input (≈ 1.5 mm) and the divergence ÷ 3, with a real internal focus of about 20 µm between the lenses."
+            note: "Look for: lenses separated by f₁ + f₂ = 200 mm (afocal). The output w ≈ 3 × input (≈ 1.5 mm) and the divergence ÷ 3, with a real internal focus of about 20 µm between the lenses."
         },
         galileo: {
             v: {
@@ -1384,7 +1394,7 @@
                 L: 1500
             },
             cursor: () => 1.2,
-            note: "Expected: the same 3× expansion in a 100 mm package (f₁ + f₂ with f₁ < 0), with no real internal focus. The intermediate waist is virtual."
+            note: "Look for: the same 3× expansion in a 100 mm package (f₁ + f₂ with f₁ < 0), with no real internal focus. The intermediate waist is virtual."
         },
         match: {
             v: {
@@ -1402,7 +1412,7 @@
                 wt: 50
             },
             solve: true,
-            note: "Expected: f₀ = π w₀ w_T/λ₀ = 59.0 mm < 150 mm, so Kogelnik's formula has two solutions. One needs the lens before the source waist (d₁ < 0) and is rejected; the applied one gives w₀′ = 50 µm (see the table)."
+            note: "Look for: f₀ = π w₀ w_T/λ₀ = 59.0 mm < 150 mm, so Kogelnik's formula has two solutions. One needs the lens before the source waist (d₁ < 0) and is rejected; the applied one gives w₀′ = 50 µm (see the table)."
         },
         tight: {
             v: {
@@ -1418,7 +1428,7 @@
                 L: 40
             },
             cursor: (m) => m.tr.segments[1].z0,
-            note: "Expected: paraxial spot ≈ λf/(πw) ≈ 0.45 µm (below λ). θ ≈ 0.38 rad > 0.3, so the warning is shown: the paraxial Gaussian result is not trustworthy here."
+            note: "Look for: paraxial spot ≈ λf/(πw) ≈ 0.45 µm (below λ). θ ≈ 0.38 rad > 0.3, so the warning is shown: the paraxial Gaussian result is not trustworthy here."
         },
         multimode: {
             v: {
@@ -1507,6 +1517,20 @@
             return `Gaussian beam λ0 = ${s.lam} nm, n = ${s.n}, w0 = ${s.w0} µm at z0 = ${s.z0} mm, M² = ${s.m2}, ${s.nl} lens(es); cursor z = ${(model ? model.zc / MM : s.zc).toFixed(2)} mm`;
         }
     });
+
+    const playBtn = $("startStopBtn");
+    const waveLoop = UI.createLoop((dt) => {
+        wavePhase = (wavePhase + dt * 0.75) % 1;
+        envH.redraw();
+    }, {
+        onChange(running) {
+            playBtn.textContent = running ? "Pause" : "Start";
+            playBtn.setAttribute("aria-pressed", String(running));
+        }
+    });
+    playBtn.addEventListener("click", () => waveLoop.toggle());
+
+    if (!location.search && !location.hash) $("presetNote").textContent = "A beam of 1 mm radius meets an f = 100 mm lens and is focused to a waist of 33.9 µm.";
 
     UI.onThemeChange(() => scheduleRender());
     url.ready.then(() => scheduleRender());

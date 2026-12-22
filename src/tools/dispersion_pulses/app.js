@@ -616,6 +616,8 @@
             return noData(ctx, w, h, "No pulse: the material index is undefined at this carrier wavelength (outside the data's range).");
         }
         const T = S.time;
+
+        const top = 1.08 * Math.max(1, ...T.envOut.filter(Number.isFinite));
         const series = [];
         if (T.carrier) series.push({
             xs: T.xs,
@@ -676,8 +678,8 @@
                 unit: "fs"
             },
             y: {
-                min: -1.08,
-                max: 1.08,
+                min: -top,
+                max: top,
                 label: "field / input peak"
             },
             series,
@@ -1163,7 +1165,373 @@
     }
 
 
+
+    const TRAVEL = {
+        seconds: 7,
+        hold: 1.6
+    };
+    const travelBtn = $("travelBtn");
+    let travelT = 0,
+        travel = null;
+
+    const niceUp = (x) => {
+        if (!(x > 1)) return 1;
+        const p = Math.pow(10, Math.floor(Math.log10(x)));
+        return [1, 2, 3, 5, 10].find((m) => m * p >= x * 0.999) * p;
+    };
+
+    function travelSetup(width) {
+        const o = S,
+            s = o.s,
+            r = o.res;
+        const w0 = r.disp.omega0,
+            t0 = r.tau0,
+            L = o.z,
+            gdd0 = s.gdd * 1e-30;
+        const exact = s.mode === "exact";
+        const b2 = exact || s.b2 ? r.disp.beta2 : 0,
+            b3 = exact || s.b3 ? r.disp.beta3 : 0;
+
+        const perMetre = (Om) => {
+            if (!(w0 + Om > 0)) return null;
+            if (!exact) return [b2 * Om * Om / 2 + b3 * Om * Om * Om / 6, 0];
+            const n = Model.complexIndex(o.mat, w0 + Om);
+            const re = (w0 + Om) * n.re / c0 - r.disp.beta0 - r.disp.beta1 * Om;
+            return Number.isFinite(re) && Number.isFinite(n.im) ? [re, (w0 + Om) * n.im / c0] : null;
+        };
+
+        const edge = Math.sqrt(Math.log(100)) / t0,
+            h = edge / 500;
+        let lo = 0,
+            hi = 0,
+            strongest = 0;
+        const arrivals = [];
+        for (let i = 0; i <= 80; i++) {
+            const Om = -edge + 2 * edge * i / 80;
+            const p = perMetre(Om + h),
+                m = perMetre(Om - h);
+            if (!p || !m) continue;
+            const power = Math.exp(-Om * Om * t0 * t0 - (p[1] + m[1]) * L);
+            strongest = Math.max(strongest, power);
+            arrivals.push([gdd0 * Om, 1], [gdd0 * Om + L * (p[0] - m[0]) / (2 * h), power]);
+        }
+        for (const [t, power] of arrivals) {
+            if (power < 0.01 * Math.min(1, strongest)) continue;
+            lo = Math.min(lo, t);
+            hi = Math.max(hi, t);
+        }
+        const half = Math.max(-lo, hi) + 3 * t0;
+        const top = 3.4 / t0,
+            count = Math.min(6000, Math.max(60, Math.ceil(2 * top * 2.6 * half / (2 * Math.PI))));
+        const Om = [],
+            amp = [],
+            ph = [],
+            loss = [];
+        for (let i = 0; i < count; i++) {
+            const x = -top + 2 * top * i / (count - 1);
+            const p = perMetre(x);
+            if (!p) continue;
+            Om.push(x);
+            amp.push(Math.exp(-x * x * t0 * t0 / 2));
+            ph.push(p[0]);
+            loss.push(p[1]);
+        }
+        const norm = amp.reduce((a, b) => a + b, 0) || 1;
+        const field = (z, taus) => {
+            const n = taus.length,
+                dT = taus[1] - taus[0];
+            const re = new Float64Array(n),
+                im = new Float64Array(n),
+                dr = new Float64Array(n),
+                di = new Float64Array(n);
+            for (let j = 0; j < Om.length; j++) {
+                const a = amp[j] * Math.exp(-loss[j] * z) / norm;
+                if (a < 1e-9) continue;
+                const w = Om[j],
+                    p0 = gdd0 * w * w / 2 + ph[j] * z - w * taus[0];
+                const cr = Math.cos(w * dT),
+                    ci = -Math.sin(w * dT);
+                let x = a * Math.cos(p0),
+                    y = a * Math.sin(p0);
+                for (let i = 0; i < n; i++) {
+                    re[i] += x;
+                    im[i] += y;
+                    dr[i] += w * y;
+                    di[i] -= w * x;
+                    const q = x * cr - y * ci;
+                    y = x * ci + y * cr;
+                    x = q;
+                }
+            }
+            const mag = new Float64Array(n),
+                shift = new Float64Array(n);
+            for (let i = 0; i < n; i++) {
+                const m2 = re[i] * re[i] + im[i] * im[i];
+                mag[i] = Math.sqrt(m2);
+
+                shift[i] = m2 > 0 ? (dr[i] * im[i] - di[i] * re[i]) / m2 : 0;
+            }
+            return {
+                mag,
+                shift,
+                re,
+                im
+            };
+        };
+        const grid = (n) => Array.from({
+            length: n
+        }, (_, i) => -half + 2 * half * i / (n - 1));
+        let peak = 0;
+        const coarse = grid(121);
+        for (let i = 0; i <= 6; i++)
+            for (const v of field(L * i / 6, coarse).mag) peak = Math.max(peak, v);
+        const taus = grid(361);
+        const cycles = 2 * half * w0 / (2 * Math.PI);
+        const slip = (r.disp.beta0 - w0 * r.disp.beta1) * L;
+        return {
+            width,
+            L,
+            half,
+            taus,
+            field,
+            peak: peak || 1,
+            edge,
+            slip,
+            stretch: niceUp(cycles * 9 / Math.max(120, width - 40)),
+            slow: niceUp(Math.abs(slip) / (2 * Math.PI) / 6),
+            input: field(0, taus).mag,
+            crest: r.disp.ng / r.disp.n,
+            w0
+        };
+    }
+
+
+    function widthOf(taus, mag) {
+        const I = Array.from(mag, (v) => v * v);
+        const half = Math.max(...I) / 2;
+        let a = I.findIndex((v) => v >= half),
+            b = I.length - 1;
+        while (b > 0 && I[b] < half) b--;
+        if (!(half > 0) || a < 1 || b > I.length - 2) return NaN;
+        const cross = (i, j) => taus[i] + (taus[j] - taus[i]) * (half - I[i]) / (I[j] - I[i]);
+        return cross(b + 1, b) - cross(a - 1, a);
+    }
+
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const HUES = [PAL.series[3], PAL.text, "#4f8fff"].map(rgb);
+
+    function hue(x) {
+        const v = Math.max(-1, Math.min(1, x));
+        const end = v < 0 ? HUES[0] : HUES[2],
+            k = Math.abs(v);
+        return "rgb(" + HUES[1].map((m, i) => Math.round(m + (end[i] - m) * k)).join(",") + ")";
+    }
+
+    function drawTravel(ctx, w, h) {
+        if (!S || S.refused) return noData(ctx, w, h, "No pulse: the material index is undefined at this carrier wavelength (outside the data's range).");
+        if (!travel || travel.of !== S || travel.width !== w) {
+            travel = travelSetup(w);
+            travel.of = S;
+            describeTravel();
+        }
+        const T = travel;
+        const u = Math.min(1, travelT / TRAVEL.seconds);
+        const z = u * T.L;
+        const f = T.field(z, T.taus);
+        const n = T.taus.length;
+        ctx.fillStyle = PAL.panel;
+        ctx.fillRect(0, 0, w, h);
+        const font = (px) => px + "px " + PAL.font;
+
+
+        const gx = 44,
+            gw = w - 88,
+            gy = 26,
+            gh = 20;
+        ctx.fillStyle = tint(PAL.series[0], 0.12);
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.strokeStyle = tint(PAL.series[0], 0.6);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+        ctx.font = font(12);
+        ctx.fillStyle = PAL.textMuted;
+        ctx.textBaseline = "alphabetic";
+        ctx.textAlign = "left";
+        ctx.fillText(w < 520 ? "in" : "enters", 6, gy + 14);
+        ctx.textAlign = "right";
+        ctx.fillText(w < 520 ? "out" : "leaves", w - 4, gy + 14);
+        const mx = gx + u * gw;
+
+
+        const P = {
+            x: 14,
+            y: gy + gh + 22,
+            w: w - 28
+        };
+        P.h = h - P.y - 42;
+        ctx.fillStyle = tint(PAL.text, 0.05);
+        ctx.beginPath();
+        ctx.moveTo(mx, gy + gh);
+        ctx.lineTo(P.x + P.w, P.y);
+        ctx.lineTo(P.x, P.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = PAL.background;
+        ctx.fillRect(P.x, P.y, P.w, P.h);
+        if (T.crest > 0 && u * T.crest <= 1 && T.L > 0) {
+            ctx.strokeStyle = PAL.series[4];
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(gx + u * T.crest * gw, gy - 4);
+            ctx.lineTo(gx + u * T.crest * gw, gy + gh);
+            ctx.stroke();
+        }
+        ctx.fillStyle = PAL.text;
+        ctx.fillRect(mx - 1.5, gy - 4, 3, gh + 8);
+        ctx.textAlign = "center";
+        ctx.fillText(fmtLen(z) + " of " + fmtLen(T.L), Math.min(w - 74, Math.max(74, mx)), gy - 9);
+
+
+        const X = (t) => P.x + P.w * (T.half - t) / (2 * T.half);
+        const mid = P.y + P.h / 2 + 6,
+            amp = (P.h / 2 - 30) / T.peak;
+        ctx.strokeStyle = PAL.grid;
+        ctx.lineWidth = 1;
+        ctx.fillStyle = PAL.textMuted;
+        ctx.textAlign = "center";
+        for (const t of UI.niceTicks(-T.half / FS, T.half / FS, w < 520 ? 4 : 8)) {
+            const x = X(t * FS);
+            if (x < P.x + 8 || x > P.x + P.w - 8) continue;
+            ctx.beginPath();
+            ctx.moveTo(x, P.y);
+            ctx.lineTo(x, P.y + P.h);
+            ctx.stroke();
+            ctx.fillText(fmt(t, 4).replace("-", "−"), x, P.y + P.h + 15);
+        }
+        ctx.fillText(w < 520 ? "arrival time (fs), early light on the right" : "arrival time at this depth, compared with the group delay (fs), early light on the right", w / 2, h - 8);
+
+
+        const dT = T.taus[1] - T.taus[0],
+            c = (n - 1) / 2;
+        const phi = new Float64Array(n);
+        phi[c] = T.stretch === 1 ? Math.atan2(f.im[c], f.re[c]) : 0;
+        for (let i = c + 1; i < n; i++) phi[i] = phi[i - 1] - (f.shift[i] + f.shift[i - 1]) / 2 * dT;
+        for (let i = c - 1; i >= 0; i--) phi[i] = phi[i + 1] + (f.shift[i] + f.shift[i + 1]) / 2 * dT;
+        const slip = T.slip * u / T.slow;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(P.x, P.y, P.w, P.h);
+        ctx.clip();
+        const at = (arr, k) => {
+            const i = Math.min(n - 2, Math.max(0, Math.floor(k)));
+            return arr[i] + (arr[i + 1] - arr[i]) * (k - i);
+        };
+        const kOf = (px) => (n - 1) * (1 - px / P.w);
+        for (let px = 0; px < P.w; px += 2) {
+            const k = kOf(px + 1),
+                a = at(f.mag, k) * amp;
+            if (a < 0.4) continue;
+            ctx.fillStyle = hue(at(f.shift, k) / T.edge);
+            ctx.globalAlpha = 0.3;
+            ctx.fillRect(P.x + px, mid - a, 2, 2 * a);
+        }
+        ctx.globalAlpha = 1;
+        const outline = (mag, sign) => {
+            ctx.beginPath();
+            for (let i = 0; i < n; i++) ctx.lineTo(X(T.taus[i]), mid - sign * mag[i] * amp);
+            ctx.stroke();
+        };
+        ctx.strokeStyle = PAL.series[1];
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 4]);
+        outline(T.input, 1);
+        outline(T.input, -1);
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.7;
+        let prev = null;
+        for (let px = 0; px <= P.w; px += 1) {
+            const k = Math.max(0, kOf(px)),
+                a = at(f.mag, k);
+            const t = T.taus[0] + k * dT;
+            const y = mid - amp * a * Math.cos((T.w0 * t - at(phi, k)) / T.stretch - slip);
+            if (prev !== null) {
+                ctx.strokeStyle = a * amp < 0.4 ? PAL.textMuted : hue(at(f.shift, k) / T.edge);
+                ctx.beginPath();
+                ctx.moveTo(P.x + px - 1, prev);
+                ctx.lineTo(P.x + px, y);
+                ctx.stroke();
+            }
+            prev = y;
+        }
+        ctx.restore();
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PAL.text;
+        ctx.font = "600 " + font(13);
+        ctx.fillText("Pulse length " + fmtFs(widthOf(T.taus, f.mag)), P.x + 8, P.y + 18);
+        ctx.font = font(12);
+
+        const nm = (Om) => T.w0 + Om > 0 ? Math.round(2 * Math.PI * c0 / (T.w0 + Om) * 1e9) + " nm" : "";
+        const left = nm(-T.edge),
+            right = nm(T.edge);
+        const kw = w < 520 ? 40 : 90,
+            ky = w < 520 ? P.y + P.h - 14 : P.y + 9;
+        let kx = Math.round(P.x + P.w - 8 - ctx.measureText(right).width);
+        ctx.fillStyle = PAL.textMuted;
+        ctx.fillText(right, kx, ky + 9);
+        kx -= kw + 6;
+        for (let i = 0; i < kw; i += 2) {
+            ctx.fillStyle = hue(2 * i / kw - 1);
+            ctx.fillRect(kx + i, ky, 2, 10);
+        }
+        ctx.fillStyle = PAL.textMuted;
+        ctx.textAlign = "right";
+        ctx.fillText(left, kx - 6, ky + 9);
+    }
+
+    function describeTravel() {
+        const T = travel,
+            r = S.res;
+        const slip = Math.abs(T.slip) / (2 * Math.PI);
+        const notes = ["The bar on top is the whole glass, " + fmtLen(T.L) + " long, and the white mark is the pulse. The window below travels with the pulse and magnifies it."];
+        notes.push("Colour shows the local wavelength: red is the long-wavelength side of this pulse, blue the short side, white the carrier (" + S.s.lam + " nm).");
+        notes.push("Dashed: the outline at the entrance. Orange mark: a wave crest that entered with the pulse, moving at the phase velocity.");
+        notes.push("Scales: the trip really takes " + fmtFs(T.L * r.disp.beta1) + "." +
+            (T.stretch > 1 ? " Crests are drawn " + T.stretch + " times farther apart than they are." : " Crest spacing is to scale.") +
+            (T.slow > 1 ? " About " + fmt(slip, 3) + " crests slip through the outline on the way; " + T.slow + " times fewer are shown." : " The slip of the crests through the outline, " + fmt(slip, 2) + " of a wave, is to scale."));
+        if (S.s.mode === "taylor" && !(S.s.b0 && S.s.b1)) notes.push("Phase and group delay are always kept here, because the window follows the pulse.");
+        $("travelCaption").textContent = notes.join(" ");
+        desc.travel.update("Pulse travelling through " + fmtLen(T.L) + " of " + S.mat.name + ". It enters " + fmt(r.metricsIn.fwhm / FS, 4) + " fs long and leaves " + fmt(r.metricsOut.fwhm / FS, 4) +
+            " fs long. Phase velocity " + fmt(1 / r.disp.n, 4) + " c, group velocity " + fmt(1 / r.disp.ng, 4) + " c.");
+    }
+
+    const travelLoop = UI.createLoop((dt) => {
+        travelT += dt;
+        if (travelT > TRAVEL.seconds + TRAVEL.hold) travelT = 0;
+        H.travel.redraw();
+    }, {
+        onChange: (on) => {
+            travelBtn.textContent = on ? "Pause" : "Start";
+            travelBtn.setAttribute("aria-pressed", String(on));
+        }
+    });
+    travelBtn.addEventListener("click", () => travelLoop.toggle());
+    $("travelStepBtn").addEventListener("click", () => {
+        travelLoop.stop();
+        travelT = travelT >= TRAVEL.seconds ? 0 : Math.min(TRAVEL.seconds, travelT + 0.02 * TRAVEL.seconds);
+        H.travel.redraw();
+    });
+    $("travelBackBtn").addEventListener("click", () => {
+        travelT = 0;
+        H.travel.redraw();
+    });
+
+    if (UI.prefersReducedMotion()) travelT = TRAVEL.seconds;
+
+
     const cv = {
+        travel: $("travelCanvas"),
         time: $("timeCanvas"),
         spec: $("specCanvas"),
         phase: $("phaseCanvas"),
@@ -1174,6 +1542,9 @@
         prism: $("prismCanvas")
     };
     const desc = {
+        travel: UI.describeCanvas(cv.travel, "Pulse travelling through the material.", {
+            label: "Animated pulse travelling through the glass: position along the glass, wave crests, envelope and local colour"
+        }),
         time: UI.describeCanvas(cv.time, "Pulse in time.", {
             label: "Pulse field and envelope versus retarded time, input and output"
         }),
@@ -1200,6 +1571,12 @@
         })
     };
     const H = {
+        travel: UI.setupCanvas(cv.travel, {
+            aspect: 2.7,
+            minHeight: 300,
+            maxHeight: 350,
+            draw: drawTravel
+        }),
         time: UI.setupCanvas(cv.time, {
             aspect: 2.8,
             minHeight: 240,
@@ -1374,7 +1751,7 @@
             $("nBadge").textContent = "constant";
         }
         $("kBadge").textContent = mat.kind === "lorentz" ? "κ = Im ñ (Lorentz)" : "κ = Im ñ (lossless model)";
-        $("nCaption").innerHTML = "Solid: n(λ); dashed: n<sub>g</sub> = n − λ dn/dλ." + (mat.kind === "lorentz" ? " Dots: n rebuilt from κ alone with the Kramers–Kronig integral (n<sub>∞</sub> = √ε<sub>∞</sub>)." : "") + " Vertical line: carrier λ₀. Click to set λ₀." + (mat.kind === "sellmeier" ? " Hatched: outside the fitted range." : "");
+        $("nCaption").innerHTML = "How much slower than in vacuum light travels: n for the wave crests, n<sub>g</sub> for the pulse outline. Solid: n(λ); dashed: n<sub>g</sub> = n − λ dn/dλ." + (mat.kind === "lorentz" ? " Dots: n rebuilt from κ alone with the Kramers–Kronig integral (n<sub>∞</sub> = √ε<sub>∞</sub>)." : "") + " Vertical line: carrier λ₀. Click to set λ₀." + (mat.kind === "sellmeier" ? " Hatched: outside the fitted range." : "");
 
 
         $("rN").textContent = fmt(d.n, 6) + (mat.kind === "lorentz" ? " / κ = " + fmt(d.kappa, 3) : " / κ = 0");
@@ -1404,7 +1781,7 @@
             });
         }
         $("prismBadge").textContent = Pd.factor > 1 ? "angular spread ×" + Pd.factor : "to scale";
-        $("prismCaption").textContent = "Prism of " + (mat.name || "the selected medium") + " with apex A = " + s.A + "°; the incident beam is at minimum deviation for λ₀. Output rays for the blue and red edges of the pulse spectrum (|Ã|² = 1 %) are drawn" + (Pd.factor > 1 ? " with their angular separation magnified " + Pd.factor + "×." : " to scale.");
+        $("prismCaption").textContent = "A prism bends each colour by a different angle. Shown: a prism of " + (mat.name || "the selected medium") + " with apex A = " + s.A + "°; the incident beam is at minimum deviation for λ₀. Output rays for the blue and red edges of the pulse spectrum (|Ã|² = 1 %) are drawn" + (Pd.factor > 1 ? " with their angular separation magnified " + Pd.factor + "×." : " to scale.");
 
 
         const rows = Object.values(Model.MATERIALS).map((m) => {
@@ -1521,6 +1898,7 @@
         const p = PRESETS[name] || PRESETS.bk7;
         lamCursor = NaN;
         tauCursor = NaN;
+        if (!UI.prefersReducedMotion()) travelT = 0;
         ctl.set(Object.assign({}, DEFAULT_STATE, p.state));
         $("presetNote").textContent = p.note;
         document.querySelectorAll("[data-preset]").forEach((b) => {

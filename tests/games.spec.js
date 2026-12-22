@@ -19,15 +19,19 @@ const iphone = { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, col
 async function swipe(page, from, to, ms = 120) {
   const cdp = await page.context().newCDPSession(page);
   const steps = 6;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+  // The browser gets the gesture's own times, so a busy computer cannot turn a flick into a slow drag.
+  const start = Date.now() / 1000;
+  const at = (i) => start + (ms * i) / steps / 1000;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from], timestamp: at(0) });
   for (let i = 1; i <= steps; i++) {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
       touchPoints: [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }],
+      timestamp: at(i),
     });
     await page.waitForTimeout(ms / steps);
   }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: at(steps) });
 }
 
 async function center(page, selector) {

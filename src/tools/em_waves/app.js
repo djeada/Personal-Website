@@ -194,6 +194,7 @@
     function clearPresetMark() {
         if (applyingPreset) return;
         document.querySelectorAll(".emw-presets .preset-option").forEach((b) => b.classList.remove("active"));
+        $("presetNote").textContent = "";
     }
 
     let applyingPreset = false;
@@ -368,13 +369,22 @@
         ctx.fillText(s, x, y);
     }
 
+
+    function textSub(ctx, s, sub, x, y, opts = {}) {
+        text(ctx, s, x, y, opts);
+        const w = ctx.measureText(s).width;
+        text(ctx, sub, x + w + 0.5, y + 3, Object.assign({}, opts, {
+            size: Math.round((opts.size || 12) * 0.8)
+        }));
+    }
+
     function draw3D(ctx, w, h) {
         ctx.fillStyle = pal.background;
         ctx.fillRect(0, 0, w, h);
         if (!cfg || !sZ) return;
         const L = layout3D(w, h),
             M = L.main;
-        const A = Math.min(M.h * 0.3, 140);
+        const A = Math.min(M.h * 0.27, 130);
         const sc = A / ranges.f;
         const oblX = -0.47,
             oblY = 0.27;
@@ -383,7 +393,7 @@
         const zmin = zs[0],
             zmax = zs[zs.length - 1];
         const Kz = (right - left) / (zmax - zmin);
-        const yc = M.y + 34 + A;
+        const yc = M.y + 24 + A * (1 + oblY);
         const P = (z, x, y) => [left + (z - zmin) * Kz + y * sc * oblX, yc - x * sc + y * sc * oblY];
         const um = (z) => z * 1e6;
 
@@ -459,6 +469,17 @@
 
         const eta1 = cfg.m1.eta;
         if (state.sl) {
+            const sheet = (fx, fy, color) => {
+                ctx.fillStyle = tint(color, 0.13);
+                ctx.beginPath();
+                ctx.moveTo(...P(zmin, 0, 0));
+                for (let i = 0; i < zs.length; i += 2) ctx.lineTo(...P(zs[i], fx(i), fy(i)));
+                ctx.lineTo(...P(zmax, 0, 0));
+                ctx.closePath();
+                ctx.fill();
+            };
+            if (state.sh) sheet((i) => eta1 * sZ.Hx[i], (i) => eta1 * sZ.Hy[i], COL.H);
+            sheet((i) => sZ.Ex[i], (i) => sZ.Ey[i], COL.E);
             ctx.lineWidth = 1.3;
             ctx.setLineDash([2, 3]);
             const curve = (fx, fy, color) => {
@@ -480,18 +501,18 @@
 
         const t = tNow();
         const nA = Math.round(core.clamp(M.w / 17, 18, N_ARROWS));
+
+        const arrows = [];
         for (let i = 0; i < nA; i++) {
             const z = zmin + (i + 0.5) * (zmax - zmin) / nA;
             if (em.region(cfg, z) === 0) continue;
             const f = em.fields(cfg, z, t);
-            const b = P(z, 0, 0);
-            if (state.sh) {
-                const hp = P(z, eta1 * f.H[0], eta1 * f.H[1]);
-                arrow(ctx, b[0], b[1], hp[0], hp[1], COL.H, 1.5, 6);
-            }
-            const ep = P(z, f.E[0], f.E[1]);
-            arrow(ctx, b[0], b[1], ep[0], ep[1], COL.E, 1.8, 6);
+            if (state.sh) arrows.push([z, eta1 * f.H[0], eta1 * f.H[1], COL.H, 1.5]);
+            arrows.push([z, f.E[0], f.E[1], COL.E, 1.8]);
         }
+        arrows.sort((a, b) => a[2] - b[2]).forEach(([z, x, y, color, width]) => {
+            arrow(ctx, ...P(z, 0, 0), ...P(z, x, y), color, width, 6);
+        });
 
 
         const zp = zProbe(),
@@ -529,7 +550,7 @@
                 weight: 700
             });
 
-            text(ctx, "z_p", c4[0] + 4, c4[1] + 4, {
+            textSub(ctx, "z", "p", c4[0] + 4, c4[1] + 4, {
                 color: pal.textMuted,
                 size: 11
             });
@@ -545,7 +566,7 @@
         ctx.moveTo(railL, railY);
         ctx.lineTo(railR, railY);
         ctx.stroke();
-        text(ctx, "S_z", M.x + 6, railY + 4, {
+        textSub(ctx, "S", "z", M.x + 6, railY + 4, {
             color: COL.S,
             weight: 700
         });
@@ -603,7 +624,7 @@
         ctx.lineWidth = 1;
         ctx.fillRect(R.x + 4, R.y + 4, R.w - 8, R.h - 8);
         ctx.strokeRect(R.x + 4, R.y + 4, R.w - 8, R.h - 8);
-        text(ctx, "at z_p, facing source", cx, R.y + 20, {
+        text(ctx, "at the probe, facing the source", cx, R.y + 20, {
             color: pal.textMuted,
             size: 11,
             align: "center"
@@ -667,7 +688,7 @@
             ctx.lineTo(cx - d, cy + d);
             ctx.stroke();
         }
-        const sLab = mag < 0.01 ? "S_z ≈ 0" : Sz > 0 ? "S ⊙ toward you (+z)" : "S ⊗ away (−z)";
+        const sLab = mag < 0.01 ? "S ≈ 0" : Sz > 0 ? "S ⊙ toward you (+z)" : "S ⊗ away (−z)";
         text(ctx, sLab, cx, R.y + R.h - 10, {
             color: COL.S,
             size: 11,
@@ -751,17 +772,17 @@
         series.push({
             xs,
             ys: sZ.envE,
-            color: pal.textMuted,
+            color: pal.text,
             label: "±|Ẽ|",
-            width: 1,
-            dash: [1, 3]
+            width: 1.6,
+            dash: [2, 3]
         });
         series.push({
             xs,
             ys: Array.from(sZ.envE, (v) => -v),
-            color: pal.textMuted,
-            width: 1,
-            dash: [1, 3]
+            color: pal.text,
+            width: 1.6,
+            dash: [2, 3]
         });
         const F = ranges.f * 1.1;
         mapZF = UI.plot(ctx, {
@@ -1271,6 +1292,10 @@
         state = ctl.get();
         needModel = true;
         render(false);
+        if (!restored) {
+            document.querySelector('[data-preset="vacuum"]').classList.add("active");
+            $("presetNote").textContent = PRESETS.vacuum.note;
+        }
         if (!UI.prefersReducedMotion() && !restored) loop.start();
     });
 })();

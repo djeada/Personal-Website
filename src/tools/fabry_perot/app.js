@@ -195,6 +195,8 @@
     }
 
     let presetApplying = false;
+    let restartLight = false;
+    let lastProbe = "";
 
     function clearPresetMark() {
         if (presetApplying) return;
@@ -204,6 +206,7 @@
     function applyPreset(key) {
         const p = PRESETS[key];
         presetApplying = true;
+        restartLight = true;
         ctl.set(Object.assign({}, DEFAULTS, p.v));
         presetApplying = false;
         document.querySelectorAll("#presetButtons .preset-option").forEach((b) => b.classList.toggle("active", b.dataset.preset === key));
@@ -447,6 +450,7 @@
         set("rBuild", cav.buildup.toPrecision(4) + " ×");
         set("rProbe", probe.T.toFixed(4) + ", " + probe.R.toFixed(4));
         set("rQord", String(cav.q0));
+        set("realHalfWaves", cav.q0.toLocaleString("en"));
         set("rNu", fmt(cav.nuRes, "Hz", 7) + " (" + fmt(core.constants.c / cav.nuRes, "m", 6) + ")");
         set("rG", fixed(md.g1, 4) + ", " + fixed(md.g2, 4));
         set("rM", fixed(md.m, 4) + " (" + md.status + ")");
@@ -628,7 +632,7 @@
         drawMirror(0, S.p.Rc1, 1, "M1", cav.R1);
         drawMirror(Lmm, S.p.Rc2, -1, "M2", cav.R2);
         ctx.restore();
-        if (!bound) noteText(ctx, beamMap, md.status === "unstable" ? "Unstable: no self-consistent Gaussian mode" : "Marginal (" + (md.boundary.label || "boundary") + "): no finite Gaussian mode");
+        if (!bound) noteText(ctx, beamMap, md.status === "unstable" ? "Unstable: no self-consistent Gaussian mode" : (small(w) ? "Marginal: no finite Gaussian mode" : "Marginal (" + (md.boundary.label || "boundary") + "): no finite Gaussian mode"));
     }
 
 
@@ -663,7 +667,7 @@
             if (nu >= lo && nu <= hi) markers.push({
                 x: (nu - cav.nuRes) / unit.s,
                 label: k === 0 ? "q = " + cav.q0 : "q " + (k > 0 ? "+ " : "− ") + Math.abs(k),
-                color: PAL.gridStrong,
+                color: tint(PAL.textMuted, 0.7),
                 dash: [3, 4]
             });
         }
@@ -698,7 +702,7 @@
             x: {
                 min: (lo - cav.nuRes) / unit.s,
                 max: (hi - cav.nuRes) / unit.s,
-                label: "ν − ν_q,00",
+                label: "frequency from resonance ν − ν₀₀",
                 unit: unit.u
             },
             y: {
@@ -757,7 +761,7 @@
             x: {
                 min: (lo - cav.nuRes) / unit.s,
                 max: (hi - cav.nuRes) / unit.s,
-                label: "ν − ν_q,00",
+                label: "frequency from resonance ν − ν₀₀",
                 unit: unit.u
             },
             y: {
@@ -818,6 +822,222 @@
         }
     }
 
+
+
+
+    const DRAWN_HALF_WAVES = 8;
+    const TRIP_SECONDS = 2.8,
+        FILL_SECONDS = 9,
+        HOLD_SECONDS = 6;
+    let bounceTime = FILL_SECONDS,
+        bouncePhase = 0;
+
+    const wrapDet = (d) => d - Math.round(d);
+    const nearResonance = () => S.probe.T > 0.5 * S.cav.Tmax;
+
+
+    const fillTrips = (cav) => Math.min(1e6, Math.max(6, 14 * (Number.isFinite(cav.tauP) ? cav.tauP / cav.Trt : 1)));
+
+
+    function tripsAt(t, total) {
+        if (t <= TRIP_SECONDS) return t / TRIP_SECONDS;
+        const u = t - TRIP_SECONDS,
+            span = FILL_SECONDS - TRIP_SECONDS;
+        const bend = Math.max(0, Math.log(total) - span / TRIP_SECONDS) / (span * span);
+        return Math.min(total, Math.exp(u / TRIP_SECONDS + bend * u * u));
+    }
+
+
+    function partialSum(rho, delta, k) {
+        if (k <= 0) return [0, 0];
+        const gr = rho * Math.cos(delta),
+            gi = rho * Math.sin(delta);
+        const p = Math.pow(rho, k),
+            nr = 1 - p * Math.cos(k * delta),
+            ni = -p * Math.sin(k * delta);
+        const dr = 1 - gr,
+            di = -gi,
+            d2 = dr * dr + di * di;
+        if (d2 < 1e-24) return [k, 0];
+        return [(nr * dr + ni * di) / d2, (ni * dr - nr * di) / d2];
+    }
+
+    function drawLane(ctx, box, det, title, trips) {
+        const {
+            cav
+        } = S;
+        const delta = 2 * Math.PI * det;
+        const {
+            x0,
+            x1,
+            w,
+            y,
+            half,
+            fs
+        } = box;
+        const span = x1 - x0,
+            onePass = Math.PI * (DRAWN_HALF_WAVES + det);
+        const t1 = Math.sqrt(1 - cav.R1),
+            t2 = Math.sqrt(1 - cav.R2),
+            r1 = Math.sqrt(cav.R1),
+            r2 = Math.sqrt(cav.R2);
+
+
+        const strongest = t1 * (1 + r2) / (1 - cav.rho);
+        const scale = half / Math.max(1.15, strongest * Math.sqrt(1 - Math.pow(cav.rho, trips + 1)));
+        const path = 2 * trips;
+        const whole = Math.floor(trips),
+            inside = trips - whole;
+        const sums = new Map();
+        const sum = (k) => {
+            if (!sums.has(k)) sums.set(k, partialSum(cav.rho, delta, k));
+            return sums.get(k);
+        };
+        const cosT = Math.cos(bouncePhase),
+            sinT = Math.sin(bouncePhase);
+        const at = (re, im, arg) => {
+            const c = Math.cos(arg) * cosT + Math.sin(arg) * sinT,
+                s = Math.sin(arg) * cosT - Math.cos(arg) * sinT;
+            return re * c - im * s;
+        };
+
+        const now = sum(Math.floor(path / 2) + 1);
+        const circ = trips > 0 ? (1 - cav.R1) * (now[0] * now[0] + now[1] * now[1]) : 0;
+        ctx.fillStyle = tint(PAL.series[0], 0.03 + 0.25 * Math.min(1, circ / cav.buildup));
+        ctx.fillRect(x0, y - half, span, 2 * half);
+        ctx.strokeStyle = PAL.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(4, y);
+        ctx.lineTo(w - 4, y);
+        ctx.stroke();
+
+        const trace = (from, to, color, width, fn) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            for (let x = from; x <= to; x += 1.5) {
+                const v = y - scale * fn(x);
+                if (x === from) ctx.moveTo(x, v);
+                else ctx.lineTo(x, v);
+            }
+            ctx.stroke();
+        };
+        const lnA = Math.log(Math.max(1e-9, cav.A)) / 2;
+
+        trace(4, x0, PAL.series[4], 1.8, (x) => at(1, 0, onePass * (x - x0) / span));
+
+        trace(x0, x1, PAL.series[0], 2.2, (x) => {
+            const z = (x - x0) / span;
+            const kf = path >= z ? Math.floor((path - z) / 2) + 1 : 0,
+                kb = path >= 2 - z ? Math.floor((path - 2 + z) / 2) + 1 : 0;
+            let v = 0;
+            if (kf) {
+                const a = t1 * Math.exp(lnA * z),
+                    s = sum(kf);
+                v += a * at(s[0], s[1], onePass * z);
+            }
+            if (kb) {
+                const a = -r2 * t1 * Math.exp(lnA * (2 - z)),
+                    s = sum(kb);
+                v += a * at(s[0], s[1], onePass * (2 - z));
+            }
+            return v;
+        });
+
+        const kOut = path >= 1 ? Math.floor((path - 1) / 2) + 1 : 0;
+        const sOut = sum(kOut),
+            aOut = t1 * t2 * Math.sqrt(cav.A);
+        if (kOut) trace(x1, w - 4, PAL.series[1], 1.8, (x) => at(aOut * sOut[0], aOut * sOut[1], onePass * (1 + (x - x1) / span)));
+
+
+        if (trips > 0 && trips < 1.5) {
+            const right = inside < 0.5,
+                x = x0 + span * (right ? 2 * inside : 2 - 2 * inside),
+                d = right ? 1 : -1;
+            ctx.fillStyle = PAL.text;
+            ctx.beginPath();
+            ctx.moveTo(x + d * 9, y - half + 9);
+            ctx.lineTo(x, y - half + 4);
+            ctx.lineTo(x, y - half + 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = tint(PAL.text, 0.5);
+            ctx.beginPath();
+            ctx.moveTo(x, y - half + 9);
+            ctx.lineTo(x, y + half);
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = PAL.textMuted;
+        ctx.fillRect(x0 - 5, y - half, 5, 2 * half);
+        ctx.fillRect(x1, y - half, 5, 2 * half);
+
+        const Tout = aOut * aOut * (sOut[0] * sOut[0] + sOut[1] * sOut[1]);
+        const kBack = Math.floor(trips),
+            sb = sum(kBack),
+            fb = (1 - cav.R1) * r2 * cav.A;
+        const rr = r1 - fb * (Math.cos(delta) * sb[0] - Math.sin(delta) * sb[1]),
+            ri = -fb * (Math.cos(delta) * sb[1] + Math.sin(delta) * sb[0]);
+        const pc = (v) => (v > 0.9995 ? "100" : (100 * v).toFixed(v < 0.0995 ? 1 : 0)) + "%";
+        const yText = y - half - 6;
+        ctx.textBaseline = "bottom";
+        ctx.font = "600 " + fs + "px " + PAL.font;
+        ctx.fillStyle = PAL.text;
+        ctx.textAlign = "left";
+        ctx.fillText(title, x0, yText);
+        ctx.textAlign = "right";
+        ctx.fillStyle = PAL.series[0];
+        ctx.fillText((circ > 0 && circ < 0.00995 ? "under 0.01" : circ >= 9.95 ? circ.toFixed(0) : circ >= 0.995 ? circ.toFixed(1) : circ.toFixed(2)) + " × input", x1, yText);
+        ctx.font = fs + "px " + PAL.font;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        ctx.fillStyle = PAL.series[4];
+        const narrow = w < 520;
+        ctx.fillText("input", 6, y - half);
+        ctx.fillStyle = PAL.textMuted;
+        ctx.textBaseline = "bottom";
+        ctx.fillText(narrow ? "back" : "reflected", 6, y + half - fs - 3);
+        ctx.fillText(pc(rr * rr + ri * ri), 6, y + half);
+        ctx.textAlign = "right";
+        ctx.fillStyle = PAL.series[1];
+        ctx.fillText(narrow ? "out" : "through", w - 6, y + half - fs - 3);
+        ctx.fillText(pc(Tout), w - 6, y + half);
+    }
+
+    function drawBounce(ctx, w, h) {
+        ctx.fillStyle = PAL.background;
+        ctx.fillRect(0, 0, w, h);
+        if (!S) return;
+        const narrow = w < 520,
+            fs = narrow ? 11 : 13;
+        const side = narrow ? 52 : Math.min(150, w * 0.14);
+        const head = fs + 12,
+            foot = fs + 12;
+        const laneH = (h - foot) / 2,
+            half = (laneH - head - 6) / 2;
+        const total = fillTrips(S.cav),
+            trips = tripsAt(bounceTime, total);
+        const lane = (i) => ({
+            x0: side,
+            x1: w - side,
+            w,
+            y: laneH * i + head + half,
+            half,
+            fs
+        });
+        const det = wrapDet(S.v.det),
+            near = nearResonance();
+        const name = Math.abs(det) < 1e-6 ? "Your light: on resonance" : near ? "Your light: close to resonance" : "Your light: off resonance";
+        drawLane(ctx, lane(0), det, name, trips);
+        drawLane(ctx, lane(1), near ? 0.5 : 0, near ? (narrow ? "Compare: worst colour" : "For comparison: halfway between two resonances") : (narrow ? "Compare: on resonance" : "For comparison: on resonance"), trips);
+        ctx.font = fs + "px " + PAL.font;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillStyle = PAL.textMuted;
+        const count = trips >= total ? "steady" : "round trip " + (Math.floor(trips) + 1).toLocaleString("en") + (trips > 1 && !narrow ? ", time speeds up" : "");
+        ctx.fillText(count, w / 2, h - 5);
+    }
 
     let phase = 0;
     let fieldCache = null;
@@ -1251,6 +1471,12 @@
 
     compute();
     let gFocused = false;
+    const bounceCv = UI.setupCanvas($("bounceCanvas"), {
+        aspect: 3,
+        minHeight: 290,
+        maxHeight: 350,
+        draw: drawBounce
+    });
     const beamCv = UI.setupCanvas($("beamCanvas"), {
         aspect: 3.4,
         minHeight: 200,
@@ -1287,8 +1513,11 @@
         maxHeight: 520,
         draw: drawG
     });
-    const all = [beamCv, specCv, combCv, fieldCv, timeCv, gCv];
+    const all = [bounceCv, beamCv, specCv, combCv, fieldCv, timeCv, gCv];
 
+    const dBounce = UI.describeCanvas(bounceCv.canvas, "", {
+        label: "Light building up between the two mirrors, for the probe light and for a comparison colour"
+    });
     const dBeam = UI.describeCanvas(beamCv.canvas, "", {
         label: "Cavity schematic with the TEM00 beam radius along the axis"
     });
@@ -1315,6 +1544,7 @@
             fitTau,
             nOn
         } = S, md = cav.mode;
+        dBounce.update(`Probe light: the power inside settles at ${probe.circ.toPrecision(3)} times the input, with ${(100 * probe.T).toPrecision(3)}% passing through and ${(100 * probe.R).toPrecision(3)}% reflected. On resonance the power inside is ${cav.buildup.toPrecision(3)} times the input.`);
         dBeam.update(Number.isFinite(md.w0) ?
             `TEM00 beam: waist ${fmt(md.w0, "m")} at ${fmt(md.zWaist, "m")} from mirror 1, spot ${fmt(md.w1, "m")} on mirror 1 and ${fmt(md.w2, "m")} on mirror 2, cavity length ${fmt(cav.L, "m")}.` :
             `No finite Gaussian mode: resonator is ${md.status}.`);
@@ -1328,6 +1558,12 @@
 
     function render() {
         compute();
+        const probeKey = [S.p.R1, S.p.R2, S.p.loss, S.v.det].join("|");
+        if (restartLight) bounceTime = loop.isRunning() ? 0 : FILL_SECONDS;
+        else if (probeKey !== lastProbe && lastProbe) bounceTime = FILL_SECONDS;
+        if (restartLight) bouncePhase = 0;
+        restartLight = false;
+        lastProbe = probeKey;
         updateReadouts();
         all.forEach((c) => c.redraw());
         describeAll();
@@ -1457,25 +1693,51 @@
 
 
     const playBtn = $("playBtn");
+
+
+    function advanceBounce(dt) {
+        bounceTime += dt;
+        if (bounceTime > FILL_SECONDS + HOLD_SECONDS) {
+            bounceTime = 0;
+            bouncePhase = 0;
+        }
+        bouncePhase = (bouncePhase + 2 * Math.PI * DRAWN_HALF_WAVES / TRIP_SECONDS * dt) % (2 * Math.PI);
+    }
+    $("restartBtn").addEventListener("click", () => {
+        bounceTime = 0;
+        bouncePhase = 0;
+        if (!loop.isRunning()) loop.start();
+    });
+    let started = false;
     const loop = UI.createLoop((dt) => {
         phase = (phase + Math.PI * dt) % (2 * Math.PI);
+        advanceBounce(dt);
+        bounceCv.redraw();
         fieldCv.redraw();
     }, {
         onChange: (running) => {
-            playBtn.textContent = running ? "Pause" : "Animate field";
+            playBtn.textContent = running ? "Pause" : "Start";
             playBtn.setAttribute("aria-pressed", running ? "true" : "false");
+            if (running && !started) {
+                started = true;
+                bounceTime = 0;
+            }
         }
     });
     playBtn.addEventListener("click", () => loop.toggle());
     $("stepBtn").addEventListener("click", () => {
         loop.stop();
         phase = (phase + Math.PI / 8) % (2 * Math.PI);
+        advanceBounce(0.1);
+        bounceCv.redraw();
         fieldCv.redraw();
     });
     $("phaseResetBtn").addEventListener("click", () => {
         loop.stop();
         phase = 0;
+        bouncePhase = 0;
         loop.reset();
+        bounceCv.redraw();
         fieldCv.redraw();
     });
 
