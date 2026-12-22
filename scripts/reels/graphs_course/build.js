@@ -1,7 +1,8 @@
 "use strict";
 
 /*
- * Graphs for LeetCode: renders one section of the long-form course video.
+ * Renders one section of a long-form course video (Graphs for LeetCode by default;
+ * --course dp_course for another course folder, see course.js).
  *
  *   node scripts/reels/graphs_course/build.js 01                    full render -> scripts/reels/out/graphs-course/
  *   node scripts/reels/graphs_course/build.js 01 --list             beat timings, no render
@@ -12,7 +13,8 @@
  * Other flags: --no-next (no "Next: Part N" end card), --gap 1.25 (seconds between
  * beats; by default tightened automatically if the section would pass 5:00),
  * --no-music, --no-captions, --tts-voice am_michael, --tts-speed 1.0,
- * --silence-min 0.8 and --silence-db -38 (recorded voice splitting), --port 8123.
+ * --silence-min 0.8 and --silence-db -38 (recorded voice splitting), --split-at 300.2
+ * (extra beat boundaries, in seconds into the take, where two beats ran together), --port 8123.
  *
  * Reels: reel.js. The full video: join.js.
  */
@@ -26,11 +28,11 @@ const { buildTimeline, describe, srt } = require("./timeline");
 const { writeBed } = require("./music");
 const { record } = require("./record");
 const { wav } = require("../synth");
+const COURSE = require("./course");
 
 const REELS = path.resolve(__dirname, "..");
 const ROOT = path.resolve(REELS, "../..");
-const OUT = path.join(REELS, "out", "graphs-course");
-const WORK = path.join(REELS, "frames", "graphs-course");
+const { OUT, WORK } = COURSE;
 const SR = 48000;
 
 const ffmpeg = args => run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args]);
@@ -101,14 +103,15 @@ async function main() {
     const id = args.find((a, i) => /^\d+$/.test(a) && !(i && args[i - 1].startsWith("--")));
     if (!id) throw new Error("usage: build.js <section number> [--stills 5,40] [--voice take.wav] [--no-music] [--no-captions] [--list]");
     const key = id.padStart(2, "0");
-    const module_ = require(`./sections/${key}.js`);
-    const beats = parseScript(path.join(__dirname, "scripts", module_.script));
-    const section = { id: key, ...module_.build(beats) };
+    const module_ = require(path.join(COURSE.dir, "sections", `${key}.js`));
+    const beats = parseScript(path.join(COURSE.dir, "scripts", module_.script));
+    const section = { id: key, brand: COURSE.brand, ...module_.build(beats) };
     const work = path.join(WORK, `section-${key}`);
     const log = message => console.log(`[section ${key}] ${message}`);
 
     const clips = flag("--voice")
-        ? recordedVoice(path.resolve(value("--voice")), beats, { workDir: path.join(work, "voice"), min: Number(value("--silence-min", 0.8)), db: Number(value("--silence-db", -38)), log })
+        ? recordedVoice(path.resolve(value("--voice")), beats, { workDir: path.join(work, "voice"), min: Number(value("--silence-min", 0.8)), db: Number(value("--silence-db", -38)),
+            splitAt: flag("--split-at") ? value("--split-at").split(",").map(Number) : [], log })
         : scratchVoice(beats, { voice: value("--tts-voice", "bm_george"), speed: Number(value("--tts-speed", 1)), cache: path.join(WORK, "voice-cache"), log });
     const timeline = buildTimeline(section, beats, clips, {
         captions: !flag("--no-captions"), next: !flag("--no-next"),
@@ -159,4 +162,4 @@ async function main() {
 
 if (require.main === module) main().catch(error => { console.error(error.message || error); process.exit(1); });
 
-module.exports = { serve, mixdown, loudness, ffmpeg, REELS, ROOT, OUT, WORK };
+module.exports = { serve, mixdown, loudness, ffmpeg, REELS, ROOT, OUT, WORK, COURSE };

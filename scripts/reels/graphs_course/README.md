@@ -26,6 +26,7 @@ Section 1 with the owner's take: `node scripts/reels/graphs_course/build.js 01 -
 | `--tts-voice <id>` | Kokoro voice, default `bm_george` (`am_michael` also works) |
 | `--tts-speed <x>` | Kokoro speaking rate, default 1 |
 | `--silence-min <s>`, `--silence-db <dB>` | how a recorded take is cut into beats, default 0.8 s at -38 dB |
+| `--split-at <s>[,<s>…]` | extra beat boundaries, in seconds into the take, where two beats ran together; each takes the nearest short pause |
 | `--port <n>` | first port to try for the local server, default 8123 |
 
 All eight sections are defined (`sections/01.js` to `08.js`). Outputs go to `scripts/reels/out/graphs-course/` (gitignored): `section-0N.mp4`, `section-0N.srt`, `section-0N.cover.jpg` and `section-0N.json` (timing for `join.js`).
@@ -33,6 +34,8 @@ All eight sections are defined (`sections/01.js` to `08.js`). Outputs go to `scr
 **Five minutes at most.** Without `--gap`, a section that would run past 4:59 gets a tighter gap between beats, evenly across all of them, down to 0.75 s; `--list` prints the gap used. The voice itself is never cut or sped up. Section 1 with the owner's take is 5:03 at the default gap and 4:59 at 0.83 s; without the end card the gap can stay at about 1.0 s. Sections can render in parallel; give each its own `--port`. Working files (frames, voice cache, the mix) are in `scripts/reels/frames/graphs-course/`.
 
 The build serves this checkout's `src/` itself, on 8123 or the next free port, so it never films another checkout that happens to be on :8000. A full render of section 1 takes about five minutes: unchanged frames are not re-captured, only held longer.
+
+**Other courses.** The renderer is shared. A course is a folder in `scripts/reels/` with `course.json` (title, output slug, full-video name), `scripts/`, `sections/`, `reels/` and its own `pages.js`; pass `--course <folder>` to `build.js`, `reel.js` and `join.js` (or set `COURSE`). Without it the course is this one. [`../dp_course/`](../dp_course/) (Dynamic Programming for LeetCode) is the second; see its README.
 
 ## Narration
 
@@ -96,6 +99,7 @@ A beat:
 | `deque` | 0-1 BFS: `heading`, starting `items`, `ops: [{ at, op: "front" \| "back" \| "pop", value, cost }]`. Cells slide in at either end, a pop slides out of the front, and the rule that applied (`rules`, three lines by default) lights up. |
 | `big` | a statement in large type: `lines: [{ text, at }]` stacked with arrows; a line with `count: N` counts `{n}` in its text up to N (with thousands separators). `note: { text, at }`. |
 | `sheet` | phrase → answer rows that build one by one: `rows: [{ text: "phrase → answer", at }]` (or `phrase` and `answer`), optional `kicker`, `heading`, `title` and `questions: { items, at }` (a strip above the table, the four questions of part 1). The newest row is lit (`focus: false` turns that off). `place: "side"` is a narrow column beside a tool shot and `limit: N` keeps only the newest N rows there, so the cheat sheet can build over clips; `"low"` sits under a problem card. Also used for the NP-complete card (part 7) and email ids (part 5). |
+| `ways` | Climbing Stairs (DP part 1): `tag`, `title`, `items` (each way as "1+1+2"), `show` (one time per chip), `groups: [{ end, text, at }]` tints every chip whose last term is `end` and adds the group's line, `formula: [{ text, at }]` lines under them. |
 | `title`, `next` | added automatically: the section title over a dark frame before beat 1, and the next part after the last beat (`--no-next` drops it). A section with `closing: { title, url, small, hold }` ends on that card instead (part 8's link to the notes); it is kept with `--no-next`. |
 
 Extensions to the cards above, used by parts 4 to 8: a `problems` item can have any number of `labels` (they stack under it, part 5's "fewer than n - 1 cables → -1" and "otherwise → components - 1"); a `compare` column can have a `tag` (a problem number, which also shrinks the title), a `sample` input in mono (a string or lines) and `notes: [{ text, at }]` (part 7's "n + 1 slots", "add both directions"); `place: "high"` lifts a compare card to make room for a `fix` card under it.

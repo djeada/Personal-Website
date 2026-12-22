@@ -13,11 +13,12 @@
     const ease = x => { const k = Math.min(1, Math.max(0, x)); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
     const CAMERA_MOVE = 1.2, FADE = .45, DIP = .45, VEIL_FADE = .7;
 
-    /* Plex's Latin subset has no arrows, ≤ or superscripts, so those are drawn. */
+    /* Plex's Latin subset has no arrows, ≤, ∞ or superscripts, so those are drawn. */
     const glyphs = html => html
         .replace(/(\S+–\S+)/g, '<span class="nw">$1</span>')
         .replace(/→/g, '<i class="g g-arrow"></i>')
         .replace(/≤/g, '<i class="g g-le"></i>')
+        .replace(/∞/g, '<i class="g g-inf"></i>')
         .replace(/([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, m => `<sup>${[...m].map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c)).join("")}</sup>`);
     const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -143,6 +144,12 @@
             (c.questions ? `<div class="sh-questions">${c.questions.items.map(q => `<span>${glyphs(esc(q))}</span>`).join("")}</div>` : "") +
             (c.title ? `<div class="sh-title">${esc(c.title)}</div>` : "") +
             c.rows.map(r => `<div class="sh-row"><span class="sh-phrase">${glyphs(esc(r.phrase))}</span><i class="g g-arrow"></i><span class="sh-answer">${glyphs(esc(r.answer))}</span></div>`).join(""),
+        // Climbing Stairs: every way as a chip, tinted by its last move when a group lights, then formula lines.
+        ways: c => (c.tag ? `<div class="wy-tag">${esc(c.tag)}</div>` : "") + (c.title ? `<div class="wy-title">${glyphs(esc(c.title))}</div>` : "") +
+            `<div class="wy-grid">${c.items.map(item => { const parts = item.split("+"); const last = parts.pop();
+                return `<span class="wy-chip" data-last="${esc(last)}">${parts.map(esc).join("+")}${parts.length ? "+" : ""}<b>${esc(last)}</b></span>`; }).join("")}</div>` +
+            (c.groups || []).map((g, i) => `<div class="wy-group g${i}"><span class="wy-swatch"></span>${glyphs(esc(g.text))}</div>`).join("") +
+            (c.formula || []).map(f => `<div class="wy-formula">${glyphs(esc(f.text))}</div>`).join(""),
         constraints: c => `<div class="cs-title">${esc(c.title || "Constraints")}</div>` + c.lines.map(line => `<div class="cs-line"><span class="cs-expr">${glyphs(esc(line.text))}</span><span class="cs-note">${glyphs(esc(line.note || ""))}</span></div>`).join("")
     };
 
@@ -184,6 +191,15 @@
     const latest = (list, t) => { let i = -1; list.forEach((x, k) => { if (x.at <= t) i = k; }); return i; };
 
     const renderers = {
+        ways(c, node, t) {
+            const lit = (c.groups || []).map(g => t >= g.at);
+            node.querySelectorAll(".wy-chip").forEach((chip, i) => {
+                fadeUp(chip, t, c.show ? c.show[i] ?? c.from : c.from, 6);
+                (c.groups || []).forEach((g, k) => chip.classList.toggle(`g${k}`, lit[k] && chip.dataset.last === g.end));
+            });
+            node.querySelectorAll(".wy-group").forEach((row, i) => fadeUp(row, t, c.groups[i].at));
+            node.querySelectorAll(".wy-formula").forEach((row, i) => fadeUp(row, t, c.formula[i].at));
+        },
         words(c, node, t) {
             const done = c.footer ? t >= c.footer.at : false;
             const current = done ? -1 : latest(c.arrows || [], t);

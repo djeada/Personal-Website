@@ -1,0 +1,966 @@
+/* ---- DP Lab ---- */
+
+/* One tint per argument in the call tree, built from the palette tokens. Declared on
+   body, which carries .dark-mode, so they follow the theme. */
+body.tool-page {
+    --dp-t0: var(--g-rose);
+    --dp-t1: var(--g-ember);
+    --dp-t2: var(--g-moon);
+    --dp-t3: var(--g-verdigris);
+    --dp-t4: var(--g-accent);
+    --dp-t5: color-mix(in srgb, var(--g-accent) 45%, var(--g-verdigris));
+    --dp-t6: color-mix(in srgb, var(--g-rose) 50%, var(--g-moon));
+    --dp-t7: color-mix(in srgb, var(--g-ember) 55%, var(--g-verdigris));
+}
+
+section.tool-content > .options-sidebar {
+    margin: 0;
+}
+
+/* The header button carries a word, not an icon. */
+body.tool-page .sidebar-header .preset-btn {
+    width: auto;
+    padding: 0 12px !important;
+}
+
+[data-dp-for][hidden],
+.input-note[hidden] {
+    display: none !important;
+}
+
+.is-off {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.range-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.range-label output {
+    font-family: var(--g-font-mono);
+    font-size: 0.78rem;
+    color: var(--g-ink-2);
+}
+
+.group-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.85rem;
+    color: var(--g-ink-2);
+}
+
+.input-note {
+    margin: 8px 0 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--g-ink-3);
+}
+
+.input-note code {
+    font-family: var(--g-font-mono);
+    font-size: 0.72rem;
+}
+
+.segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--g-rule-strong);
+}
+
+.segmented.segmented-3 {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.segmented label {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.segmented label + label {
+    border-left: 1px solid var(--g-rule-strong);
+}
+
+.segmented input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.segmented span {
+    display: block;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-align: center;
+    color: var(--g-ink-2);
+    transition: color 150ms ease, background-color 150ms ease;
+}
+
+.segmented input:checked + span {
+    color: var(--g-on-accent);
+    background: var(--g-accent);
+}
+
+.segmented input:focus-visible + span {
+    outline: 2px solid var(--g-accent);
+    outline-offset: 2px;
+}
+
+.option-card .input-group + .option-item,
+.option-card .option-item + .input-group,
+.option-card .input-group + .input-group {
+    margin-top: 12px;
+}
+
+/* ---- The filmed block: header, trace, drawing and data panel ---- */
+
+body.tool-page .dp-container .canvas-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.dp-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dp-sub {
+    font-family: var(--g-font-mono);
+    font-size: 0.8rem;
+    color: var(--g-ink-3);
+}
+
+.dp-step-count {
+    font-family: var(--g-font-mono);
+    font-size: 0.8rem;
+    color: var(--g-ink-2);
+    white-space: nowrap;
+}
+
+.dp-status {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    margin: 0;
+    padding: 9px 16px;
+    font-family: var(--g-font-mono);
+    font-size: 0.98rem;
+    line-height: 1.35;
+    color: var(--g-ink);
+    background: var(--g-panel-2);
+    border-bottom: 1px solid var(--g-rule);
+}
+
+.dp-status::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-right: 12px;
+    border-radius: 50% !important;
+    background: var(--g-rule-strong);
+}
+
+.dp-status[data-state="running"]::before,
+.dp-status[data-state="paused"]::before {
+    background: var(--g-accent);
+}
+
+.dp-status[data-state="done"]::before {
+    background: var(--g-verdigris);
+}
+
+.dp-stage {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 16px;
+}
+
+.dp-draw {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+}
+
+#dp-canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    background: var(--g-canvas);
+    border: 1px solid var(--g-rule-strong);
+    font-family: var(--g-font-mono);
+}
+
+#dp-canvas:focus-visible {
+    outline: 2px solid var(--g-accent);
+    outline-offset: 2px;
+}
+
+.dp-panel {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--g-rule-strong);
+    border-top: 0;
+    background: var(--g-panel);
+}
+
+.dp-stage.side {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 16px;
+}
+
+.dp-stage.side .dp-draw {
+    flex: 0 1 auto;
+}
+
+.dp-stage.side .dp-panel {
+    flex: 1 1 340px;
+    max-width: 470px;
+    border-top: 1px solid var(--g-rule-strong);
+}
+
+.dp-stage.side .dp-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding-block: 10px;
+}
+
+.dp-stage.side .dp-row-note {
+    text-align: left;
+    white-space: normal;
+}
+
+.dp-row {
+    display: grid;
+    grid-template-columns: 124px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    min-height: 46px;
+    padding: 6px 14px;
+    border-top: 1px solid var(--g-rule);
+}
+
+.dp-row:first-child {
+    border-top: 0;
+}
+
+.dp-row.is-hidden > * {
+    visibility: hidden;
+}
+
+.dp-row-label {
+    font-family: var(--g-font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--g-ink-3);
+}
+
+.dp-row-body {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    min-width: 0;
+}
+
+.dp-row-note {
+    font-family: var(--g-font-mono);
+    font-size: 0.78rem;
+    color: var(--g-ink-3);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.dp-code {
+    padding: 0;
+    font-family: var(--g-font-mono);
+    font-size: 0.95rem;
+    color: var(--g-ink);
+    background: none;
+    border: 0;
+}
+
+.dp-big {
+    font-family: var(--g-font-mono);
+    font-size: 1.65rem;
+    font-weight: 500;
+    line-height: 1.1;
+    color: var(--g-ink);
+}
+
+.dp-row:not(.muted) .dp-big {
+    color: var(--g-accent);
+}
+
+.dp-row.muted .dp-big {
+    color: var(--g-ink-3);
+}
+
+.dp-text,
+.dp-empty {
+    font-family: var(--g-font-mono);
+    font-size: 0.88rem;
+    color: var(--g-ink-3);
+}
+
+.dp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 9px;
+    font-family: var(--g-font-mono);
+    font-size: 0.9rem;
+    line-height: 1.2;
+    color: var(--g-ink);
+    border: 1px solid var(--g-rule-strong);
+    background: var(--g-canvas);
+    white-space: nowrap;
+}
+
+.dp-chip.win,
+.dp-chip.accent {
+    color: var(--g-accent);
+    border: 2px solid var(--g-accent);
+    padding: 3px 8px;
+    font-weight: 500;
+}
+
+.dp-chip.accent {
+    border-width: 1px;
+    padding: 4px 9px;
+}
+
+.dp-chip.lose {
+    color: var(--g-ink-3);
+    border-style: dashed;
+}
+
+.dp-chip.muted {
+    color: var(--g-ink-3);
+    border-color: var(--g-rule);
+}
+
+.dp-chip.warn {
+    color: var(--g-rose);
+    border-color: var(--g-rose);
+}
+
+.dp-swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50% !important;
+    background: var(--tint, var(--g-ink-3));
+    border: 1.5px solid var(--tint, var(--g-ink-3));
+}
+
+.dp-swatch.read {
+    background: var(--g-panel-2);
+    border: 1.5px dashed var(--g-ink-3);
+}
+
+.dp-swatch.t0, #dp-canvas .t0 { --tint: var(--dp-t0); }
+.dp-swatch.t1, #dp-canvas .t1 { --tint: var(--dp-t1); }
+.dp-swatch.t2, #dp-canvas .t2 { --tint: var(--dp-t2); }
+.dp-swatch.t3, #dp-canvas .t3 { --tint: var(--dp-t3); }
+.dp-swatch.t4, #dp-canvas .t4 { --tint: var(--dp-t4); }
+.dp-swatch.t5, #dp-canvas .t5 { --tint: var(--dp-t5); }
+.dp-swatch.t6, #dp-canvas .t6 { --tint: var(--dp-t6); }
+.dp-swatch.t7, #dp-canvas .t7 { --tint: var(--dp-t7); }
+
+/* Glyphs Plex Mono's web subset lacks, drawn as masks. */
+.dp-g {
+    display: inline-block;
+    vertical-align: -0.08em;
+    background: currentColor;
+}
+
+.dp-g-inf {
+    width: 1.15em;
+    height: 0.62em;
+    margin: 0 0.06em;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 13'%3E%3Cpath d='M12 6.5C14 1.5 22.5 1.5 22.5 6.5S14 11.5 12 6.5 1.5 1.5 1.5 6.5 10 11.5 12 6.5Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 13'%3E%3Cpath d='M12 6.5C14 1.5 22.5 1.5 22.5 6.5S14 11.5 12 6.5 1.5 1.5 1.5 6.5 10 11.5 12 6.5Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.dp-g-arrow {
+    width: 1em;
+    height: 0.7em;
+    margin: 0 0.12em;
+    vertical-align: 0;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10'%3E%3Cpath d='M0 4h10V0l4 5-4 5V6H0z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10'%3E%3Cpath d='M0 4h10V0l4 5-4 5V6H0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---- SVG drawing ---- */
+
+#dp-canvas text {
+    fill: var(--g-ink);
+    text-anchor: middle;
+}
+
+#dp-canvas .strip-label {
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    fill: var(--g-ink-3);
+    text-anchor: start;
+}
+
+#dp-canvas .strip-index {
+    font-size: 10.5px;
+    fill: var(--g-ink-3);
+    text-anchor: start;
+}
+
+#dp-canvas .halo {
+    paint-order: stroke;
+    stroke: var(--g-canvas);
+    stroke-width: 5px;
+    stroke-linejoin: round;
+}
+
+/* Cells */
+#dp-canvas .cell rect {
+    fill: var(--g-panel);
+    stroke: var(--g-rule-strong);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .cell .idx {
+    font-size: 10px;
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .cell .val {
+    font-weight: 500;
+    fill: var(--g-ink);
+}
+
+#dp-canvas .cell .inf {
+    fill: none;
+    stroke: var(--g-ink-3);
+    stroke-width: 2.2;
+}
+
+#dp-canvas .cell.empty rect {
+    fill: none;
+    stroke-dasharray: 4 3;
+}
+
+#dp-canvas .cell.pending .val {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .cell.base rect {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-3);
+}
+
+#dp-canvas .cell.is-true rect {
+    fill: color-mix(in srgb, var(--g-verdigris) 20%, var(--g-canvas));
+    stroke: var(--g-verdigris);
+}
+
+#dp-canvas .cell.is-true .val {
+    fill: var(--g-verdigris);
+}
+
+#dp-canvas .cell.is-false .val {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .cell.faded {
+    opacity: 0.25;
+}
+
+#dp-canvas .cell.path rect {
+    fill: color-mix(in srgb, var(--g-accent) 14%, var(--g-canvas));
+    stroke: var(--g-accent);
+    stroke-width: 2.5;
+}
+
+#dp-canvas .cell.readhit rect {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-2);
+    stroke-width: 2.5;
+    stroke-dasharray: 5 3;
+}
+
+#dp-canvas .cell.current rect {
+    fill: var(--g-accent);
+    stroke: var(--g-accent);
+}
+
+#dp-canvas .cell.current .val,
+#dp-canvas .cell.current .idx,
+#dp-canvas .cell.current .cost {
+    fill: var(--g-on-accent);
+}
+
+#dp-canvas .cell.current .inf {
+    stroke: var(--g-on-accent);
+}
+
+#dp-canvas .cell.block > rect:first-child {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-3);
+}
+
+#dp-canvas .cell.block.current > rect:first-child {
+    fill: var(--g-accent);
+}
+
+#dp-canvas .cell.block .hatch-fill {
+    fill: url(#dp-hatch);
+    stroke: none;
+}
+
+#dp-canvas .hatch {
+    stroke: var(--g-ink-3);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .cell.block .val {
+    stroke: var(--g-panel-2);
+}
+
+#dp-canvas .cell.block.current .val {
+    stroke: var(--g-accent);
+}
+
+#dp-canvas .cell .cost {
+    font-size: 11.5px;
+    fill: var(--g-ink-3);
+    text-anchor: start;
+}
+
+#dp-canvas .cell .flag {
+    font-size: 10px;
+    font-weight: 500;
+    fill: var(--g-rose);
+}
+
+/* Items above a row: houses, input numbers, the numbers being applied */
+#dp-canvas .item path,
+#dp-canvas .item rect {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-3);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .item .val {
+    font-weight: 500;
+}
+
+#dp-canvas .item.current path,
+#dp-canvas .item.current rect {
+    stroke: var(--g-accent);
+    stroke-width: 2.5;
+}
+
+#dp-canvas .item.win path,
+#dp-canvas .item.win rect {
+    fill: color-mix(in srgb, var(--g-verdigris) 22%, var(--g-canvas));
+    stroke: var(--g-verdigris);
+    stroke-width: 2.5;
+}
+
+#dp-canvas .chip rect {
+    fill: var(--g-panel-2);
+    stroke: var(--g-rule-strong);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .chip.current rect {
+    fill: var(--g-accent);
+    stroke: var(--g-accent);
+}
+
+#dp-canvas .chip.current .val {
+    fill: var(--g-on-accent);
+}
+
+#dp-canvas .chip.used {
+    opacity: 0.45;
+}
+
+#dp-canvas .chip .val {
+    font-weight: 500;
+}
+
+/* Arrows: arcs in a row, straight arrows in a table */
+#dp-canvas .arc path:not(.tip),
+#dp-canvas .arrow line {
+    fill: none;
+    stroke: var(--g-accent);
+    stroke-width: 2.6;
+}
+
+#dp-canvas .tip {
+    fill: var(--g-accent);
+}
+
+#dp-canvas .arc-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    fill: var(--g-accent);
+}
+
+#dp-canvas .lose path:not(.tip),
+#dp-canvas .lose line {
+    stroke: var(--g-ink-3);
+    stroke-width: 1.6;
+    stroke-dasharray: 5 4;
+}
+
+#dp-canvas .lose .tip {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .lose .arc-label {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .muted path:not(.tip),
+#dp-canvas .muted line {
+    stroke: var(--g-rule-strong);
+    stroke-width: 1.6;
+}
+
+#dp-canvas .muted .tip {
+    fill: var(--g-rule-strong);
+}
+
+#dp-canvas .muted .arc-label {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .path line {
+    stroke-width: 3.2;
+}
+
+#dp-canvas .sweep line {
+    stroke: var(--g-ink-2);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .sweep .tip {
+    fill: var(--g-ink-2);
+}
+
+#dp-canvas .sweep-label {
+    font-size: 11.5px;
+    fill: var(--g-ink-2);
+}
+
+#dp-canvas .mark .tip {
+    fill: var(--g-verdigris);
+}
+
+#dp-canvas .mark-label {
+    font-size: 13px;
+    font-weight: 500;
+    fill: var(--g-verdigris);
+}
+
+#dp-canvas .tag text {
+    font-size: 11.5px;
+    font-weight: 500;
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .tag.accent text {
+    fill: var(--g-accent);
+}
+
+#dp-canvas .tag.warn rect {
+    fill: color-mix(in srgb, var(--g-rose) 16%, var(--g-canvas));
+    stroke: var(--g-rose);
+    stroke-width: 1.5;
+}
+
+#dp-canvas .tag.warn text {
+    fill: var(--g-rose);
+}
+
+/* Table headers */
+#dp-canvas .head-char {
+    font-size: 18px;
+    font-weight: 500;
+}
+
+#dp-canvas .head-sub {
+    font-size: 11px;
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .head-empty {
+    font-size: 10.5px;
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .head-word {
+    font-size: 10.5px;
+    fill: var(--g-ink-3);
+}
+
+/* Call tree */
+#dp-canvas .edge {
+    stroke: var(--g-rule-strong);
+    stroke-width: 1.6;
+}
+
+#dp-canvas .edge.back {
+    stroke: var(--g-ink-3);
+}
+
+#dp-canvas .edge.read {
+    stroke-dasharray: 4 3;
+}
+
+#dp-canvas .node .disc {
+    fill: var(--g-canvas);
+    stroke: var(--tint, var(--g-ink-3));
+    stroke-width: 2.6;
+}
+
+#dp-canvas .node.returned .disc {
+    fill: color-mix(in srgb, var(--tint) 34%, var(--g-canvas));
+}
+
+#dp-canvas .node .arg {
+    font-weight: 500;
+    dominant-baseline: central;
+}
+
+#dp-canvas .node .ring {
+    fill: none;
+    stroke: var(--g-ink);
+    stroke-width: 2;
+}
+
+#dp-canvas .node.read .disc {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-3);
+    stroke-dasharray: 4 3;
+    stroke-width: 2;
+}
+
+#dp-canvas .node.read .arg {
+    fill: var(--g-ink-3);
+}
+
+#dp-canvas .badge rect {
+    fill: var(--g-panel);
+    stroke: var(--g-ink-3);
+    stroke-width: 1;
+}
+
+#dp-canvas .badge text {
+    font-size: 11.5px;
+    font-weight: 500;
+    dominant-baseline: central;
+}
+
+#dp-canvas .badge.hot rect {
+    fill: var(--g-accent);
+    stroke: var(--g-accent);
+}
+
+#dp-canvas .badge.hot text {
+    fill: var(--g-on-accent);
+}
+
+#dp-canvas .node.read .badge rect {
+    stroke-dasharray: 3 2;
+}
+
+#dp-canvas .book-link line {
+    stroke: var(--g-ink-3);
+    stroke-width: 1.6;
+    stroke-dasharray: 4 3;
+}
+
+#dp-canvas .book-link .tip {
+    fill: var(--g-ink-3);
+}
+
+/* ---- Legend keys ---- */
+
+.dp-key {
+    flex: 0 0 auto;
+    position: relative;
+    width: 20px;
+    height: 20px;
+    border: 1.5px solid var(--g-rule-strong);
+    background: var(--g-panel);
+}
+
+.dp-key.node-current,
+.dp-key.node-open,
+.dp-key.node-back,
+.dp-key.node-tint,
+.dp-key.node-read {
+    border-radius: 50% !important;
+}
+
+.dp-key.node-current { width: 16px; height: 16px; margin: 2px; border: 2px solid var(--dp-t3); outline: 2px solid var(--g-ink); outline-offset: 2px; border-radius: 50% !important; }
+.dp-key.node-open { border: 2.5px solid var(--dp-t3); background: var(--g-canvas); }
+.dp-key.node-back { border: 2.5px solid var(--dp-t3); background: color-mix(in srgb, var(--dp-t3) 34%, var(--g-canvas)); }
+.dp-key.node-tint { border: 2.5px solid var(--dp-t2); background: color-mix(in srgb, var(--dp-t2) 34%, var(--g-canvas)); }
+.dp-key.node-read { border: 2px dashed var(--g-ink-3); background: var(--g-panel-2); }
+.dp-key.cell-write,
+.dp-key.cell-current { background: var(--g-accent); border-color: var(--g-accent); }
+.dp-key.cell-base { background: var(--g-panel-2); border-color: var(--g-ink-3); }
+.dp-key.cell-true { background: color-mix(in srgb, var(--g-verdigris) 20%, var(--g-canvas)); border-color: var(--g-verdigris); }
+.dp-key.cell-false { border-color: var(--g-rule-strong); }
+.dp-key.cell-faded { opacity: 0.3; }
+.dp-key.cell-robbed { background: color-mix(in srgb, var(--g-verdigris) 22%, var(--g-canvas)); border-color: var(--g-verdigris); }
+.dp-key.cell-path { background: color-mix(in srgb, var(--g-accent) 14%, var(--g-canvas)); border: 2.5px solid var(--g-accent); }
+.dp-key.cell-block { background: var(--g-panel-2); border-color: var(--g-ink-3); }
+.dp-key.cell-block::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--g-ink-3);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M-2 6L6-2M-2 13L13-2M-2 20L20-2M5 20L20 5M12 20L20 12' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / cover no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M-2 6L6-2M-2 13L13-2M-2 20L20-2M5 20L20 5M12 20L20 12' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / cover no-repeat;
+}
+.dp-key.flag { border-color: var(--g-rose); }
+.dp-key.flag::after { content: "0"; position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--g-font-mono); font-size: 0.7rem; color: var(--g-rose); }
+.dp-key.cost::after { content: "3"; position: absolute; top: 1px; left: 3px; font-family: var(--g-font-mono); font-size: 0.6rem; color: var(--g-ink-3); }
+
+.dp-key[class*="edge-"] {
+    width: 28px;
+    height: 0;
+    border: 0;
+    border-top: 3px solid var(--g-accent);
+    background: none;
+}
+
+.dp-key.edge-lose { border-top: 2px dashed var(--g-ink-3); }
+.dp-key.edge-muted { border-top: 2px solid var(--g-rule-strong); }
+
+.dp-key.glyph-inf,
+.dp-key.mark {
+    border: 0;
+    background: none;
+}
+
+.dp-key.glyph-inf::after {
+    content: "";
+    position: absolute;
+    inset: 4px 0;
+    background: var(--g-ink-3);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 13'%3E%3Cpath d='M12 6.5C14 1.5 22.5 1.5 22.5 6.5S14 11.5 12 6.5 1.5 1.5 1.5 6.5 10 11.5 12 6.5Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 13'%3E%3Cpath d='M12 6.5C14 1.5 22.5 1.5 22.5 6.5S14 11.5 12 6.5 1.5 1.5 1.5 6.5 10 11.5 12 6.5Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.dp-key.mark::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    top: 4px;
+    bottom: 4px;
+    background: var(--g-verdigris);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.legend-content .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* The explanation card for the open preset */
+body.tool-page .explanation-card.is-current {
+    border-left: 2px solid var(--g-accent) !important;
+}
+
+@media (max-width: 720px) {
+    .dp-stage {
+        padding: 8px;
+    }
+
+    .dp-stage.side {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dp-stage.side .dp-panel {
+        max-width: none;
+        flex-basis: auto;
+    }
+
+    .dp-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .dp-row-note {
+        text-align: left;
+        white-space: normal;
+    }
+
+    .dp-status {
+        font-size: 0.85rem;
+    }
+}
+
+/* SVG text anchors (CSS beats the text-anchor attribute, so these are classes) */
+#dp-canvas text.start {
+    text-anchor: start;
+}
+
+#dp-canvas text.end {
+    text-anchor: end;
+}
+
+/* Tree legend row */
+#dp-canvas .tree-key .legend-text {
+    font-size: 12px;
+    fill: var(--g-ink-2);
+}
+
+#dp-canvas .tree-key.total .legend-text {
+    font-weight: 500;
+    fill: var(--g-ink);
+}
+
+#dp-canvas .tree-key.zero {
+    opacity: 0.4;
+}
+
+#dp-canvas .tree-key .dot {
+    fill: color-mix(in srgb, var(--tint) 34%, var(--g-canvas));
+    stroke: var(--tint);
+    stroke-width: 2;
+}
+
+#dp-canvas .tree-key .dot.read {
+    fill: var(--g-panel-2);
+    stroke: var(--g-ink-3);
+    stroke-dasharray: 3 2;
+}
