@@ -30,6 +30,8 @@ one to post. The muxed cut is for places where the file has to stand alone.
 
 Standalone videos live in their own folders, each with its own README: [`oracle/`](./oracle/) (a fast phonk edit of Outclick the Oracle), [`inertia/`](./inertia/) (a calm, captioned 62 s explainer of the Moment of Inertia Lab) and [`optics/`](./optics/) (seventeen calm explainers for the first six tools of the optics learning path: Geometrical Optics Bench, Electromagnetic Waves, Fresnel Equations, Polarization, Interference of Light and Standing Waves). The calm explainers share their synthesizer, [`synth.js`](./synth.js).
 
+New reels are made with [VideoGenome](https://github.com/djeada/VideoGenome) instead of another one-off pipeline here: a folder holds only a brief, a filled template job and a test that checks its facts against the tool. [`der_die_das/`](./der_die_das/) is the first: a beat-the-clock article quiz on VideoGenome's reusable `social.quiz-challenge` template (`npm run reel:der-die-das`).
+
 Requires `ffmpeg` (with `libx264` and `aac`) and the repo's Playwright install. A
 static server for `src/` is started automatically unless port 8000 is already
 answering.
