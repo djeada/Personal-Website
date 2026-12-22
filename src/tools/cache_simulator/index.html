@@ -4,7 +4,7 @@
 
 <head>
     <script async="" crossorigin="anonymous" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5593122079896089"></script>
-    <title>CPU Cache Simulator: Hits, Misses and Associativity</title>
+    <title>CPU Cache Simulator: Hits, Misses, Associativity | Adam Djellouli</title>
     <meta charset="utf-8" />
     <script id="theme-init">
         (function() {
@@ -24,7 +24,7 @@
         })();
     </script>
 
-    <meta content="Step through memory accesses and see cache hits, misses and prefetches. Compare direct-mapped, set-associative and fully associative caches." name="description" />
+    <meta content="Step through memory accesses and see the tag, set and offset, and why each one hits or misses. Compare direct-mapped, 2-way, 4-way and full caches." name="description"/>
     <meta content="cache, simulator, visualization, memory, prefetch, cache lines, computer architecture" name="keywords" />
     <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.5.0/themes/prism.min.css" rel="stylesheet" />
@@ -32,22 +32,24 @@
     <link href="../../resources/style.css" rel="stylesheet" type="text/css" />
     <link href="../shared/base.css" rel="stylesheet" type="text/css" />
     <link href="../shared/simulation.css" rel="stylesheet" type="text/css" />
-    <link href="style.css" rel="stylesheet" type="text/css" />
+    <link href="../shared/array-visualizer-theme.css" rel="stylesheet" type="text/css" />
     <link href="../shared/grimoire.css" rel="stylesheet" type="text/css" />
+    <link href="../shared/array-lab.css" rel="stylesheet" type="text/css" />
+    <link href="style.css" rel="stylesheet" type="text/css" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="ie-edge" http-equiv="X-UA-Compatible" />
     <link href="https://adamdjellouli.com/tools/cache_simulator/" rel="canonical" />
-    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "CPU Cache Simulator: Hits, Misses and Associativity", "url": "https://adamdjellouli.com/tools/cache_simulator/", "description": "Step through memory accesses and see cache hits, misses and prefetches. Compare direct-mapped, set-associative and fully associative caches.", "inLanguage": "en"}</script>
-    <meta content="CPU Cache Simulator: Hits, Misses and Associativity" property="og:title"/>
+    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "CPU Cache Simulator: Hits, Misses, Associativity | Adam Djellouli", "url": "https://adamdjellouli.com/tools/cache_simulator/", "description": "Step through memory accesses and see the tag, set and offset, and why each one hits or misses. Compare direct-mapped, 2-way, 4-way and full caches.", "inLanguage": "en"}</script>
+    <meta content="CPU Cache Simulator: Hits, Misses, Associativity | Adam Djellouli" property="og:title"/>
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/cache_simulator/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="Step through memory accesses and see cache hits, misses and prefetches. Compare direct-mapped, set-associative and fully associative caches." property="og:description" />
+    <meta content="Step through memory accesses and see the tag, set and offset, and why each one hits or misses. Compare direct-mapped, 2-way, 4-way and full caches." property="og:description"/>
     <meta content="summary_large_image" name="twitter:card"/>
     
 <meta content="https://adamdjellouli.com/resources/social/tools/cache_simulator.jpg" property="og:image"/></head>
 
-<body class="tool-page tool-simulation tool-reference">
+<body class="tool-page tool-simulation tool-reference tool-array-visualizer array-lab">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <script id="theme-init-body">
         if (document.documentElement.classList.contains("dark-mode")) document.body.classList.add("dark-mode");
@@ -99,766 +101,115 @@
                 <li><span aria-current="page">Cache Simulator</span></li>
             </ol>
         </div>
-        <!-- Hero Header -->
         <header class="tool-header">
             <div class="header-content">
                 <h1>Cache Simulator</h1>
-                <p class="subtitle">Visualize cache behavior with interactive memory access patterns</p>
-                <div class="keyboard-hint">
-                    <kbd>Play</kbd> to auto-run • <kbd>Step</kbd> for single access • <kbd>Generate</kbd> to reset
-                </div>
+                <p class="subtitle">Send a program's memory accesses through a CPU cache one at a time. See where each address goes, why it hits or misses, and which cache design would do better.</p>
             </div>
         </header>
-        <!-- Stats Bar -->
-        <div class="stats-bar">
-            <div class="stat-item hit">
-                <span class="stat-value" id="hits">0</span>
-                <span class="stat-label">Hits</span>
-            </div>
-            <div class="stat-item miss">
-                <span class="stat-value" id="misses">0</span>
-                <span class="stat-label">Misses</span>
-            </div>
-            <div class="stat-item prefetch">
-                <span class="stat-value" id="prefetches">0</span>
-                <span class="stat-label">Prefetches</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="rate">0%</span>
-                <span class="stat-label">Hit Rate</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="time">0 ns</span>
-                <span class="stat-label">Time</span>
-            </div>
-        </div>
         <section class="tool-content">
-            <!-- Sidebar Options -->
             <aside class="options-sidebar">
                 <div class="sidebar-header">
-                    <h2>Configuration</h2>
-                    <button class="reset-btn" id="reset-config" title="Reset to defaults">
-                        <span>↺</span>
-                    </button>
+                    <h2>Settings</h2>
+                    <button class="preset-btn" id="reset-config" type="button">Reset</button>
                 </div>
-                <!-- Memory Configuration -->
                 <div class="option-card">
-                    <h3>Memory Settings</h3>
-                    <div class="config-grid">
-                        <div class="config-item">
-                            <label for="ramSize">RAM Size</label>
-                            <div class="input-with-unit">
-                                <input id="ramSize" max="1024" min="32" step="32" type="number" value="128" />
-                                <span class="unit">words</span>
-                            </div>
-                        </div>
-                        <div class="config-item">
-                            <label for="blkSize">Block Size</label>
-                            <div class="input-with-unit">
-                                <input id="blkSize" max="16" min="1" type="number" value="4" />
-                                <span class="unit">words</span>
-                            </div>
-                        </div>
-                        <div class="config-item">
-                            <label for="lines">Cache Lines</label>
-                            <input id="lines" max="64" min="4" type="number" value="16" />
-                        </div>
-                        <div class="config-item">
-                            <label for="assoc">Associativity</label>
-                            <select id="assoc">
-                                <option value="1">Direct Mapped</option>
-                                <option value="2">2-way Set</option>
-                                <option value="4">4-way Set</option>
-                                <option value="8">Fully Associative</option>
-                            </select>
-                        </div>
-                        <div class="config-item">
-                            <label for="pfDist">Prefetch Distance</label>
-                            <input id="pfDist" max="4" min="0" type="number" value="1" />
-                        </div>
+                    <h3>Program</h3>
+                    <div class="pattern-grid">
+                        <button aria-pressed="true" class="pattern-option" data-pattern="sequential" type="button">In order</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="reverse" type="button">Backwards</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="strided" type="button">With a stride</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="random" type="button">Random</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="loop" type="button">Same data twice</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="two" type="button">Two arrays</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="rows" type="button">Matrix by rows</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="columns" type="button">Matrix by columns</button>
+                        <button aria-pressed="false" class="pattern-option" data-pattern="custom" type="button">My addresses</button>
                     </div>
+                    <div class="input-group" hidden="" id="strideControl"><label for="stride">Stride in words</label><input id="stride" max="64" min="1" type="number" value="4" /></div>
+                    <div class="input-group" hidden="" id="customControl"><label for="custom">Word addresses</label><textarea id="custom" rows="3" spellcheck="false">0, 16, 0, 16, 1, 17</textarea><button class="mini-btn" id="use-custom" type="button">Run these addresses</button></div>
+                    <pre class="pattern-code no-highlight" id="pattern-code"></pre>
                 </div>
-                <!-- Access Pattern -->
-                <div class="option-card pattern-card">
-                    <h3>Access Pattern</h3>
-                    <div class="pattern-buttons">
-                        <button class="pattern-option active" data-pattern="sequential" title="Sequential access: 0, 1, 2, ...">
-                            Sequential
-                        </button>
-                        <button class="pattern-option" data-pattern="reverse" title="Reverse access: N-1, N-2, ...">
-                            Reverse
-                        </button>
-                        <button class="pattern-option" data-pattern="strided" title="Strided access: 0, S, 2S, ...">
-                            Strided
-                        </button>
-                        <button class="pattern-option" data-pattern="random" title="Random shuffle access">
-                            Random
-                        </button>
-                    </div>
-                    <div class="stride-control" id="strideControl">
-                        <label for="stride">Stride Value</label>
-                        <input id="stride" max="16" min="1" type="number" value="2" />
+                <div class="option-card">
+                    <h3>Cache design</h3>
+                    <div class="lab-fields">
+                        <div class="input-group"><label for="blkSize">Words per block</label><select id="blkSize"><option value="1">1</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option><option value="16">16</option></select></div>
+                        <div class="input-group"><label for="lines">Cache lines</label><select id="lines"><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="64">64</option><option value="128">128</option></select></div>
+                        <div class="input-group"><label for="assoc">Lines per set</label><select id="assoc"><option value="1" selected>1 (direct)</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="full">Any (full)</option></select></div>
+                        <div class="input-group"><label for="policy">When full, evict</label><select id="policy"><option value="lru" selected>Least recent</option><option value="fifo">Oldest load</option></select></div>
+                        <div class="input-group"><label for="pfDist">Prefetch blocks</label><select id="pfDist"><option value="0" selected>0</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></div>
+                        <div class="input-group"><label for="ramSize">Memory words</label><select id="ramSize"><option value="64">64</option><option value="128">128</option><option value="256" selected>256</option><option value="512">512</option></select></div>
                     </div>
                 </div>
             </aside>
-            <!-- Main Editor Area -->
-            <div class="editor-area">
-                <!-- Control Panel -->
-                <div class="control-panel">
-                    <div class="control-header">
-                        <span class="control-title">Simulation Controls</span>
-                    </div>
-                    <div class="action-bar">
-                        <button class="action-btn primary" id="regen">
-                            Generate
-                        </button>
-                        <button class="action-btn success" id="play">
-                            Play
-                        </button>
-                        <button class="action-btn" disabled="" id="pause">
-                            Pause
-                        </button>
-                        <button class="action-btn" id="step">
-                            Step
-                        </button>
-                    </div>
-                </div>
-                <!-- Cache Table -->
-                <div class="cache-panel">
-                    <div class="panel-header">
-                        <span class="panel-title">Cache Lines</span>
-                    </div>
-                    <div class="table-wrapper">
-                        <table id="cache">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Valid</th>
-                                    <th>Tag</th>
-                                    <th>Off 0</th>
-                                    <th>Off 1</th>
-                                    <th>Off 2</th>
-                                    <th>Off 3</th>
-                                    <th>LRU</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td>0</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>1</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>2</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>3</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>4</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>5</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>6</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>7</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>8</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>9</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>10</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>11</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>12</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>13</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>14</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                                <tr>
-                                    <td>15</td>
-                                    <td></td>
-                                    <td></td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td>–</td>
-                                    <td></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <!-- Visualization Grid -->
-                <div class="visualization-grid">
-                    <!-- Chart Panel -->
-                    <div class="chart-panel">
-                        <div class="panel-header">
-                            <span class="panel-title">Hit vs Miss</span>
+            <div class="canvas-area">
+                <div class="canvas-container">
+                    <div class="lab-player">
+                        <div class="lab-buttons">
+                            <button class="action-btn primary" id="play" type="button">Play</button>
+                            <button class="action-btn" id="step-back" type="button">Back</button>
+                            <button class="action-btn" id="step" type="button">Step</button>
+                            <button class="action-btn" id="regen" type="button">Restart</button>
                         </div>
-                        <div class="chart-container">
-                            <canvas id="chart"></canvas>
+                        <input aria-label="Position in the program" id="scrub" max="256" min="0" type="range" value="0" />
+                        <span class="lab-steps" id="step-count">0 / 256</span>
+                        <label for="speed">Speed <input id="speed" max="10" min="1" type="range" value="4" /></label>
+                    </div>
+                    <div class="address">
+                        <div aria-label="The address in binary, split into tag, set and offset" id="bits" role="group"></div>
+                        <div>
+                            <p class="operation-label" id="operation-label">The cache is empty. Press Play, or Step to follow one access at a time.</p>
+                            <p id="why"></p>
                         </div>
                     </div>
-                    <!-- RAM Panel -->
-                    <div class="ram-panel">
-                        <div class="panel-header">
-                            <span class="panel-title">RAM Overview</span>
+                    <dl class="lab-counts cache-stats">
+                        <div><dt>Hits</dt><dd id="hits">0</dd></div>
+                        <div><dt>Misses</dt><dd id="misses">0</dd></div>
+                        <div><dt>Hit rate</dt><dd id="rate">0%</dd></div>
+                        <div><dt>Average access</dt><dd id="time">0 ns</dd></div>
+                        <div><dt>Prefetches</dt><dd id="prefetches">0</dd></div>
+                    </dl>
+                    <div class="timeline-box">
+                        <div aria-label="Every access in order. The counts are listed below." id="timeline" role="group"></div>
+                        <ul class="lab-legend">
+                            <li><i class="hit"></i>Hit</li>
+                            <li><i class="compulsory"></i>First visit <b id="n-compulsory">0</b></li>
+                            <li><i class="capacity"></i>Capacity miss <b id="n-capacity">0</b></li>
+                            <li><i class="conflict"></i>Conflict miss <b id="n-conflict">0</b></li>
+                        </ul>
+                    </div>
+                    <div class="cache-views">
+                        <div>
+                            <h3>Cache</h3>
+                            <div class="cache-scroll" tabindex="0"><table id="cache"><thead></thead><tbody></tbody></table></div>
                         </div>
-                        <div class="ram-view" id="ramView">
-                            <div class="ram-cell">
-                                <div class="addr">0</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">1</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">2</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">3</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">4</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">5</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">6</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">7</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">8</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">9</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">10</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">11</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">12</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">13</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">14</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">15</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">16</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">17</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">18</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">19</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">20</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">21</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">22</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">23</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">24</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">25</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">26</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">27</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">28</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">29</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">30</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">31</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">32</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">33</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">34</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">35</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">36</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">37</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">38</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">39</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">40</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">41</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">42</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">43</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">44</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">45</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">46</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">47</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">48</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">49</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">50</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">51</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">52</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">53</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">54</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">55</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">56</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">57</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">58</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">59</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">60</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">61</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">62</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">63</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">64</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">65</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">66</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">67</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">68</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">69</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">70</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">71</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">72</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">73</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">74</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">75</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">76</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">77</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">78</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">79</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">80</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">81</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">82</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">83</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">84</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">85</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">86</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">87</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">88</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">89</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">90</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">91</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">92</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">93</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">94</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">95</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">96</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">97</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">98</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">99</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">100</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">101</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">102</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">103</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">104</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">105</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">106</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">107</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">108</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">109</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">110</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">111</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">112</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">113</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">114</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">115</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">116</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">117</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">118</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">119</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">120</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">121</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">122</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">123</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">124</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">125</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">126</div>–
-                            </div>
-                            <div class="ram-cell">
-                                <div class="addr">127</div>–
-                            </div>
-                        </div>
-                        <div class="ram-legend">
-                            <div class="ram-legend-item hit"><span></span>Hit</div>
-                            <div class="ram-legend-item miss"><span></span>Miss</div>
-                            <div class="ram-legend-item prefetch"><span></span>Prefetch</div>
+                        <div>
+                            <h3>Memory, with cached blocks outlined</h3>
+                            <div class="cache-scroll" tabindex="0"><div id="ramView"></div></div>
                         </div>
                     </div>
-                </div>
-                <!-- Log Panel -->
-                <div class="log-panel">
-                    <div class="panel-header">
-                        <span class="panel-title">Access Log</span>
-                    </div>
-                    <div class="log-output" id="logOutput"></div>
                 </div>
             </div>
         </section>
-        <!-- Help Box -->
-        <div class="help-box">
-            <strong>How to Use This Simulator</strong>
-            <ul>
-                <li>Configure memory settings in the sidebar (RAM size, block size, cache lines, associativity).</li>
-                <li>Select an access pattern to simulate different memory access behaviors.</li>
-                <li>Click <kbd>Generate</kbd> to create a new access sequence, or <kbd>Play</kbd> to auto-run.</li>
-                <li>Use <kbd>Step</kbd> to advance one memory access at a time.</li>
-                <li>Watch the cache table, RAM view, and chart update in real-time.</li>
-            </ul>
-            <h3>Access Patterns Explained</h3>
-            <ul>
-                <li><strong>Sequential</strong>: Accesses addresses 0, 1, 2, ... like a simple loop.</li>
-                <li><strong>Reverse</strong>: Accesses N-1, N-2, ... iterating backward.</li>
-                <li><strong>Strided</strong>: Accesses 0, S, 2S, ... stepping by stride value.</li>
-                <li><strong>Random</strong>: Shuffled addresses, simulating pointer-chasing.</li>
-            </ul>
-            <h3>Understanding Cache Behavior</h3>
-            <dl>
-                <dt>Cache Hit</dt>
-                <dd>Data found in cache - fast access (10 ns).</dd>
-                <dt>Cache Miss</dt>
-                <dd>Data not in cache - must fetch from RAM (100 ns).</dd>
-                <dt>Prefetch</dt>
-                <dd>Speculatively load next blocks to reduce future misses.</dd>
-                <dt>LRU (Least Recently Used)</dt>
-                <dd>Eviction policy - removes oldest unused cache line when full.</dd>
-            </dl>
-        </div>
+        <section aria-labelledby="designs-title" class="lab-compare">
+            <div class="lab-compare-head">
+                <div>
+                    <h2 id="designs-title">Would another design do better?</h2>
+                    <p>Hit rate for the same program on caches that store the same number of words. The best have a green border. Select one to load it.</p>
+                </div>
+            </div>
+            <div class="lab-scroll"><table class="lab-table" id="designs"><thead></thead><tbody></tbody></table></div>
+        </section>
+        <section class="tool-notes">
+            <h2>Reading the simulator</h2>
+            <p>Memory moves in blocks. The last bits of an address, the offset, pick a word inside its block. The middle bits pick the set the block must go in. The remaining bits are the tag, which the cache stores so it can tell which block it is holding.</p>
+            <p>The average access time assumes 10 ns for a hit and 100 ns for a miss. Prefetches are treated as free, as if they ran in the background. In a real computer they compete for memory bandwidth.</p>
+            <h2>Three kinds of miss</h2>
+            <p>A first visit cannot be avoided without prefetching. A capacity miss means the program needs a larger cache, or should work on less data at a time. A conflict miss means the cache had room, but too many blocks share one set, so more lines per set would help. To tell the last two apart, the simulator runs a second cache of the same size where any block can go anywhere.</p>
+        </section>
 <section class="tool-notes" data-search-block="">
-<h2>How a cache decides where data goes</h2>
-<p>Memory is copied into the cache in blocks. The block number picks a set, and the tag stored next to the data tells the cache which block is currently there. In a direct-mapped cache every set has one line, so two blocks that share a set keep evicting each other. With 2-way or 4-way sets they can live side by side, and the least recently used line (LRU) is replaced first.</p>
 <h2>What to try</h2>
-<p>Run the sequential pattern first: after each miss, the rest of the block is already loaded, so larger blocks raise the hit rate. Now choose the strided pattern with a stride equal to the block size, and nearly every access misses. Random access shows why hash tables and linked lists can be slower than arrays with the same number of operations.</p>
+<p>Run Matrix by rows, then Matrix by columns. Both programs read the same numbers, but rows hit 75% of the time and columns never hit, because each step of a column lands in a new block. Next, run Two arrays. With one line per set, the arrays keep pushing each other out. Change to two lines per set and the hit rate jumps from 0% to 75%.</p>
 <h2>What prefetching changes</h2>
 <p>A prefetch distance above zero loads the following blocks before they are asked for. That helps when the program moves through memory in order, and wastes space when it jumps around.</p>
 <h2>Read more</h2>
@@ -927,8 +278,8 @@
         </script>
         <script src="/app.js"></script>
     </footer>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js/dist/chart.umd.min.js"></script>
     <script src="../shared/base.js"></script>
+    <script src="model.js"></script>
     <script src="script.js"></script>
 </body>
 

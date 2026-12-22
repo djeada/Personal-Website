@@ -1,7 +1,7 @@
 (function() {
     "use strict";
 
-    const MAX_SIZE = 4;
+    const MAX_SIZE = 6;
     const rowsASelect = document.getElementById("rows-a");
     const colsASelect = document.getElementById("cols-a");
     const rowsBSelect = document.getElementById("rows-b");
@@ -26,6 +26,10 @@
     const presetButtons = document.querySelectorAll("[data-preset]");
     const playButton = document.getElementById("play-geometry");
     const playLabel = playButton.textContent;
+    const workingPanel = document.getElementById("working");
+    const workingList = document.getElementById("working-steps");
+    const copyButton = document.getElementById("copy-result");
+    let lastResult = null;
     let geometryStage = 0;
     let geometryTweenMatrix = null;
     let geometryAnimationFrame = 0;
@@ -135,6 +139,21 @@
         input.addEventListener("keydown", event => {
             if (event.key === "Enter") processMatrices();
         });
+        input.addEventListener("paste", event => {
+            const rows = window.MatrixInput.parseTable(event.clipboardData.getData("text"));
+            if (!rows) return;
+            event.preventDefault();
+            if (rows.length > MAX_SIZE || rows[0].length > MAX_SIZE) {
+                setStatus(`The pasted table is ${rows.length} × ${rows[0].length}. The largest size is ${MAX_SIZE} × ${MAX_SIZE}.`, "error");
+                return;
+            }
+            const first = tableName === "A";
+            (first ? rowsASelect : rowsBSelect).value = String(rows.length);
+            (first ? colsASelect : colsBSelect).value = String(rows[0].length);
+            updateActiveCells();
+            writeMatrix(first ? matrixATable : matrixBTable, rows);
+            if (dims().colsA === dims().rowsB) processMatrices();
+        });
         return input;
     }
 
@@ -175,6 +194,8 @@
         document.getElementById("submit").disabled = !compatible;
         document.getElementById("swap").disabled = !compatible;
 
+        matrixATable.style.setProperty("--cols", colsA);
+        matrixBTable.style.setProperty("--cols", colsB);
         forEachInput(matrixATable, (input, row, col) => {
             const active = row < rowsA && col < colsA;
             input.disabled = !active;
@@ -203,7 +224,7 @@
             for (let col = 0; col < cols; col++) {
                 const input = table.querySelector(`input[data-row="${row}"][data-col="${col}"]`);
                 const raw = input.value.trim();
-                const value = raw === "" ? 0 : Number(raw);
+                const value = raw === "" ? 0 : window.MatrixInput.parseNumber(raw);
                 if (!Number.isFinite(value)) {
                     input.classList.add("has-error");
                     input.setAttribute("aria-invalid", "true");
@@ -491,7 +512,22 @@
             resultTable.appendChild(tr);
         });
         showBreakdown(0, 0, A, B, result);
+        workingList.replaceChildren(...result.flatMap((row, r) => row.map((value, c) => {
+            const item = document.createElement("li"),
+                name = document.createElement("b");
+            name.textContent = `C${r + 1}${c + 1}`;
+            item.append(name, `${dotProduct(A, B, r, c)} = ${fmt(value)}`);
+            return item;
+        })));
+        workingPanel.hidden = false;
+        copyButton.hidden = false;
+        lastResult = result;
         setProductPlot(A, B, result);
+    }
+
+    function dotProduct(A, B, row, col) {
+        const factor = value => value < 0 ? `(${fmt(value)})` : fmt(value);
+        return A[row].map((value, index) => `${factor(value)} × ${factor(B[index][col])}`).join(" + ");
     }
 
     function showBreakdown(row, col, A, B, result) {
@@ -512,9 +548,7 @@
                 ?.classList.add("is-contributor");
         });
 
-        const factor = value => value < 0 ? `(${fmt(value)})` : fmt(value);
-        const terms = A[row].map((value, index) => `${factor(value)} × ${factor(B[index][col])}`);
-        const expression = terms.join(" + ");
+        const expression = dotProduct(A, B, row, col);
         breakdownCard.innerHTML = `
             <strong>C${row + 1}${col + 1} = row ${row + 1} of A dot column ${col + 1} of B</strong>
             <span>${expression} = ${fmt(result[row][col])}</span>
@@ -523,6 +557,8 @@
 
     function clearResult(message = "Ready.") {
         resultTable.innerHTML = "";
+        workingPanel.hidden = true;
+        copyButton.hidden = true;
         forEachInput(matrixATable, input => input.classList.remove("is-contributor"));
         forEachInput(matrixBTable, input => input.classList.remove("is-contributor"));
         breakdownCard.innerHTML = "<strong>Dot product preview</strong><span>Run multiplication to see how a result cell is formed.</span>";
@@ -677,6 +713,14 @@
     });
 
     document.getElementById("submit").addEventListener("click", processMatrices);
+    copyButton.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(lastResult.map(row => row.map(fmt).join("\t")).join("\n"));
+            setStatus("Result copied. It pastes into a spreadsheet or back into this page.", "success");
+        } catch {
+            setStatus("Your browser blocked copying. Select the values instead.", "error");
+        }
+    });
     document.getElementById("reset").addEventListener("click", clearAll);
     document.getElementById("swap").addEventListener("click", () => {
         try {

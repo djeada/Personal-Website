@@ -127,7 +127,7 @@ function readSorting() {
         caption: document.getElementById("operation-label").textContent.trim(),
         steps: document.getElementById("comparisons-count").textContent.trim(),
         extra: document.getElementById("swaps-count").textContent.trim(),
-        done: /sorted/i.test(document.getElementById("operation-label").textContent)
+        done: document.getElementById("operation-label").dataset.done === "true"
     };
 }
 
@@ -137,7 +137,7 @@ function readSearching() {
         caption: label,
         steps: document.getElementById("comparisons-count").textContent.trim(),
         extra: "",
-        done: /at index|not found/i.test(label)
+        done: document.getElementById("operation-label").dataset.done === "true"
     };
 }
 

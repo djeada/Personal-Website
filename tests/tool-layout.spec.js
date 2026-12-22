@@ -255,7 +255,7 @@ for (const name of ["graphs", "sorting", "searching"]) {
         areaWidth: area.width,
         canvasWidth: canvasRect.width,
         intrinsicWidth: canvas.width,
-        semanticLegend: document.querySelectorAll('.legend-color[class*="visual-"]').length,
+        semanticLegend: document.querySelectorAll('.legend-color[class*="visual-"], .lab-legend i').length,
         current: getComputedStyle(document.body).getPropertyValue("--visual-current").trim(),
         frontier: getComputedStyle(document.body).getPropertyValue("--visual-frontier").trim(),
       };
