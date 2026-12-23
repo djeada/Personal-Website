@@ -1,0 +1,93 @@
+ROZMIAR = 10
+KIERUNKI = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+# Znaki na planszy: "." woda, "#" nietrafione pole statku,
+# "X" trafione pole statku, "o" woda, w którą już strzelano.
+
+
+def czy_statek(plansza, wiersz, kolumna):
+    return (
+        0 <= wiersz < ROZMIAR
+        and 0 <= kolumna < ROZMIAR
+        and plansza[wiersz][kolumna] in "#X"
+    )
+
+
+def pola_statku(plansza, wiersz, kolumna):
+    """Zwraca listę pól statku, do którego należy pole [wiersz][kolumna]."""
+    pola = [(wiersz, kolumna)]
+    for dw, dk in KIERUNKI:
+        w, k = wiersz + dw, kolumna + dk
+        while czy_statek(plansza, w, k):
+            pola.append((w, k))
+            w, k = w + dw, k + dk
+    return pola
+
+
+def policz_statki(plansza):
+    """Każdy statek liczymy raz — po jego lewym górnym polu."""
+    liczba = 0
+    for w in range(ROZMIAR):
+        for k in range(ROZMIAR):
+            if (
+                czy_statek(plansza, w, k)
+                and not czy_statek(plansza, w - 1, k)
+                and not czy_statek(plansza, w, k - 1)
+            ):
+                liczba += 1
+    return liczba
+
+
+def odczytaj_strzal(linia):
+    """Zwraca indeksy (wiersz, kolumna) liczone od 0 albo None dla niepoprawnej linii."""
+    czesci = linia.split()
+    if len(czesci) != 2 or not czesci[0].isdigit() or not czesci[1].isdigit():
+        return None
+    wiersz, kolumna = int(czesci[0]), int(czesci[1])
+    if not (1 <= wiersz <= ROZMIAR and 1 <= kolumna <= ROZMIAR):
+        return None
+    return wiersz - 1, kolumna - 1
+
+
+def rozegraj(plansza, strzaly):
+    pozostale_statki = policz_statki(plansza)
+    for numer, linia in enumerate(strzaly, start=1):
+        strzal = odczytaj_strzal(linia)
+        if strzal is None:
+            print("Niepoprawny strzał")
+            continue
+
+        w, k = strzal
+        if plansza[w][k] in "Xo":
+            print("Pole już ostrzelane")
+        elif plansza[w][k] == ".":
+            plansza[w][k] = "o"
+            print("Pudło")
+        else:
+            plansza[w][k] = "X"
+            zatopiony = True
+            for a, b in pola_statku(plansza, w, k):
+                if plansza[a][b] == "#":
+                    zatopiony = False
+            if not zatopiony:
+                print("Trafiony")
+            else:
+                print("Trafiony, zatopiony")
+                pozostale_statki -= 1
+                if pozostale_statki == 0:
+                    print(f"Wygrana po {numer} strzałach")
+                    return
+    print(f"Pozostało statków: {pozostale_statki}")
+
+
+if __name__ == "__main__":
+    plansza = [list(input()) for _ in range(ROZMIAR)]
+
+    strzaly = []
+    while True:
+        try:
+            strzaly.append(input())
+        except EOFError:  # dane wejściowe się skończyły
+            break
+
+    rozegraj(plansza, strzaly)

@@ -1,0 +1,31 @@
+daty = []
+poziomy = []
+with open("pomiary.txt", encoding="utf-8") as plik:
+    for wiersz in plik:
+        data, poziom = wiersz.split()
+        daty.append(data)
+        poziomy.append(int(poziom))
+
+najwyzszy = max(poziomy)
+dzien = daty[poziomy.index(najwyzszy)]
+
+suma = sum(poziomy)
+najdluzszy = 0
+okres = 0
+for poziom in poziomy:
+    # poziom < suma / liczba dni, zapisane bez ułamków
+    if poziom * len(poziomy) < suma:
+        okres += 1
+        najdluzszy = max(najdluzszy, okres)
+    else:
+        okres = 0
+
+miesiace = {}
+for data, poziom in zip(daty, poziomy):
+    miesiace.setdefault(data[:7], []).append(poziom)
+
+with open("wyniki.txt", "w", encoding="utf-8") as plik:
+    plik.write(f"{dzien} {najwyzszy}\n")
+    plik.write(f"{najdluzszy}\n")
+    for miesiac, wartosci in miesiace.items():
+        plik.write(f"{miesiac} {sum(wartosci) / len(wartosci):.2f}\n")

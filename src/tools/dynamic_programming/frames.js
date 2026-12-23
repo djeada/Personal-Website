@@ -1,6 +1,7 @@
 (function() {
     "use strict";
 
+    const Inputs = typeof require === "function" && typeof module !== "undefined" ? require("./inputs.js") : window.DPInputs;
     const INF = Infinity;
     const range = (a, b) => Array.from({
         length: Math.max(0, b - a + 1)
@@ -73,6 +74,14 @@
                     loop: "items",
                     split: false
                 }
+            },
+            lis: {
+                title: "Longest Increasing Subsequence",
+                problem: "LeetCode 300"
+            },
+            wordbreak: {
+                title: "Word Break",
+                problem: "LeetCode 139"
             }
         },
         table: {
@@ -98,6 +107,14 @@
                 options: {
                     trace: false
                 }
+            },
+            knapsack: {
+                title: "0/1 Knapsack",
+                problem: "Classic problem"
+            },
+            lps: {
+                title: "Longest Palindromic Subsequence",
+                problem: "LeetCode 516"
             }
         }
     };
@@ -324,6 +341,7 @@
             ];
             frames.push({
                 status,
+                code: o.code || ["start"],
                 done: Boolean(o.done),
                 result: String(nodes[0].value),
                 view: {
@@ -399,6 +417,7 @@
             }
             snap(text, {
                 current: node.id,
+                code: [node.read ? "read" : node.arg <= 1 ? "base" : "call"].concat(parents.length ? ["back"] : []),
                 back: back.map((b) => b.id),
                 wrote,
                 readArg: node.read ? node.arg : null,
@@ -445,8 +464,8 @@
         tags: tags || {}
     });
 
-    function rowStairs(opt) {
-        const n = 6;
+    function rowStairs(opt, input) {
+        const n = input.n;
         const rolling = opt.rolling;
         const dp = [1, 1].concat(new Array(n - 1).fill(null));
         const frames = [];
@@ -472,6 +491,7 @@
             }
             frames.push({
                 status,
+                code: i === null ? ["init"] : ["fill"].concat(done ? ["done"] : []),
                 done,
                 result: String(dp[n]),
                 view: {
@@ -553,12 +573,27 @@
         };
     }
 
-    function rowRobber() {
-        const h = [2, 7, 9, 3, 1];
+    function rowRobber(opt, input) {
+        const h = input.houses;
+        const lastHouse = h.length - 1;
         const dp = h.map(() => null);
         const frames = [];
 
-        function push(i, status, arcs, drops, choice, done, robbed) {
+        function plan() {
+            const robbed = [];
+            for (let k = lastHouse; k >= 0;) {
+                if (k > 0 && dp[k] === dp[k - 1]) k -= 1;
+                else {
+                    robbed.unshift(k);
+                    k -= 2;
+                }
+            }
+            return robbed;
+        }
+
+        function push(i, status, arcs, drops, choice, code) {
+            const done = i === lastHouse;
+            const robbed = done ? plan() : null;
             const tones = {};
             dp.forEach((v, k) => {
                 if (v !== null) tones[k] = "filled";
@@ -571,8 +606,9 @@
             });
             frames.push({
                 status,
+                code: code.concat(i === null ? [] : ["fill"], done ? ["done"] : []),
                 done,
-                result: String(dp[h.length - 1]),
+                result: String(dp[lastHouse]),
                 view: {
                     strips: {
                         house: strip(h, houseTones),
@@ -590,7 +626,7 @@
                         chips: choice,
                         empty: "-"
                     },
-                    answerRow(done, String(dp[h.length - 1]), robbed ? `houses ${robbed.map((k) => h[k]).join(" + ")}` : "", "dp[4]")
+                    answerRow(done, String(dp[lastHouse]), robbed ? `houses ${robbed.map((k) => h[k]).join(" + ")}` : "", `dp[${lastHouse}]`)
                 ],
                 data: {
                     houses: h.slice(),
@@ -602,7 +638,7 @@
             });
         }
 
-        push(null, "Houses 2, 7, 9, 3, 1: two neighbors can't both be robbed", [], [], [], false);
+        push(null, `Houses ${h.join(", ")}: two neighbors can't both be robbed`, [], [], [], ["init"]);
         dp[0] = h[0];
         push(0, `dp[0] = ${h[0]}: one house, rob it`, [], [{
                 from: "house",
@@ -614,9 +650,9 @@
             [{
                 text: `rob: ${h[0]}`,
                 tone: "win"
-            }], false);
-        dp[1] = Math.max(dp[0], h[1]);
-        push(1, `dp[1] = max(skip: dp[0] = ${dp[0]}, rob: ${h[1]}) = ${dp[1]}`,
+            }], ["rob"]);
+        if (h.length > 1) dp[1] = Math.max(dp[0], h[1]);
+        if (h.length > 1) push(1, `dp[1] = max(skip: dp[0] = ${dp[0]}, rob: ${h[1]}) = ${dp[1]}`,
             [{
                 strip: "dp",
                 from: 0,
@@ -637,23 +673,11 @@
             }, {
                 text: `rob: ${h[1]}`,
                 tone: h[1] >= dp[0] ? "win" : "lose"
-            }], false);
+            }], [h[1] >= dp[0] ? "rob" : "skip"]);
         for (let i = 2; i < h.length; i++) {
             const skip = dp[i - 1];
             const rob = dp[i - 2] + h[i];
             dp[i] = Math.max(skip, rob);
-            const last = i === h.length - 1;
-            let robbed = null;
-            if (last) {
-                robbed = [];
-                for (let k = i; k >= 0;) {
-                    if (k > 0 && dp[k] === dp[k - 1]) k -= 1;
-                    else {
-                        robbed.unshift(k);
-                        k -= 2;
-                    }
-                }
-            }
             push(i, `dp[${i}] = max(skip: dp[${i - 1}] = ${skip}, rob: dp[${i - 2}] + ${h[i]} = ${rob}) = ${dp[i]}`,
                 [{
                         strip: "dp",
@@ -683,8 +707,7 @@
                 }, {
                     text: `rob: ${dp[i - 2]} + ${h[i]} = ${rob}`,
                     tone: rob >= skip ? "win" : "lose"
-                }],
-                last, robbed);
+                }], [rob >= skip ? "rob" : "skip"]);
         }
         return {
             layout: "column",
@@ -714,8 +737,8 @@
         };
     }
 
-    function rowKadane() {
-        const nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4];
+    function rowKadane(opt, input) {
+        const nums = input.nums;
         const cur = nums.map(() => null);
         const frames = [];
         cur[0] = nums[0];
@@ -724,7 +747,8 @@
         let start = 0;
         let bestRange = [0, 0];
 
-        function push(i, status, arcs, drops, choice, done) {
+        function push(i, status, arcs, drops, choice, code) {
+            const done = i === nums.length - 1;
             const tones = {};
             cur.forEach((v, k) => {
                 if (v !== null) tones[k] = "filled";
@@ -737,6 +761,7 @@
                 for (let k = bestRange[0]; k <= bestRange[1]; k++) xTones[k] = "win";
             frames.push({
                 status,
+                code: code.concat(done ? ["done"] : []),
                 done,
                 result: String(best),
                 view: {
@@ -787,14 +812,15 @@
         }], [{
             text: `start: ${nums[0]}`,
             tone: "win"
-        }], false);
+        }], ["init"]);
         for (let i = 1; i < nums.length; i++) {
             const x = nums[i];
             const ext = cur[i - 1] + x;
             cur[i] = Math.max(x, ext);
             if (x > ext) start = i;
             let tail;
-            if (cur[i] > best) {
+            const improved = cur[i] > best;
+            if (improved) {
                 best = cur[i];
                 bestAt = i;
                 bestRange = [start, i];
@@ -822,7 +848,7 @@
                     text: `extend: ${plus(cur[i - 1], x)} = ${ext}`,
                     tone: ext >= x ? "win" : "lose"
                 }],
-                i === nums.length - 1);
+                improved ? ["fill", "best"] : ["fill"]);
         }
         return {
             layout: "column",
@@ -852,12 +878,29 @@
         };
     }
 
-    function rowCoins() {
-        const coins = [1, 3, 4];
-        const amount = 6;
+    function greedy(coins, amount) {
+        const used = [];
+        let left = amount;
+        coins.slice().reverse().forEach((c) => {
+            for (; left >= c; left -= c) used.push(c);
+        });
+        return left ? null : used;
+    }
+
+    function rowCoins(opt, input) {
+        const coins = input.coins;
+        const amount = input.amount;
         const dp = [0].concat(new Array(amount).fill(INF));
         const filled = [true].concat(new Array(amount).fill(false));
         const frames = [];
+
+        function verdict(used) {
+            if (dp[amount] === INF) return `dp[${amount}] is still ∞: these coins can't make ${amount}, so the code returns -1`;
+            const quick = greedy(coins, amount);
+            const sum = `${amount} = ${used.join(" + ")}`;
+            if (!quick) return `${sum}. Greedy, largest coin first, gets stuck here`;
+            return quick.length > used.length ? `${sum}. Greedy takes ${quick.join(" + ")}: ${quick.length} coins` : sum;
+        }
 
         function push(a, status, arcs, tried, done, used) {
             const tones = {};
@@ -867,8 +910,9 @@
             if (a !== null) tones[a] = "current";
             frames.push({
                 status,
+                code: [a === null ? "init" : arcs.length ? "fill" : "stuck"].concat(done ? ["done"] : []),
                 done,
-                result: String(dp[amount]),
+                result: dp[amount] === INF ? "-1" : String(dp[amount]),
                 view: {
                     strips: {
                         dp: strip(dp, tones)
@@ -877,14 +921,14 @@
                 },
                 panel: [{
                         label: "RECURRENCE",
-                        text: "dp[a] = 1 + min(dp[a - c]) for c in 1, 3, 4"
+                        text: `dp[a] = 1 + min(dp[a - c]) for c in ${coins.join(", ")}`
                     },
                     {
                         label: "TRIED",
                         chips: tried,
                         empty: "dp[0] = 0, the rest ∞"
                     },
-                    answerRow(done, String(dp[amount]), used ? `${amount} = ${used.join(" + ")}. Greedy takes 4 + 1 + 1: 3 coins` : "", `dp[${amount}]`)
+                    answerRow(done, dp[amount] === INF ? "-1" : String(dp[amount]), done ? verdict(used) : "", `dp[${amount}]`)
                 ],
                 data: {
                     coins: coins.slice(),
@@ -911,23 +955,23 @@
                 from: x.from,
                 to: a,
                 label: `-${x.c}`,
-                tone: x.val === best ? "win" : "lose"
+                tone: x.val === best && best < INF ? "win" : "lose"
             }));
             const tried = coins.map((c) => {
                 const hit = cands.find((x) => x.c === c);
                 return hit ? {
                     text: `-${c}: dp[${hit.from}] + 1 = ${show(hit.val)}`,
-                    tone: hit.val === best ? "win" : "lose"
+                    tone: hit.val === best && best < INF ? "win" : "lose"
                 } : {
                     text: `-${c}: too big`,
                     tone: "muted"
                 };
             });
-            const status = cands.length === 1 ?
+            const status = !cands.length ? `dp[${a}] stays ∞: every coin is bigger than ${a}` : cands.length === 1 ?
                 `dp[${a}] = dp[${cands[0].from}] + 1 = ${show(best)}` :
                 `dp[${a}] = min(${cands.map((x) => `dp[${x.from}]`).join(", ")}) + 1 = ${show(best)}`;
             let used = null;
-            if (a === amount) {
+            if (a === amount && best < INF) {
                 used = [];
                 for (let k = amount; k > 0;) {
                     const c = coins.find((cc) => cc <= k && dp[k - cc] + 1 === dp[k]);
@@ -956,9 +1000,26 @@
         };
     }
 
-    function rowPartition() {
-        const nums = [1, 5, 11, 5];
-        const target = nums.reduce((s, x) => s + x, 0) / 2;
+    function subsetsMaking(nums, target) {
+        const found = [];
+        (function walk(i, left, taken) {
+            if (left === 0) {
+                const text = taken.join(" + ");
+                if (!found.includes(text)) found.push(text);
+                return;
+            }
+            for (let k = i; k < nums.length && found.length < 2; k++) {
+                if (nums[k] <= left) walk(k + 1, left - nums[k], taken.concat(nums[k]));
+            }
+        })(0, target, []);
+        return found;
+    }
+
+    function rowPartition(opt, input) {
+        const nums = input.nums;
+        const total = nums.reduce((s, x) => s + x, 0);
+        const odd = total % 2 === 1;
+        const target = Math.floor(total / 2);
         const reach = [true].concat(new Array(target).fill(false));
         const frames = [];
 
@@ -976,15 +1037,16 @@
             });
             frames.push({
                 status,
+                code: k === null ? [odd ? "odd" : "init"] : ["sweep", "fill"].concat(done ? ["done"] : []),
                 done,
-                result: String(reach[target]),
+                result: String(!odd && reach[target]),
                 view: {
                     strips: {
                         nums: strip(nums, numTones),
                         reach: strip(reach, tones)
                     },
                     arcs,
-                    sweep: k === null ? null : {
+                    sweep: k === null || nums[k] > target ? null : {
                         strip: "reach",
                         from: target,
                         to: nums[k],
@@ -993,7 +1055,7 @@
                 },
                 panel: [{
                         label: "RECURRENCE",
-                        text: "reach[s] = reach[s] or reach[s - x], s from 11 down to x"
+                        text: `reach[s] = reach[s] or reach[s - x], s from ${target} down to x`
                     },
                     {
                         label: "REACHABLE",
@@ -1002,7 +1064,7 @@
                             tone: fresh.includes(s) ? "win" : s === target ? "accent" : ""
                         } : null)).filter(Boolean)
                     },
-                    answerRow(done, String(reach[target]), "some subset makes 11: 1 + 5 + 5, or 11", `reach[${target}]`)
+                    answerRow(done, String(!odd && reach[target]), odd ? `${total} is odd` : reach[target] ? `some subset makes ${target}: ${subsetsMaking(nums, target).join(", or ")}` : `no subset makes ${target}`, `reach[${target}]`)
                 ],
                 data: {
                     nums: nums.slice(),
@@ -1015,8 +1077,9 @@
             });
         }
 
-        push(null, `reach[0] = true: the empty subset makes 0. The total is 22, so the target is ${target}`, [], [], false);
-        nums.forEach((x, k) => {
+        push(null, odd ? `The total is ${total}, an odd number, so no split into two equal halves exists: false` :
+            `reach[0] = true: the empty subset makes 0. The total is ${total}, so the target is ${target}`, [], [], odd);
+        if (!odd) nums.forEach((x, k) => {
             const fresh = [];
             for (let s = target; s >= x; s--) {
                 if (!reach[s] && reach[s - x]) fresh.push(s);
@@ -1031,7 +1094,7 @@
                 tone: "win"
             }));
             const last = k === nums.length - 1;
-            const status = `x = ${x}: s from ${target} down to ${x}, reach[s] = reach[s] or reach[s - ${x}]: ${fresh.length ? `new ${fresh.join(", ")}` : "nothing new"}` +
+            const status = (x > target ? `x = ${x} is bigger than ${target}, so it changes nothing` : `x = ${x}: s from ${target} down to ${x}, reach[s] = reach[s] or reach[s - ${x}]: ${fresh.length ? `new ${fresh.join(", ")}` : "nothing new"}`) +
                 (last ? `. reach[${target}] is ${reach[target]}` : "");
             push(k, status, arcs, fresh, last);
         });
@@ -1174,6 +1237,7 @@
             data.twice = orders.some((o) => k !== null && runs[o].slice(0, k + 1).some((st) => st.twice));
             frames.push({
                 status,
+                code: [k === null ? "init" : "fill"].concat(done ? ["done"] : []),
                 done,
                 result,
                 view,
@@ -1273,9 +1337,10 @@
         });
     }
 
-    function rowCount(opt) {
-        const nums = [1, 2, 3];
-        const target = 4;
+    function rowCount(opt, input) {
+        const nums = input.nums;
+        const target = input.target;
+        const MOST_WAYS = 12;
         const split = opt.split;
         const loops = split ? ["items", "target"] : [opt.loop];
         const runs = {};
@@ -1290,8 +1355,8 @@
         const initial = [1].concat(new Array(target).fill(0));
         const frames = [];
         const loopText = {
-            items: "for x in nums: for t in x..4: dp[t] += dp[t - x]",
-            target: "for t in 1..4: for x in nums: dp[t] += dp[t - x]"
+            items: `for x in nums: for t in x..${target}: dp[t] += dp[t - x]`,
+            target: `for t in 1..${target}: for x in nums: dp[t] += dp[t - x]`
         };
         const name = {
             items: "items\noutside",
@@ -1351,19 +1416,21 @@
             } : ways[loops[0]].slice();
             const value = (l) => runs[l][total - 1].value;
             let status;
-            if (k === null) status = "dp[0] = 1: the empty way, the one way to make 0. Numbers 1, 2, 3 and target 4";
+            if (k === null) status = `dp[0] = 1: the empty way, the one way to make 0. Numbers ${nums.join(", ")} and target ${target}`;
             else status = parts.join("  |  ") + (done ? (split ? "" : `. ${value(loops[0])} ways`) : "");
+            const chips = (l) => ways[l].slice(0, MOST_WAYS).concat(ways[l].length > MOST_WAYS ? `and ${ways[l].length - MOST_WAYS} more` : []).map((w) => ({
+                text: w,
+                tone: ""
+            }));
             const waysRow = (l, label) => ({
                 label,
-                chips: done ? ways[l].map((w) => ({
-                    text: w,
-                    tone: ""
-                })) : [],
+                chips: done ? chips(l) : [],
                 text: done ? null : loopText[l],
                 note: done ? `${ways[l].length} ${l === "items" ? "combinations" : "orderings"}` : ""
             });
             frames.push({
                 status,
+                code: [k === null ? "init" : "fill"].concat(done ? ["done"] : []),
                 done,
                 result: split ? `items: ${value("items")}, target: ${value("target")}` : String(value(loops[0])),
                 view,
@@ -1374,13 +1441,10 @@
                     },
                     {
                         label: "WAYS",
-                        chips: done ? ways[loops[0]].map((w) => ({
-                            text: w,
-                            tone: ""
-                        })) : [],
+                        chips: done ? chips(loops[0]) : [],
                         empty: "listed when the row is full"
                     },
-                    answerRow(done, String(value(loops[0])), loops[0] === "items" ? "combinations: order ignored" : "orderings: 1+3 and 3+1 both count", "dp[4]")
+                    answerRow(done, String(value(loops[0])), loops[0] === "items" ? "combinations: order ignored" : "orderings: 1+3 and 3+1 both count", `dp[${target}]`)
                 ]
             });
         }
@@ -1419,6 +1483,7 @@
     function tableFrame(grid, o) {
         return {
             status: o.status,
+            code: (o.code || []).concat(o.done ? ["done"] : []),
             done: Boolean(o.done),
             result: o.result,
             view: {
@@ -1445,13 +1510,13 @@
         return Object.assign(tones, extra || {});
     }
 
-    function tablePaths(withBlocks) {
-        const R = 3,
-            C = 7;
-        const blocks = withBlocks ? [
-            [0, 3],
-            [1, 1]
-        ] : [];
+    function tablePaths(withBlocks, input) {
+        const R = withBlocks ? input.grid.length : input.rows,
+            C = withBlocks ? input.grid[0].length : input.cols;
+        const blocks = [];
+        if (withBlocks) input.grid.forEach((row, r) => row.forEach((cell, c) => {
+            if (cell) blocks.push([r, c]);
+        }));
         const blocked = (r, c) => blocks.some(([a, b]) => a === r && b === c);
         const dp = emptyGrid(R, C);
         const frames = [];
@@ -1472,9 +1537,13 @@
             blocks: blocks.map((b) => b.slice()),
             flags: Object.keys(flags)
         });
+        const spots = blocks.map(([r, c]) => `(${r}, ${c})`);
+        const blockText = !spots.length ? "no blocks" : spots.length === 1 ? `a block at ${spots[0]}` :
+            spots.length > 4 ? `${spots.length} blocks` : `blocks at ${spots.slice(0, -1).join(", ")} and ${spots[spots.length - 1]}`;
 
         frames.push(tableFrame(dp, {
-            status: withBlocks ? "3 x 7 grid with blocks at (0, 3) and (1, 1). A block holds 0: no path ends there" : "3 x 7 grid. A robot moves only right or down: dp[i][j] = top + left",
+            status: withBlocks ? `${R} x ${C} grid with ${blockText}. A block holds 0: no path ends there` : `${R} x ${C} grid. A robot moves only right or down: dp[i][j] = top + left`,
+            code: ["init"],
             panel: panel([], false),
             data: data(),
             result: ""
@@ -1486,12 +1555,17 @@
             top[key(0, c)] = "current";
             if (withBlocks && dp[0][c] === 0 && !blocked(0, c)) flags[key(0, c)] = "not 1";
         }
+        const topBlock = blocks.filter(([r]) => r === 0).map(([, c]) => c)[0];
+        const topText = topBlock === undefined ? "Top row: no block, so one path to each cell: 1" :
+            topBlock === 0 ? "The start is blocked, so no path begins and every cell is 0" :
+            `Top row: ${new Array(topBlock).fill(1).join(", ")}, then the block holds 0${topBlock < C - 1 ? ", and every cell after it stays 0, not 1" : ""}`;
         frames.push(tableFrame(dp, {
-            status: withBlocks ? "Top row: 1, 1, 1, then the block holds 0, and every cell after it stays 0, not 1" : "Top row: one path to each cell, straight right: 1",
+            status: withBlocks ? topText : "Top row: one path to each cell, straight right: 1",
+            code: ["top"],
             tones: filledTones(dp, top),
             flags: Object.assign({}, flags),
             panel: panel([{
-                text: withBlocks ? "1 1 1 0 0 0 0" : "all 1",
+                text: withBlocks ? dp[0].join(" ") : "all 1",
                 tone: "accent"
             }], false),
             data: data(),
@@ -1502,13 +1576,18 @@
         for (let r = 1; r < R; r++) {
             dp[r][0] = blocked(r, 0) ? 0 : dp[r - 1][0];
             left[key(r, 0)] = "current";
+            if (withBlocks && dp[r][0] === 0 && !blocked(r, 0)) flags[key(r, 0)] = "not 1";
         }
+        const side = range(1, R - 1).map((r) => dp[r][0]);
+        const leftText = topBlock === 0 ? "Left column: the start is blocked, so 0 all the way down" :
+            side.includes(0) ? "Left column: the block holds 0, and every cell below it stays 0" : `Left column: no block below the start, so ${side.join(", ")}`;
         frames.push(tableFrame(dp, {
-            status: withBlocks ? "Left column: no block below the start, so 1, 1" : "Left column: one path to each cell, straight down: 1",
+            status: withBlocks ? leftText : "Left column: one path to each cell, straight down: 1",
+            code: ["left"],
             tones: filledTones(dp, left),
             flags: Object.assign({}, flags),
             panel: panel([{
-                text: "1 1",
+                text: side.join(" "),
                 tone: "accent"
             }], false),
             data: data(),
@@ -1554,6 +1633,7 @@
                 }
                 frames.push(tableFrame(dp, {
                     status,
+                    code: [blocked(r, c) ? "block" : "fill"],
                     arrows,
                     current: [r, c],
                     done,
@@ -1586,14 +1666,10 @@
         };
     }
 
-    function tableMinPath() {
-        const cost = [
-            [1, 3, 1],
-            [1, 5, 1],
-            [4, 2, 1]
-        ];
-        const R = 3,
-            C = 3;
+    function tableMinPath(opt, input) {
+        const cost = input.grid;
+        const R = cost.length,
+            C = cost[0].length;
         const dp = emptyGrid(R, C);
         const frames = [];
         const panel = (cell, done, note) => [{
@@ -1605,9 +1681,10 @@
                 chips: cell,
                 empty: "-"
             },
-            answerRow(done, String(dp[R - 1][C - 1]), note || "", "dp[2][2]")
+            answerRow(done, String(dp[R - 1][C - 1]), note || "", `dp[${R - 1}][${C - 1}]`)
         ];
         frames.push(tableFrame(dp, {
+            code: ["init"],
             status: "Each cell has a cost (small number). dp[i][j] = cheapest path sum to reach it",
             panel: panel([], false),
             data: {
@@ -1692,6 +1769,7 @@
                 }
                 frames.push(tableFrame(dp, {
                     status,
+                    code: [r && c ? "fill" : r ? "left" : c ? "top" : "start"],
                     arrows,
                     current: [r, c],
                     done,
@@ -1706,7 +1784,7 @@
             }
         }
         return {
-            layout: "side",
+            layout: C > 5 ? "column" : "side",
             scene: {
                 kind: "table",
                 rows: R,
@@ -1734,9 +1812,11 @@
         sub: String(i + 1)
     })));
 
-    function tableLcs() {
-        const a = "abcde",
-            b = "ace";
+    function tableLcs(opt, input) {
+        const {
+            a,
+            b
+        } = input;
         const R = a.length + 1,
             C = b.length + 1;
         const dp = emptyGrid(R, C);
@@ -1769,6 +1849,7 @@
         }
         frames.push(tableFrame(dp, {
             status: `dp[i][j] = LCS of the first i letters of "${a}" and the first j of "${b}"`,
+            code: ["init"],
             panel: panel([], false),
             result: ""
         }));
@@ -1783,6 +1864,7 @@
         }
         frames.push(tableFrame(dp, {
             status: "Row 0 and column 0: an empty prefix shares nothing, so 0",
+            code: ["init"],
             tones: filledTones(dp, border),
             panel: panel([{
                 text: "empty prefix: 0",
@@ -1838,6 +1920,7 @@
                 const done = i === R - 1 && j === C - 1;
                 frames.push(tableFrame(dp, {
                     status,
+                    code: [a[i - 1] === b[j - 1] ? "match" : "differ"],
                     arrows,
                     current: [i, j],
                     done,
@@ -1853,7 +1936,7 @@
             }
         }
         return {
-            layout: "side",
+            layout: C > 5 ? "column" : "side",
             scene: {
                 kind: "table",
                 rows: R,
@@ -1868,9 +1951,11 @@
         };
     }
 
-    function tableEdit(opt) {
-        const a = "horse",
-            b = "ros";
+    function tableEdit(opt, input) {
+        const {
+            a,
+            b
+        } = input;
         const R = a.length + 1,
             C = b.length + 1;
         const trace = opt.trace;
@@ -1900,6 +1985,7 @@
 
         frames.push(tableFrame(dp, {
             status: `dp[i][j] = fewest edits to turn the first i letters of "${a}" into the first j of "${b}"`,
+            code: ["init"],
             panel: panel([], false),
             result: ""
         }));
@@ -1914,6 +2000,7 @@
         }
         frames.push(tableFrame(dp, {
             status: "Borders: i letters into nothing takes i deletes, nothing into j letters takes j inserts",
+            code: ["border"],
             tones: filledTones(dp, border),
             panel: panel([{
                 text: "dp[i][0] = i",
@@ -1986,6 +2073,7 @@
                 const done = !trace && i === R - 1 && j === C - 1;
                 frames.push(tableFrame(dp, {
                     status,
+                    code: [a[i - 1] === b[j - 1] ? "match" : "differ"],
                     arrows,
                     current: [i, j],
                     done,
@@ -2059,6 +2147,7 @@
             });
             edits = [];
             frames.push(tableFrame(dp, {
+                code: ["walk"],
                 status: `Walk back from dp[${R - 1}][${C - 1}] = ${dp[R - 1][C - 1]}: which neighbor produced it?`,
                 tones: traceTones([R - 1, C - 1]),
                 current: [R - 1, C - 1],
@@ -2076,6 +2165,7 @@
                     text: m.text
                 });
                 frames.push(tableFrame(dp, {
+                    code: [m.op],
                     status: m.op === "keep" ?
                         `dp[${m.from[0]}][${m.from[1]}] = ${dp[m.from[0]][m.from[1]]}: ${m.how}, so ${m.text}` : `dp[${m.from[0]}][${m.from[1]}] = ${dp[m.from[0]][m.from[1]]} = ${m.how}, so ${m.text}`,
                     tones: traceTones(m.to),
@@ -2094,7 +2184,7 @@
             });
             const changes = edits.filter((e) => e.op !== "keep").length;
             frames.push(tableFrame(dp, {
-                status: `${changes} edits, in order: ${edits.map((e) => e.text).join(", ")}`,
+                status: `${changes} edit${changes === 1 ? "" : "s"}, in order: ${edits.map((e) => e.text).join(", ")}`,
                 tones: traceTones(null),
                 arrows: pathArrows(moves.length),
                 done: true,
@@ -2107,7 +2197,7 @@
             }));
         }
         return {
-            layout: "side",
+            layout: C > 5 ? "column" : "side",
             scene: {
                 kind: "table",
                 rows: R,
@@ -2124,6 +2214,534 @@
 
 
 
+    function rowLis(opt, input) {
+        const nums = input.nums;
+        const n = nums.length;
+        const dp = nums.map(() => 1);
+        const from = nums.map(() => null);
+        const frames = [];
+        let bestAt = 0;
+
+        function chain(end) {
+            const out = [];
+            for (let k = end; k !== null; k = from[k]) out.unshift(k);
+            return out;
+        }
+
+        function push(i, status, arcs, tried, code) {
+            const done = i === n - 1;
+            const tones = {};
+            const numTones = {};
+            dp.forEach((_, k) => {
+                tones[k] = i !== null && k < i ? "filled" : "pending";
+            });
+            if (i !== null) {
+                tones[i] = "current";
+                numTones[i] = "current";
+            }
+            const picked = done ? chain(bestAt) : null;
+            if (done) picked.forEach((k) => {
+                numTones[k] = "win";
+            });
+            frames.push({
+                status,
+                code: code.concat(done ? ["done"] : []),
+                done,
+                result: String(dp[bestAt]),
+                view: {
+                    strips: {
+                        nums: strip(nums, numTones),
+                        dp: strip(dp, tones)
+                    },
+                    arcs,
+                    marks: i === null ? [] : [{
+                        strip: "dp",
+                        at: bestAt,
+                        text: `best ${dp[bestAt]}`
+                    }]
+                },
+                panel: [{
+                        label: "RECURRENCE",
+                        text: "dp[i] = 1 + max(dp[j]) for j < i with nums[j] < nums[i]"
+                    },
+                    {
+                        label: "EXTENDS",
+                        chips: tried,
+                        empty: i === null ? "each number alone has length 1" : "nothing smaller before it: starts fresh"
+                    },
+                    answerRow(done, String(dp[bestAt]), done ? picked.map((k) => nums[k]).join(" < ") : "", "the largest dp[i]")
+                ],
+                data: {
+                    nums: nums.slice(),
+                    values: dp.slice(),
+                    current: i,
+                    bestAt,
+                    arrows: arcData(arcs),
+                    picked
+                }
+            });
+        }
+
+        push(null, "dp[i] = length of the longest increasing subsequence that ends at nums[i]. Every number alone: 1", [], [], ["init"]);
+        for (let i = 0; i < n; i++) {
+            const smaller = range(0, i - 1).filter((j) => nums[j] < nums[i]);
+            const top = smaller.length ? Math.max(...smaller.map((j) => dp[j])) : 0;
+            const pick = smaller.find((j) => dp[j] === top);
+            dp[i] = top + 1;
+            if (smaller.length) from[i] = pick;
+            if (dp[i] > dp[bestAt]) bestAt = i;
+            const arcs = smaller.map((j) => ({
+                strip: "dp",
+                from: j,
+                to: i,
+                label: "",
+                tone: j === pick ? "win" : "lose"
+            }));
+            const tried = smaller.map((j) => ({
+                text: `${nums[j]}: ${dp[j]} + 1`,
+                tone: j === pick ? "win" : "lose"
+            }));
+            const status = smaller.length ?
+                `dp[${i}] = 1 + max(${smaller.map((j) => `dp[${j}]`).join(", ")}) = ${dp[i]}: ${nums[i]} extends ${nums[pick]}` :
+                `dp[${i}] = 1: nothing before ${nums[i]} is smaller`;
+            push(i, status, arcs, tried, smaller.length ? ["look", "fill"] : ["look"]);
+        }
+        return {
+            layout: "column",
+            scene: {
+                kind: "row",
+                cell: 60,
+                gap: 12,
+                strips: [{
+                        id: "nums",
+                        type: "items",
+                        look: "input",
+                        label: "nums",
+                        count: n
+                    },
+                    {
+                        id: "dp",
+                        type: "cells",
+                        label: "longest\nending here",
+                        count: n,
+                        arc: "below",
+                        index: "i"
+                    }
+                ]
+            },
+            frames
+        };
+    }
+
+    function rowWordBreak(opt, input) {
+        const {
+            s,
+            words
+        } = input;
+        const n = s.length;
+        const dp = [true].concat(new Array(n).fill(false));
+        const lastWord = new Array(n + 1).fill(null);
+        const known = [true].concat(new Array(n).fill(false));
+        const letters = [null].concat(s.split(""));
+        const frames = [];
+
+        function pieces() {
+            const out = [];
+            for (let i = n; i > 0; i -= lastWord[i].length) out.unshift(lastWord[i]);
+            return out;
+        }
+
+        function push(i, status, arcs, tried, code) {
+            const done = i === n;
+            const tones = {};
+            dp.forEach((v, k) => {
+                tones[k] = !known[k] ? "pending" : v ? "true" : "false";
+            });
+            const letterTones = {
+                0: "hidden"
+            };
+            if (i !== null) {
+                tones[i] = "current";
+                const reach = Math.max(1, ...arcs.map((a) => a.to - a.from));
+                for (let k = i - reach + 1; k <= i; k++) letterTones[k] = "current";
+            }
+            const split = done && dp[n] ? pieces() : null;
+            if (done) range(1, n).forEach((k) => {
+                letterTones[k] = dp[n] ? "win" : "";
+            });
+            frames.push({
+                status,
+                code: code.concat(done ? ["done"] : []),
+                done,
+                result: String(dp[n]),
+                view: {
+                    strips: {
+                        s: strip(letters, letterTones),
+                        dp: strip(dp.map((v, k) => (known[k] ? v : null)), tones)
+                    },
+                    arcs
+                },
+                panel: [{
+                        label: "RECURRENCE",
+                        text: "dp[i] = dp[i - len(w)] for some word w that ends at i"
+                    },
+                    {
+                        label: "WORDS",
+                        chips: tried
+                    },
+                    answerRow(done, String(dp[n]), done ? (split ? split.join(" + ") : `no way to split "${s}"`) : "", `dp[${n}]`)
+                ],
+                data: {
+                    s,
+                    words: words.slice(),
+                    values: dp.slice(),
+                    current: i,
+                    arrows: arcData(arcs),
+                    split
+                }
+            });
+        }
+
+        push(null, "dp[i] is true if the first i letters split into words. dp[0] = true: nothing left to split", [], words.map((w) => ({
+            text: w,
+            tone: ""
+        })), ["init"]);
+        for (let i = 1; i <= n; i++) {
+            const ending = words.filter((w) => s.slice(0, i).endsWith(w));
+            const good = ending.filter((w) => dp[i - w.length]);
+            dp[i] = good.length > 0;
+            known[i] = true;
+            if (good.length) lastWord[i] = good[0];
+            const arcs = ending.map((w) => ({
+                strip: "dp",
+                from: i - w.length,
+                to: i,
+                label: w,
+                tone: dp[i - w.length] ? "win" : "lose"
+            }));
+            const tried = words.map((w) => (ending.includes(w) ? {
+                text: `${w}: dp[${i - w.length}] is ${dp[i - w.length]}`,
+                tone: dp[i - w.length] ? "win" : "lose"
+            } : {
+                text: w,
+                tone: "muted"
+            }));
+            const prefix = s.slice(0, i);
+            const status = good.length ? `"${prefix}" ends with "${good[0]}" and dp[${i - good[0].length}] is true: dp[${i}] = true` :
+                ending.length ? `"${prefix}" ends with "${ending[0]}", but dp[${i - ending[0].length}] is false: dp[${i}] = false` :
+                `No word ends at "${prefix}": dp[${i}] = false`;
+            push(i, status, arcs, tried, ending.length ? ["look", "fill"] : ["look"]);
+        }
+        return {
+            layout: "column",
+            scene: {
+                kind: "row",
+                cell: 54,
+                gap: 12,
+                strips: [{
+                        id: "s",
+                        type: "items",
+                        look: "input",
+                        label: "text",
+                        count: n + 1
+                    },
+                    {
+                        id: "dp",
+                        type: "cells",
+                        bool: true,
+                        label: "splits",
+                        count: n + 1,
+                        arc: "below",
+                        index: "length i"
+                    }
+                ]
+            },
+            frames
+        };
+    }
+
+    function tableKnapsack(opt, input) {
+        const {
+            weights,
+            values,
+            capacity
+        } = input;
+        const R = weights.length + 1,
+            C = capacity + 1;
+        const dp = emptyGrid(R, C);
+        const frames = [];
+        const panel = (cell, done, note) => [{
+                label: "RECURRENCE",
+                text: "dp[i][c] = max(dp[i - 1][c], dp[i - 1][c - w] + v)"
+            },
+            {
+                label: "CHOICE",
+                chips: cell,
+                empty: "-"
+            },
+            answerRow(done, String(dp[R - 1][C - 1]), note || "", `dp[${R - 1}][${C - 1}]`)
+        ];
+        frames.push(tableFrame(dp, {
+            status: `dp[i][c] = most value from the first i items with weight at most c. Each item is used once at most`,
+            code: ["init"],
+            panel: panel([], false),
+            result: ""
+        }));
+        const border = {};
+        for (let i = 0; i < R; i++) {
+            dp[i][0] = 0;
+            border[key(i, 0)] = "current";
+        }
+        for (let c = 0; c < C; c++) {
+            dp[0][c] = 0;
+            border[key(0, c)] = "current";
+        }
+        frames.push(tableFrame(dp, {
+            status: "Row 0: no items, no value. Column 0: no room, no value",
+            code: ["init"],
+            tones: filledTones(dp, border),
+            panel: panel([{
+                text: "all 0",
+                tone: "accent"
+            }], false),
+            result: ""
+        }));
+
+        function chosen() {
+            const items = [];
+            const path = [
+                [R - 1, C - 1]
+            ];
+            for (let i = R - 1, c = C - 1; i > 0; i--) {
+                if (dp[i][c] !== dp[i - 1][c]) {
+                    items.unshift(i);
+                    c -= weights[i - 1];
+                }
+                path.push([i - 1, c]);
+            }
+            return {
+                items,
+                path
+            };
+        }
+        for (let i = 1; i < R; i++) {
+            const w = weights[i - 1],
+                v = values[i - 1];
+            for (let c = 1; c < C; c++) {
+                const skip = dp[i - 1][c];
+                const fits = w <= c;
+                const take = fits ? dp[i - 1][c - w] + v : null;
+                dp[i][c] = fits ? Math.max(skip, take) : skip;
+                const arrows = [{
+                    from: [i - 1, c],
+                    to: [i, c],
+                    label: "",
+                    tone: dp[i][c] === skip ? "win" : "lose"
+                }];
+                if (fits) arrows.push({
+                    from: [i - 1, c - w],
+                    to: [i, c],
+                    label: "",
+                    tone: dp[i][c] === take ? "win" : "lose"
+                });
+                const cell = [{
+                    text: `skip: ${skip}`,
+                    tone: dp[i][c] === skip ? "win" : "lose"
+                }, fits ? {
+                    text: `take: ${dp[i - 1][c - w]} + ${v} = ${take}`,
+                    tone: dp[i][c] === take ? "win" : "lose"
+                } : {
+                    text: `take: weight ${w} doesn't fit in ${c}`,
+                    tone: "muted"
+                }];
+                const done = i === R - 1 && c === C - 1;
+                const tones = filledTones(dp, {
+                    [key(i, c)]: "current"
+                });
+                const plan = done ? chosen() : null;
+                if (done) plan.path.slice(1).forEach(([r, k]) => {
+                    tones[key(r, k)] = "path";
+                });
+                frames.push(tableFrame(dp, {
+                    status: fits ? `Item ${i} (weight ${w}, value ${v}), room ${c}: max(skip ${skip}, take ${dp[i - 1][c - w]} + ${v}) = ${dp[i][c]}` : `Item ${i} (weight ${w}, value ${v}) doesn't fit in ${c}: dp[${i}][${c}] = ${skip}`,
+                    code: fits ? ["skip", "fits"] : ["skip"],
+                    arrows,
+                    current: [i, c],
+                    done,
+                    tones,
+                    panel: panel(cell, done, done ? (plan.items.length ? `take ${plan.items.map((k) => `item ${k}`).join(", ")}: weight ${plan.items.reduce((sum, k) => sum + weights[k - 1], 0)}, value ${plan.items.map((k) => values[k - 1]).join(" + ")}` : "no item helps") : ""),
+                    data: done ? {
+                        items: plan.items
+                    } : {},
+                    result: String(dp[R - 1][C - 1])
+                }));
+            }
+        }
+        return {
+            layout: "column",
+            scene: {
+                kind: "table",
+                rows: R,
+                cols: C,
+                labelled: false,
+                corner: "room c",
+                headWidth: 86,
+                rowHead: [{
+                    text: "no items"
+                }].concat(weights.map((w, k) => ({
+                    text: `item ${k + 1}`,
+                    note: `w ${w}, v ${values[k]}`
+                }))),
+                colHead: range(0, C - 1).map((c) => ({
+                    text: String(c)
+                }))
+            },
+            frames
+        };
+    }
+
+    function tableLps(opt, input) {
+        const s = input.s;
+        const n = s.length;
+        const dp = emptyGrid(n, n);
+        const frames = [];
+        const unused = [];
+        range(0, n - 1).forEach((i) => range(0, i - 1).forEach((j) => unused.push([i, j])));
+        const at = (i, j) => (i > j ? 0 : dp[i][j]);
+
+        function palindrome() {
+            let i = 0,
+                j = n - 1,
+                left = "",
+                right = "";
+            while (i < j) {
+                if (s[i] === s[j]) {
+                    left += s[i++];
+                    right = s[j--] + right;
+                } else if (dp[i + 1][j] >= dp[i][j - 1]) i++;
+                else j--;
+            }
+            return left + (i === j ? s[i] : "") + right;
+        }
+        const panel = (cell, done) => [{
+                label: "RECURRENCE",
+                text: "ends match: dp[i + 1][j - 1] + 2, else max(dp[i + 1][j], dp[i][j - 1])"
+            },
+            {
+                label: "CELL",
+                chips: cell,
+                empty: "-"
+            },
+            answerRow(done, String(dp[0][n - 1]), done ? `palindrome "${palindrome()}"` : "", `dp[0][${n - 1}]`)
+        ];
+        frames.push(tableFrame(dp, {
+            status: `dp[i][j] = longest palindrome inside letters i to j of "${s}". Rows fill from the bottom up`,
+            code: ["init"],
+            panel: panel([], false),
+            result: ""
+        }));
+        for (let i = n - 1; i >= 0; i--) {
+            dp[i][i] = 1;
+            frames.push(tableFrame(dp, {
+                status: `dp[${i}][${i}] = 1: the single letter '${s[i]}' is a palindrome`,
+                code: ["single"],
+                current: [i, i],
+                done: n === 1,
+                tones: filledTones(dp, {
+                    [key(i, i)]: "current"
+                }),
+                panel: panel([{
+                    text: `'${s[i]}' alone: 1`,
+                    tone: "accent"
+                }], n === 1),
+                data: n === 1 ? {
+                    palindrome: s
+                } : {},
+                result: String(dp[0][n - 1])
+            }));
+            for (let j = i + 1; j < n; j++) {
+                const match = s[i] === s[j];
+                let status, arrows, cell;
+                if (match) {
+                    const inner = at(i + 1, j - 1);
+                    dp[i][j] = inner + 2;
+                    status = `'${s[i]}' = '${s[j]}': dp[${i}][${j}] = inside + 2 = ${inner} + 2 = ${dp[i][j]}`;
+                    arrows = i + 1 <= j - 1 ? [{
+                        from: [i + 1, j - 1],
+                        to: [i, j],
+                        label: "+2",
+                        tone: "win"
+                    }] : [];
+                    cell = [{
+                        text: `ends match '${s[i]}'`,
+                        tone: "accent"
+                    }, {
+                        text: `inside ${inner} + 2`,
+                        tone: "win"
+                    }];
+                } else {
+                    const down = dp[i + 1][j],
+                        left = dp[i][j - 1];
+                    dp[i][j] = Math.max(down, left);
+                    status = `'${s[i]}' != '${s[j]}': dp[${i}][${j}] = max(drop first ${down}, drop last ${left}) = ${dp[i][j]}`;
+                    arrows = [{
+                        from: [i + 1, j],
+                        to: [i, j],
+                        tone: down === dp[i][j] ? "win" : "lose"
+                    }, {
+                        from: [i, j - 1],
+                        to: [i, j],
+                        tone: left === dp[i][j] ? "win" : "lose"
+                    }];
+                    cell = [{
+                        text: `'${s[i]}' != '${s[j]}'`,
+                        tone: "muted"
+                    }, {
+                        text: `drop '${s[i]}': ${down}`,
+                        tone: down === dp[i][j] ? "win" : "lose"
+                    }, {
+                        text: `drop '${s[j]}': ${left}`,
+                        tone: left === dp[i][j] ? "win" : "lose"
+                    }];
+                }
+                const done = i === 0 && j === n - 1;
+                frames.push(tableFrame(dp, {
+                    status,
+                    code: [match ? "match" : "differ"],
+                    arrows,
+                    current: [i, j],
+                    done,
+                    tones: filledTones(dp, {
+                        [key(i, j)]: "current"
+                    }),
+                    panel: panel(cell, done),
+                    data: done ? {
+                        palindrome: palindrome()
+                    } : {},
+                    result: String(dp[0][n - 1])
+                }));
+            }
+        }
+        const head = s.split("").map((ch, i) => ({
+            text: ch,
+            sub: String(i)
+        }));
+        return {
+            layout: n > 5 ? "column" : "side",
+            scene: {
+                kind: "table",
+                rows: n,
+                cols: n,
+                labelled: true,
+                unused,
+                rowHead: head,
+                colHead: head
+            },
+            frames
+        };
+    }
+
+
     const BUILDERS = {
         tree: {
             stairs: buildTree
@@ -2135,14 +2753,18 @@
             coins: rowCoins,
             partition: rowPartition,
             direction: rowDirection,
-            count: rowCount
+            count: rowCount,
+            lis: rowLis,
+            wordbreak: rowWordBreak
         },
         table: {
-            paths: () => tablePaths(false),
-            obstacles: () => tablePaths(true),
+            paths: (opt, input) => tablePaths(false, input),
+            obstacles: (opt, input) => tablePaths(true, input),
             minpath: tableMinPath,
             lcs: tableLcs,
-            edit: tableEdit
+            edit: tableEdit,
+            knapsack: tableKnapsack,
+            lps: tableLps
         }
     };
 
@@ -2150,12 +2772,18 @@
         const where = resolve(mode, preset);
         const options = normalize(where.mode, where.preset, rawOptions);
         const info = CATALOG[where.mode][where.preset];
-        const run = BUILDERS[where.mode][where.preset](options);
+        const id = `${where.mode}/${where.preset}`;
+        const read = Inputs.read(id, rawOptions);
+        const input = read.ok ? read.values : Inputs.example(id);
+        const run = BUILDERS[where.mode][where.preset](options, input);
         run.scene.mode = where.mode;
         return Object.assign({
             mode: where.mode,
             preset: where.preset,
+            id,
             options,
+            input,
+            inputErrors: read.errors,
             title: info.title,
             problem: info.problem
         }, run);

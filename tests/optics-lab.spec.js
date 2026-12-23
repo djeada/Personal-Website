@@ -119,3 +119,79 @@ test("phone: controls open over the plots and Escape closes them", async ({ page
   await expect(page.locator(".options-sidebar")).toBeHidden();
   await expect(toggle).toBeFocused();
 });
+
+for (const tool of TOOLS) {
+  test(`phone: ${tool} shows its first drawing without scrolling, and the tour is one tap away`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/tools/${tool}/`);
+    const dock = page.locator(".optics-dock");
+    await expect(dock).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const canvas = [...document.querySelectorAll(".canvas-area canvas")].find((c) => c.offsetParent).getBoundingClientRect();
+      return Math.min(canvas.bottom, document.querySelector(".optics-dock").getBoundingClientRect().top) - canvas.top;
+    });
+    expect(seen).toBeGreaterThan(140);
+    await dock.getByRole("button", { name: "Go to the guided tour" }).click();
+    const guide = page.locator("[data-optics-guide]");
+    await expect(guide.locator("[data-guide=show]")).toBeFocused();
+    await expect.poll(async () => {
+      const box = await guide.boundingBox(), limit = await dock.boundingBox();
+      return box.y >= 0 && box.y + box.height <= limit.y;
+    }).toBe(true);
+  });
+}
+
+test("the tour goes back above the plots when a phone layout becomes wide, and keeps its step", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tools/double_slit/");
+  const inPanel = () => page.evaluate(() => !!document.querySelector(".optics-panel [data-optics-guide]"));
+  await page.locator("[data-guide=show]").click();
+  await page.locator("[data-guide=next]").click();
+  await expect(page.locator(".optics-guide-count")).toContainText("2 / 5");
+  expect(await inPanel()).toBe(true);
+  await page.setViewportSize({ width: 1200, height: 844 });
+  await expect.poll(inPanel).toBe(false);
+  await expect(page.locator(".optics-guide-count")).toContainText("2 / 5");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(inPanel).toBe(true);
+});
+
+for (const [tool, experiments] of [["quantum_optics", ".qo-exp"], ["electro_optics", ".eo-group"]]) {
+  test(`phone: the tour follows to the visible plots when ${tool} changes its experiment`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/tools/${tool}/`);
+    const select = page.locator(".options-sidebar select").first();
+    for (const value of await select.locator("option").evaluateAll((list) => list.map((o) => o.value))) {
+      await select.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new Event("change", { bubbles: true })); }, value);
+      await expect(page.locator("[data-optics-guide]"), value).toBeVisible();
+    }
+    expect(await page.locator(experiments).count()).toBeGreaterThan(1);
+  });
+}
+
+for (const tool of TOOLS) {
+  test(`phone: ${tool} doesn't jump while it loads slowly`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname !== "127.0.0.1") return route.abort();
+      if (/\.(woff2|js)$/.test(url.pathname)) await new Promise((resolve) => setTimeout(resolve, 150));
+      return route.continue();
+    });
+    await page.addInitScript(() => {
+      window.shifts = 0;
+      new PerformanceObserver((list) => list.getEntries().forEach((entry) => { window.shifts += entry.value; })).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.goto(`/tools/${tool}/`);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.shifts)).toBeLessThan(0.03);
+  });
+}
+
+test("the reel recorder gets the plots without the tour in them", async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 960 });
+  await page.addInitScript(() => { window.OPTICS_NO_AUTOPLAY = true; });
+  await page.goto("/tools/double_slit/");
+  await expect(page.locator("[data-optics-guide]")).toBeVisible();
+  await expect(page.locator(".optics-panel [data-optics-guide]")).toHaveCount(0);
+});

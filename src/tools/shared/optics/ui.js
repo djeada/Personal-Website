@@ -1255,6 +1255,8 @@
     }
 
 
+    let pageState = null;
+
     function urlState(cfg) {
         const mode = cfg.mode || "query";
         const delay = cfg.debounce == null ? 300 : cfg.debounce;
@@ -1285,6 +1287,7 @@
             } catch (e) {
 
             }
+            window.dispatchEvent(new Event("optics:state"));
         }
 
         function load() {
@@ -1299,6 +1302,7 @@
             },
             flush,
             url: buildURL,
+            query: () => encodeState(cfg.get()),
             load,
             clear() {
                 const params = currentParams();
@@ -1312,6 +1316,7 @@
         };
 
 
+        pageState = api;
         api.ready = new Promise((resolve) => {
             queueMicrotask(() => {
                 let s = null;
@@ -1561,6 +1566,7 @@
         encodeState,
         decodeState,
         urlState,
+        pageState: () => pageState,
         exportJSON,
         exportCSV,
         exportPNG,

@@ -46,6 +46,12 @@ function parseCell(text) {
     return match ? [Number(match[1]), Number(match[2])] : null;
 }
 
+// Cells that differ from the maze the seed gives: "3,4w;5,6o;7,7m" is a wall, an open cell and mud.
+function parseEdits(text) {
+    return (text || "").split(";").map((part) => /^(\d+),(\d+)([wom])$/.exec(part.trim())).filter(Boolean)
+        .map((match) => [Number(match[1]), Number(match[2]), match[3]]);
+}
+
 function readUrlSetup() {
     const params = new URLSearchParams(window.location.search);
     const aliases = {
@@ -73,6 +79,8 @@ function readUrlSetup() {
         distances: params.has("distances") ? /^(1|true|on|yes)$/i.test(params.get("distances")) : null,
         speed: params.has("speed") ? params.get("speed") : null,
         grid: params.has("grid") ? !/^(0|false|off|no)$/i.test(params.get("grid")) : null,
+        cells: parseEdits(params.get("cells")),
+        quiz: params.get("quiz") === "1",
         click: params.get("click")
     };
 }
@@ -83,7 +91,7 @@ document.addEventListener("DOMContentLoaded", function() {
     const DEFAULT_SPEED = 5;
     const DEFAULT_WALL_DENSITY = 30;
     const DEFAULT_SHOW_GRID_LINES = true;
-    const DEFAULT_ALGORITHM = "dfs";
+    const DEFAULT_ALGORITHM = "bfs";
     const ISLANDS_GRID_SIZE = 12;
     const ISLANDS_WALL_DENSITY = 55;
     const MAX_DENSITY = 70;
@@ -93,6 +101,14 @@ document.addEventListener("DOMContentLoaded", function() {
     const MUD_COST = 5;
     const PATH_MODES = ["dfs", "bfs", "dijkstra", "astar", "zeroone"];
     const DEQUE_SHOWN = 14;
+    const COMPARED = window.GridSearch.ORDER;
+    // The course recorder sets this before the page loads: it films the grid alone, at its own size.
+    const FILMED = "__reelDraws" in window;
+    // What a visit without any setting opens on: a maze with a long way round, already part searched.
+    const FIRST_LOOK = {
+        seed: 470,
+        cells: 60
+    };
 
     const algorithmSelect = document.getElementById("algorithm");
     const mazeCanvas = document.getElementById("maze-canvas");
@@ -119,6 +135,13 @@ document.addEventListener("DOMContentLoaded", function() {
     const dequePanel = document.getElementById("deque-panel");
     const dequeList = document.getElementById("deque-list");
     const canvasTitleEl = document.getElementById("canvas-title");
+    const codePanel = document.getElementById("code-panel");
+    const codeEl = document.getElementById("code");
+    const copyCodeButton = document.getElementById("copy-code");
+    const compareSection = document.getElementById("grid-compare");
+    const compareBody = document.getElementById("compare-body");
+    const compareNote = document.getElementById("compare-note");
+    const addMudButton = document.getElementById("compare-mud");
 
     const cellsVisitedEl = document.getElementById("cells-visited");
     const pathLengthEl = document.getElementById("path-length");
@@ -156,6 +179,10 @@ document.addEventListener("DOMContentLoaded", function() {
     };
 
     const setup = readUrlSetup();
+    const bare = !["algo", "algorithm", "size", "density", "mud", "seed", "start", "end", "sources", "distances", "speed", "grid", "click",
+        "mode", "view", "preset", "edges", "steps", "cells", "quiz"
+    ].some((name) => new URLSearchParams(window.location.search).has(name));
+    const reduceMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (setup.algo && algorithmNames[setup.algo]) algorithmSelect.value = setup.algo;
     if (wallDensityInput) wallDensityInput.max = String(MAX_DENSITY);
     const islandsFromUrl = algorithmSelect.value === "islands";
@@ -172,7 +199,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if (seedInput) {
         seedInput.value = setup.seed !== null ?
             clampInt(setup.seed, 1, 2147483646, 1) :
-            (seedInput.value && seedInput.value !== "0" ? seedInput.value : 1 + Math.floor(Math.random() * 9999));
+            (bare && !FILMED ? FIRST_LOOK.seed : seedInput.value && seedInput.value !== "0" ? seedInput.value : 1 + Math.floor(Math.random() * 9999));
     }
     if (setup.speed !== null) speedInput.value = clampInt(setup.speed, 1, 10, DEFAULT_SPEED);
     if (setup.grid !== null && showGridLinesCheckbox) showGridLinesCheckbox.checked = setup.grid;
@@ -212,8 +239,13 @@ document.addEventListener("DOMContentLoaded", function() {
 
     function setCanvasSize() {
         const wrapper = mazeCanvas.closest(".canvas-wrapper");
-        const availableWidth = Math.max(240, (wrapper?.clientWidth || window.innerWidth) - 40);
-        const size = Math.min(availableWidth, 760);
+        const box = wrapper && !FILMED ? getComputedStyle(wrapper) : null;
+        const edge = box ? parseFloat(box.paddingLeft) + parseFloat(box.paddingRight) + 2 : 40;
+        const availableWidth = Math.max(240, (wrapper?.clientWidth || window.innerWidth) - edge);
+        // Off camera the whole grid should fit on the screen next to its buttons, or under the question.
+        const test = visualizer.test;
+        const size = Math.min(availableWidth, 760, FILMED ? Infinity :
+            Math.max(test ? 300 : window.ToolShare.embedded ? 360 : 420, window.innerHeight - 200 - (test ? test.above() : 0)));
         const cellSize = Math.max(1, Math.floor(size / visualizer.gridSize));
         const extent = cellSize * visualizer.gridSize;
         const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
@@ -228,6 +260,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         visualizer.cellSize = cellSize;
         visualizer.drawMaze();
+        return size;
     }
 
     const ctx = mazeCanvas.getContext("2d");
@@ -264,10 +297,17 @@ document.addEventListener("DOMContentLoaded", function() {
             this.islands = 0;
             this.statusText = "";
             this.currentAlgorithm = this.getSelectedAlgorithm();
+            this.lit = ["init"];
+            this.skip = 0;
+            this.quiet = false;
+            this.firstLook = false;
+            this.compareFrame = null;
+            this.test = null;
             this.showGridLines = showGridLinesCheckbox?.checked !== false;
             this.showDistances = Boolean(showDistancesCheckbox?.checked);
             this.startTime = null;
             this.initializeMaze();
+            this.applyEdits(setup.cells);
             this.bindEvents();
             this.updateModeUI();
             this.setStatus(this.idleStatus());
@@ -285,6 +325,10 @@ document.addEventListener("DOMContentLoaded", function() {
             algorithmSelect.addEventListener("change", () => this.handleAlgorithmChange());
             speedInput.addEventListener("input", () => this.handleSpeedChange());
             gridSizeInput.addEventListener("input", () => this.handleGridSizeChange());
+            // A number out of range is brought into it while the field is being left, not while it is typed.
+            gridSizeInput.addEventListener("change", () => {
+                gridSizeInput.value = this.gridSize;
+            });
             mazeCanvas.addEventListener("click", (e) => this.handleCanvasClick(e));
 
             if (wallDensityInput) {
@@ -296,7 +340,10 @@ document.addEventListener("DOMContentLoaded", function() {
             }
 
             clickModeInputs.forEach((input) => {
-                input.addEventListener("change", () => this.updateModeUI());
+                input.addEventListener("change", () => {
+                    this.updateModeUI();
+                    this.writeUrl();
+                });
             });
 
             if (seedInput) {
@@ -311,6 +358,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 showGridLinesCheckbox.addEventListener("change", () => {
                     this.showGridLines = showGridLinesCheckbox.checked;
                     this.drawMaze();
+                    this.writeUrl();
                 });
             }
 
@@ -318,6 +366,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 showDistancesCheckbox.addEventListener("change", () => {
                     this.showDistances = showDistancesCheckbox.checked;
                     this.drawMaze();
+                    this.writeUrl();
                 });
             }
 
@@ -325,18 +374,125 @@ document.addEventListener("DOMContentLoaded", function() {
                 resetDefaultsButton.addEventListener("click", () => this.resetDefaults());
             }
 
+            compareBody?.addEventListener("click", (e) => {
+                const button = e.target.closest("[data-run]");
+                if (!button) return;
+                this.test?.leave();
+                algorithmSelect.value = button.dataset.run;
+                this.handleAlgorithmChange({
+                    quiet: true
+                });
+                this.startSearch();
+                mazeCanvas.scrollIntoView({
+                    block: "nearest",
+                    behavior: reduceMotion ? "auto" : "smooth"
+                });
+            });
 
+            addMudButton?.addEventListener("click", () => {
+                mudDensityInput.value = 20;
+                this.handleMudDensityChange();
+            });
+
+            copyCodeButton?.addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(this.listing.source);
+                    showToast("Python copied, with this grid in it.", "success");
+                } catch (error) {
+                    window.getSelection().selectAllChildren(codeEl);
+                    showToast("The code is selected: press Ctrl+C to copy it.", "info");
+                }
+            });
+
+            // The opening run is only a preview. The player buttons work on it; a click on the grid
+            // or a setting starts afresh; anything else pauses it.
+            document.addEventListener("pointerdown", (e) => {
+                if (!this.firstLook) return;
+                const inside = (selector) => Boolean(e.target.closest && e.target.closest(selector));
+                if (inside(".action-bar")) this.firstLook = false;
+                else if (inside("#maze-canvas, .options-sidebar, .grid-compare")) this.clearToIdle();
+                else this.holdFirstLook();
+            }, true);
             document.addEventListener("keydown", (e) => {
-                if (e.code !== "Space") return;
+                if (!this.firstLook) return;
+                const inBar = e.target.closest && e.target.closest(".action-bar");
+                if (e.code === "Space" || inBar) this.firstLook = false;
+                else this.holdFirstLook();
+            }, true);
+
+
+            // A button reached with Tab keeps Space for itself. After a mouse click Space goes on being
+            // the shortcut, although the clicked button still has the focus.
+            let tabbed = false;
+            let taken = false;
+            document.addEventListener("pointerdown", () => {
+                tabbed = false;
+            }, true);
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Tab") tabbed = true;
+            }, true);
+            document.addEventListener("keydown", (e) => {
+                if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey) return;
                 const tag = (e.target && e.target.tagName) || "";
-                if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+                if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag) || (this.test && !this.test.over)) return;
+                if (tabbed && /^(BUTTON|A|SUMMARY)$/.test(tag) && e.target !== startButton) return;
                 e.preventDefault();
+                taken = true;
+                if (e.repeat) return;
                 if (this.searchingInProgress) {
                     this.togglePause();
                 } else {
+                    this.test?.leave();
                     this.startSearch();
                 }
             });
+            document.addEventListener("keyup", (e) => {
+                if (e.code === "Space" && taken) e.preventDefault();
+                taken = false;
+            });
+
+            // The network view shares the status line and the buttons, so a search waits while it is open.
+            document.addEventListener("graphs:view", (e) => {
+                if (e.detail === "network") {
+                    this.test?.leave();
+                    this.holdFirstLook();
+                } else {
+                    pauseButton.innerHTML = this.paused ? "Resume" : "Pause";
+                    this.writeUrl();
+                }
+            });
+        }
+
+        // Open on a search that is already under way, or finished for readers who asked for less motion.
+        openFirstLook() {
+            this.skip = reduceMotion ? Infinity : FIRST_LOOK.cells;
+            this.startSearch({
+                quiet: true
+            });
+            this.firstLook = !reduceMotion;
+        }
+
+        holdFirstLook() {
+            this.firstLook = false;
+            if (!this.searchingInProgress || this.paused) return;
+            this.quiet = true;
+            this.togglePause();
+            this.quiet = false;
+        }
+
+        clearToIdle() {
+            this.stopSearch();
+            this.startTime = null;
+            this.clearSearchState();
+            this.setRunState("idle");
+            this.setStatus(this.idleStatus());
+            this.updateStats();
+            this.drawMaze();
+
+            cellsVisitedEl.textContent = "0";
+            pathLengthEl.textContent = "0";
+            if (pathCostEl) pathCostEl.textContent = "0";
+            elapsedTimeEl.textContent = "0ms";
         }
 
         resetDefaults() {
@@ -402,6 +558,7 @@ document.addEventListener("DOMContentLoaded", function() {
             if (segmented) segmented.dataset.count = String(clickModeInputs.filter((input) => !input.closest("label").hidden).length);
             const sourceNote = document.getElementById("click-mode-note");
             if (sourceNote) sourceNote.hidden = mode !== "multi";
+            document.getElementById("grid-test").hidden = FILMED || !COMPARED.includes(mode);
             if (stepLevelButton) {
                 stepLevelButton.hidden = !boundaryLabels[mode];
                 stepLevelButton.textContent = boundaryLabels[mode] || "Step level";
@@ -418,6 +575,109 @@ document.addEventListener("DOMContentLoaded", function() {
                 item.textContent = mode === "dfs" ? item.dataset.dfsLabel : item.dataset.defaultLabel;
             });
             mazeCanvas.dataset.algorithm = mode;
+            this.renderListing();
+            this.queueCompare();
+        }
+
+        // Python for the four path searches, with the grid's own start and end in the call.
+        renderListing() {
+            const mode = this.mode();
+            const shown = COMPARED.includes(mode) && !FILMED;
+            if (codePanel) codePanel.hidden = !shown;
+            document.querySelector(".canvas-area").classList.toggle("has-code", shown);
+            if (!shown || !codeEl) return;
+            const key = `${mode} ${label(this.startNode)} ${label(this.endNode)}`;
+            this.listing = window.GridSearch.listing(mode, this.gridText());
+            if (this.listingKey === key) return;
+            this.listingKey = key;
+            this.codeLines = this.listing.lines.map((line) => {
+                const el = document.createElement("span");
+                el.style.setProperty("--in", String(line.text.length - line.text.trimStart().length));
+                el.textContent = line.text;
+                return el;
+            });
+            codeEl.replaceChildren(...this.codeLines);
+            document.getElementById("code-time").textContent = this.listing.time;
+            document.getElementById("code-space").textContent = this.listing.space;
+            const practice = document.getElementById("code-leetcode");
+            practice.hidden = !this.listing.leetcode;
+            if (this.listing.leetcode) {
+                practice.href = this.listing.leetcode.url;
+                practice.textContent = `Practise on LeetCode: ${this.listing.leetcode.name}`;
+            }
+            this.lightCode();
+        }
+
+        lightCode() {
+            if (!this.codeLines || !COMPARED.includes(this.mode())) return;
+            this.listing.lines.forEach((line, k) => {
+                const on = line.tags.some((tag) => this.lit.includes(tag));
+                this.codeLines[k].classList.toggle("is-current", on);
+                if (on) this.codeLines[k].setAttribute("aria-current", "true");
+                else this.codeLines[k].removeAttribute("aria-current");
+            });
+        }
+
+        gridText() {
+            return {
+                walls: this.maze.map((row) => row.map((cell) => (cell.wall ? "#" : ".")).join("")),
+                mud: this.maze.map((row) => row.map((cell) => (!cell.wall && cell.cost > 1 ? "~" : ".")).join("")),
+                mudCost: MUD_COST,
+                start: [this.startNode.y, this.startNode.x],
+                end: [this.endNode.y, this.endNode.x]
+            };
+        }
+
+        // Several settings can change in one go; the four searches then run once.
+        queueCompare() {
+            if (FILMED || !compareSection || this.compareFrame) return;
+            this.compareFrame = requestAnimationFrame(() => {
+                this.compareFrame = null;
+                this.renderCompare();
+            });
+        }
+
+        renderCompare() {
+            const mode = this.mode();
+            compareSection.hidden = !COMPARED.includes(mode);
+            if (compareSection.hidden) return;
+            const results = window.GridSearch.compare(this.gridText());
+            const least = (key) => Math.min(...results.map((r) => (r[key] === null ? Infinity : r[key])));
+            const lowest = {
+                visited: least("visited"),
+                length: least("length"),
+                cost: least("cost")
+            };
+            compareBody.replaceChildren(...results.map((r) => {
+                const row = document.createElement("tr");
+                row.classList.toggle("is-current", r.algorithm === mode);
+                const name = document.createElement("th");
+                name.scope = "row";
+                const run = document.createElement("button");
+                run.type = "button";
+                run.dataset.run = r.algorithm;
+                run.textContent = algorithmNames[r.algorithm];
+                run.title = `Run ${algorithmNames[r.algorithm]} on this grid`;
+                const promise = document.createElement("span");
+                promise.textContent = window.GridSearch.PROMISE[r.algorithm];
+                name.append(run, promise);
+                row.append(name);
+                ["visited", "length", "cost"].forEach((key) => {
+                    const cell = document.createElement("td");
+                    cell.dataset.stat = key;
+                    if (r[key] === null) cell.textContent = "no path";
+                    else {
+                        const value = document.createElement("b");
+                        value.textContent = String(r[key]);
+                        value.classList.toggle("is-best", r[key] === lowest[key] && r.path !== null);
+                        cell.append(value);
+                    }
+                    row.append(cell);
+                });
+                return row;
+            }));
+            compareNote.textContent = window.GridSearch.summary(results);
+            addMudButton.hidden = this.hasMud();
         }
 
         updateStats() {
@@ -435,6 +695,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 elapsedTimeEl.textContent = elapsed + "ms";
             }
 
+            this.lightCode();
             mazeCanvas.dataset.visited = String(this.closedSet.length);
             mazeCanvas.dataset.pathLength = String(pathLength);
             mazeCanvas.dataset.pathCost = String(pathCost);
@@ -518,10 +779,58 @@ document.addEventListener("DOMContentLoaded", function() {
                 }
             });
             this.placeMud();
+            this.plain = this.kinds();
         }
 
+        // One letter per cell: wall, mud or open.
+        kinds() {
+            return this.maze.map((row) => row.map((cell) => (cell.wall ? "w" : cell.cost > 1 ? "m" : "o")));
+        }
 
+        // The cells that no longer are what the seed gave them.
+        edits() {
+            return this.kinds().flatMap((row, r) => row.map((kind, c) => [r, c, kind]).filter(([, c, kind]) => kind !== this.plain[r][c]));
+        }
 
+        applyEdits(edits) {
+            edits.forEach(([r, c, kind]) => {
+                const cell = this.maze[r] && this.maze[r][c];
+                if (!cell || cell === this.startNode || cell === this.endNode) return;
+                cell.wall = kind === "w";
+                cell.cost = kind === "m" ? MUD_COST : 1;
+            });
+        }
+
+        // The setup as a link: everything that decides what the page shows.
+        query() {
+            const point = (pref) => pref.join(",");
+            const inside = (pref) => pref && pref[0] < this.gridSize && pref[1] < this.gridSize;
+            const mode = this.mode();
+            const parts = [
+                ["algo", mode],
+                ["size", this.gridSize],
+                ["density", this.wallDensity]
+            ];
+            if (this.mudDensity) parts.push(["mud", this.mudDensity]);
+            parts.push(["seed", this.seed]);
+            if (inside(this.startPref)) parts.push(["start", point(this.startPref)]);
+            if (inside(this.endPref)) parts.push(["end", point(this.endPref)]);
+            if (this.sourcePrefs && this.sourcePrefs.length) parts.push(["sources", this.sourcePrefs.map(point).join(";")]);
+            const edits = this.edits();
+            if (edits.length) parts.push(["cells", edits.map(([r, c, kind]) => `${r},${c}${kind}`).join(";")]);
+            if (this.showDistances) parts.push(["distances", 1]);
+            if (!this.showGridLines) parts.push(["grid", 0]);
+            if (this.speed !== DEFAULT_SPEED) parts.push(["speed", this.speed]);
+            if (this.clickMode() !== "walls") parts.push(["click", this.clickMode()]);
+            if (this.test) parts.push(["quiz", 1]);
+            return parts.map((part) => part.join("=")).join("&");
+        }
+
+        // The address bar follows every change a visitor makes, so a reload or a copied address keeps the grid.
+        writeUrl() {
+            if (FILMED || document.body.classList.contains("graphs-network")) return;
+            window.history.replaceState(null, "", `${window.location.pathname}?${window.ToolShare.embedded ? "embed=1&" : ""}${this.query()}${window.location.hash}`);
+        }
 
         placeMud() {
             if (!this.mudDensity) return;
@@ -645,6 +954,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this.islands = 0;
             this.deque = [];
             this.dequeNew = new Set();
+            this.lit = ["init"];
             for (let row of this.maze) {
                 for (let cell of row) {
                     cell.visited = false;
@@ -663,6 +973,8 @@ document.addEventListener("DOMContentLoaded", function() {
 
         stopSearch() {
             this.runId += 1;
+            this.firstLook = false;
+            this.skip = 0;
             this.searchingInProgress = false;
             this.paused = false;
             this.stepMode = false;
@@ -692,7 +1004,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this.clearSearchState();
             this.setRunState("running");
 
-            showToast(`Starting ${algorithmNames[this.currentAlgorithm]}...`, "info");
+            if (!options.quiet) showToast(`Starting ${algorithmNames[this.currentAlgorithm]}...`, "info");
 
             switch (this.currentAlgorithm) {
                 case "dfs":
@@ -724,6 +1036,9 @@ document.addEventListener("DOMContentLoaded", function() {
 
             this.currentCell = null;
             this.scanCell = null;
+            this.skip = 0;
+            this.firstLook = false;
+            this.lit = [this.path.length ? "goal" : "none"];
             this.updateStats();
             this.finishStatus();
             this.searchingInProgress = false;
@@ -732,6 +1047,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this.setRunState("done");
             this.drawMaze();
 
+            if (options.quiet) return;
             if (this.currentAlgorithm === "multi") {
                 showToast(`Every reachable cell reached after ${this.level} level${this.level === 1 ? "" : "s"}`, "success");
             } else if (this.currentAlgorithm === "islands") {
@@ -784,7 +1100,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
                 if (this.paused) {
                     this.setRunState("paused");
-                    showToast("Search paused", "info");
+                    if (!this.quiet) showToast("Search paused", "info");
                 } else {
                     this.setRunState("running");
                     showToast("Search resumed", "info");
@@ -798,6 +1114,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this.stopSearch();
             this.startTime = null;
             this.initializeMaze();
+            if (options.edits) this.applyEdits(options.edits);
             this.clearSearchState();
             this.updateModeUI();
             this.setRunState("idle");
@@ -811,10 +1128,18 @@ document.addEventListener("DOMContentLoaded", function() {
             elapsedTimeEl.textContent = "0ms";
 
             if (!options.quiet) showToast("Grid reset", "info");
+            this.writeUrl();
+            this.test?.restart();
         }
 
+        // The next seed whose maze can be solved: at the usual density about half of them can't.
         newMaze() {
-            this.seed = this.seed >= 2147483646 ? 1 : this.seed + 1;
+            for (let tries = 0; tries < 40; tries++) {
+                this.seed = this.seed >= 2147483646 ? 1 : this.seed + 1;
+                if (!COMPARED.includes(this.mode())) break;
+                this.initializeMaze();
+                if (window.GridSearch.search("bfs", this.gridText()).path) break;
+            }
             if (seedInput) seedInput.value = this.seed;
             this.resetMaze({
                 quiet: true
@@ -857,23 +1182,19 @@ document.addEventListener("DOMContentLoaded", function() {
             }
         }
 
-        handleAlgorithmChange() {
+        handleAlgorithmChange(options = {}) {
+            const hadCode = COMPARED.includes(this.currentAlgorithm);
             this.stopSearch();
+            this.currentAlgorithm = this.getSelectedAlgorithm();
             this.updateAlgorithmName();
             this.updateModeUI();
+            this.clearToIdle();
+            // The grid has the row to itself in the modes without a listing.
+            if (hadCode !== COMPARED.includes(this.currentAlgorithm)) setCanvasSize();
+            this.writeUrl();
+            this.test?.restart(true);
 
-            this.startTime = null;
-            this.clearSearchState();
-            this.setRunState("idle");
-            this.setStatus(this.idleStatus());
-            this.updateStats();
-            this.drawMaze();
-
-            cellsVisitedEl.textContent = "0";
-            pathLengthEl.textContent = "0";
-            if (pathCostEl) pathCostEl.textContent = "0";
-            elapsedTimeEl.textContent = "0ms";
-
+            if (options.quiet) return;
             const mode = this.getSelectedAlgorithm();
             showToast(`Algorithm changed to ${algorithmNames[mode]}`, "info");
             if (mode === "islands" && this.wallDensity < 40) {
@@ -883,6 +1204,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         handleSpeedChange() {
             this.speed = parseInt(speedInput.value) || 50;
+            this.writeUrl();
         }
 
         handleGridSizeChange() {
@@ -904,10 +1226,13 @@ document.addEventListener("DOMContentLoaded", function() {
         }
 
         handleMudDensityChange() {
+            // Mud lies on the open cells and moves no wall, so the cells drawn by hand stay as they are.
+            const edits = this.edits();
             this.mudDensity = clampInt(mudDensityInput.value, 0, MAX_MUD_DENSITY, DEFAULT_MUD_DENSITY);
             this.updateDensityLabel();
             this.resetMaze({
-                quiet: true
+                quiet: true,
+                edits
             });
             this.updateModeUI();
         }
@@ -934,11 +1259,16 @@ document.addEventListener("DOMContentLoaded", function() {
             if (i < 0 || i >= this.gridSize || j < 0 || j >= this.gridSize) return;
             const cell = this.maze[i][j];
 
+            if (this.test) {
+                this.test.pick(i, j);
+                return;
+            }
+            const fixed = cell === this.startNode || cell === this.endNode || this.sources.has(cell);
+            if (fixed && this.clickMode() !== "sources") return;
+            // A changed grid needs a new search: what is on screen belongs to the old one.
+            if (this.runState !== "idle") this.clearToIdle();
+
             if (this.clickMode() === "sources") {
-                if (this.searchingInProgress) {
-                    showToast("Reset or let the run finish before moving sources", "warning");
-                    return;
-                }
                 if (this.sources.has(cell)) {
                     this.sources.delete(cell);
                 } else {
@@ -951,22 +1281,18 @@ document.addEventListener("DOMContentLoaded", function() {
                 this.setStatus(this.idleStatus());
                 this.updateStats();
                 this.drawMaze();
+                this.writeUrl();
                 return;
             }
 
-            if (cell === this.startNode || cell === this.endNode || this.sources.has(cell)) return;
-
             if (this.clickMode() === "mud") {
-                if (this.searchingInProgress) {
-                    showToast("Reset or let the run finish before painting mud", "warning");
-                    return;
-                }
-
                 const mud = cell.wall || cell.cost === 1;
                 cell.wall = false;
                 cell.cost = mud ? MUD_COST : 1;
                 this.updateModeUI();
+                this.setStatus(this.idleStatus());
                 this.drawMaze();
+                this.writeUrl();
                 return;
             }
 
@@ -974,11 +1300,16 @@ document.addEventListener("DOMContentLoaded", function() {
             cell.cost = 1;
             this.updateModeUI();
             this.drawMaze();
+            this.writeUrl();
         }
 
 
 
         async delay(run, boundary = false) {
+            if (this.skip > 0) {
+                this.skip -= 1;
+                return;
+            }
             this.updateStats();
             this.drawMaze();
             if (!this.isActive(run)) return;
@@ -1047,6 +1378,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 return;
             }
 
+            this.lit = ["init"];
             this.setStatus(`Push start ${label(this.startNode)}. Stack depth 1.`);
             await this.delay(run);
 
@@ -1076,12 +1408,14 @@ document.addEventListener("DOMContentLoaded", function() {
                         this.buildPath(next);
                         return;
                     }
+                    this.lit = ["push"];
                     this.setStatus(`Go deeper: push ${label(next)}. Stack depth ${stack.length}.`);
                 } else {
                     stack.pop();
                     this.stackCells.pop();
                     top.cell.onStack = false;
                     const back = stack[stack.length - 1];
+                    this.lit = ["pop"];
                     this.currentCell = back ? back.cell : null;
                     this.setStatus(back ?
                         `Dead end at ${label(top.cell)}: pop and backtrack to ${label(back.cell)}. Stack depth ${stack.length}.` :
@@ -1120,6 +1454,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     }
                 }
                 const waiting = queue.length - head;
+                this.lit = pushed ? ["take", "push"] : ["take"];
                 this.setStatus(`Level ${current.distance}: dequeue ${label(current)}, push ${pushed} at level ${current.distance + 1}. Queue holds ${waiting}.`);
                 const boundary = head >= queue.length || queue[head].distance > current.distance;
                 await this.delay(run, boundary);
@@ -1324,6 +1659,7 @@ document.addEventListener("DOMContentLoaded", function() {
                         }
                     }
                 }
+                this.lit = improved ? ["take", "push"] : ["take"];
                 this.setStatus(this.hasMud() ?
                     `Settle the cheapest cell ${label(current)} at cost ${current.distance}. ${improved} neighbour${improved === 1 ? "" : "s"} got cheaper.` :
                     `Settle ${label(current)} at distance ${current.distance}.`);
@@ -1345,15 +1681,17 @@ document.addEventListener("DOMContentLoaded", function() {
                 const current = this.openSet.shift();
                 openSetMap.delete(current);
                 current.frontier = false;
+                current.visited = true;
                 this.currentCell = current;
+                this.markClosed(current);
+                closedSetMap.add(current);
 
                 if (current === this.endNode) {
                     this.buildPath(current);
                     break;
                 }
 
-                this.markClosed(current);
-                closedSetMap.add(current);
+                let improved = 0;
 
                 const neighbors = this.getNeighbors(current);
                 for (let neighbor of neighbors) {
@@ -1378,12 +1716,15 @@ document.addEventListener("DOMContentLoaded", function() {
                         neighbor.frontier = true;
                         this.openSet.push(neighbor);
                         openSetMap.add(neighbor);
+                        improved += 1;
                     } else if (tentativeG < neighbor.distance) {
+                        improved += 1;
                         neighbor.distance = tentativeG;
                         neighbor.heuristic = this.heuristic(neighbor, this.endNode);
                         neighbor.previous = current;
                     }
                 }
+                this.lit = improved ? ["take", "push"] : ["take"];
                 this.setStatus(`Expand ${label(current)}: f = g ${current.distance} + h ${current.heuristic}. Open set holds ${this.openSet.length}.`);
                 await this.delay(run);
             }
@@ -1599,7 +1940,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 ctx.stroke();
             }
 
-            if (this.currentCell && this.searchingInProgress && !this.currentCell.wall) {
+            if (this.currentCell && (this.searchingInProgress || this.test) && !this.currentCell.wall) {
                 outline(this.currentCell, c.ink, Math.max(2, cs * 0.08));
             }
 
@@ -1615,7 +1956,9 @@ document.addEventListener("DOMContentLoaded", function() {
                 ctx.globalAlpha = 1;
             }
 
-            if (this.showDistances && !islandsMode && n <= DISTANCE_LABEL_MAX_SIZE && cs >= 14) {
+            if (this.test) this.test.draw(ctx, cs, c);
+
+            if (this.showDistances && !this.test && !islandsMode && n <= DISTANCE_LABEL_MAX_SIZE && cs >= 14) {
                 const mono = getComputedStyle(document.body).getPropertyValue("--g-font-mono").trim() || "monospace";
                 ctx.font = `600 ${Math.max(9, Math.round(cs * 0.38))}px ${mono}`;
                 ctx.textAlign = "center";
@@ -1658,7 +2001,8 @@ document.addEventListener("DOMContentLoaded", function() {
                 islands: this.islands,
                 distances: this.maze.map((row) => row.map((cell) => (Number.isFinite(cell.distance) && cell.visited ? cell.distance : null))),
                 components: this.maze.map((row) => row.map((cell) => cell.component)),
-                status: this.statusText
+                status: this.statusText,
+                order: cells(this.closedSet)
             };
         }
     }
@@ -1668,6 +2012,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
     window.GraphsDebug = {
         snapshot: () => visualizer.snapshot(),
+        quiz: () => (visualizer.test ? visualizer.test.state() : null),
         mulberry32
     };
 
@@ -1675,5 +2020,24 @@ document.addEventListener("DOMContentLoaded", function() {
     window.ToolShared?.onThemeChange?.(() => visualizer.drawMaze());
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => visualizer.drawMaze());
 
+    // On camera the page keeps the order the course was filmed in: grid first, buttons under it.
+    if (FILMED) document.querySelector(".grid-container").after(document.querySelector(".action-bar"));
+
     setCanvasSize();
+    if (FILMED) return;
+    const startTest = window.GridTest.mount({
+        visualizer,
+        setCanvasSize,
+        showToast,
+        reduceMotion,
+        inputs: {
+            size: gridSizeInput,
+            seed: seedInput
+        },
+        player: [startButton, pauseButton, stepButton, stepLevelButton, resetButton]
+    });
+    if (setup.quiz) startTest();
+    else if (bare) visualizer.openFirstLook();
+    window.ToolShare.mount(() => (document.body.classList.contains("graphs-network") ? window.GraphsNetwork.query() : visualizer.query()),
+        "Set up the graph above first. Both boxes always hold what you see now: the algorithm and the grid with the walls you drew, or the network and its step.");
 });

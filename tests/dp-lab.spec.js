@@ -413,8 +413,8 @@ test.describe("DP Lab: URL, API and page", () => {
     expect((await dp(page, "load", { mode: "tree", preset: "stairs", memo: true, steps: 3 })).calls).toBe(3);
     expect(await dp(page, "presets")).toEqual({
       tree: ["stairs"],
-      row: ["stairs", "robber", "kadane", "coins", "partition", "direction", "count"],
-      table: ["paths", "obstacles", "minpath", "lcs", "edit"],
+      row: ["stairs", "robber", "kadane", "coins", "partition", "direction", "count", "lis", "wordbreak"],
+      table: ["paths", "obstacles", "minpath", "lcs", "edit", "knapsack", "lps"],
     });
   });
 
@@ -449,14 +449,18 @@ test.describe("DP Lab: URL, API and page", () => {
 
   test("every preset fits the 1280 x 720 film frame", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
+    // The course recorder (scripts/reels/graphs_course/record.js) sets this before the page loads.
+    await page.addInitScript(() => { window.__reelDraws = 0; });
     const combos = [
       "mode=tree&preset=stairs", "mode=tree&preset=stairs&memo=1", "mode=tree&preset=stairs&n=7&memo=1",
       "mode=row&preset=stairs&rolling=1", "mode=row&preset=robber", "mode=row&preset=kadane", "mode=row&preset=coins",
       "mode=row&preset=partition", "mode=row&preset=direction&split=1", "mode=row&preset=count&split=1",
       "mode=table&preset=paths", "mode=table&preset=obstacles", "mode=table&preset=minpath", "mode=table&preset=lcs",
-      "mode=table&preset=edit&trace=1",
+      "mode=table&preset=edit&trace=1", "mode=row&preset=lis", "mode=row&preset=wordbreak", "mode=table&preset=knapsack",
     ];
     await open(page, "");
+    await expect(page.locator("#dp-listing")).toBeHidden();
+    await expect(canvas(page)).toHaveAttribute("data-state", "idle");
     for (const query of combos) {
       const sizes = await page.evaluate((q) => {
         const params = Object.fromEntries(new URLSearchParams(q));
@@ -479,6 +483,25 @@ test.describe("DP Lab: URL, API and page", () => {
     }
   });
 
+  test("the page keeps its height while a run plays", async ({ page }) => {
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const query of ["?preset=coins", "?preset=knapsack", "?preset=wordbreak", "?preset=lps", "?mode=tree&memo=1", "?preset=edit&trace=1"]) {
+        await open(page, query);
+        await page.evaluate(() => document.fonts.ready);
+        const heights = await page.evaluate(() => {
+          const out = new Set();
+          for (let i = 0; i <= window.DPLab.state().steps; i++) {
+            window.DPLab.goto(i);
+            out.add(document.getElementById("dp-container").offsetHeight);
+          }
+          return [...out];
+        });
+        expect(heights, `${query} at ${width}`).toHaveLength(1);
+      }
+    }
+  });
+
   test("the drawing follows the light and dark themes", async ({ page, context }) => {
     await open(page, "?mode=row&preset=coins");
     const light = await page.locator("#dp-canvas").evaluate((svg) => getComputedStyle(svg).backgroundColor);
@@ -490,4 +513,434 @@ test.describe("DP Lab: URL, API and page", () => {
     const base = await page.locator("#dp-canvas .cell.base rect").first().evaluate((rect) => getComputedStyle(rect).fill);
     expect(base).toBe("rgb(30, 39, 50)");
   });
+});
+
+test.describe("DP Lab: first screen", () => {
+  test("a bare visit opens mid-way and plays; Pause, a click or a key takes over", async ({ page }) => {
+    const errors = collectErrors(page);
+    await open(page, "");
+    await expect(canvas(page)).toHaveAttribute("data-state", "running");
+    expect(Number(await canvas(page).getAttribute("data-step"))).toBeGreaterThanOrEqual(7);
+    await expect(page.locator("#dp-canvas .node").first()).toBeVisible();
+    await expect(page.locator("#dp-canvas .ghost").first()).toBeAttached();
+    expect(new URL(page.url()).search).toBe("");
+    await expect(canvas(page)).toHaveAttribute("data-step", "8", { timeout: 4000 });
+
+    await page.click("#dp-pause");
+    await expect(canvas(page)).toHaveAttribute("data-state", "paused");
+
+    await open(page, "?utm_source=x");
+    await expect(canvas(page)).toHaveAttribute("data-state", "running");
+    await page.locator("h1").click();
+    await expect(canvas(page)).toHaveAttribute("data-state", "paused");
+
+    await open(page, "");
+    await page.keyboard.press("Space");
+    await expect(canvas(page)).toHaveAttribute("data-state", "paused");
+
+    // A click that lands on Play keeps it going.
+    await open(page, "");
+    await page.click("#dp-play");
+    await expect(canvas(page)).toHaveAttribute("data-state", "running");
+    expect(errors).toEqual([]);
+  });
+
+  test("with reduced motion it shows the finished tree and nothing moves", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "");
+    await expect(canvas(page)).toHaveAttribute("data-state", "done");
+    await expect(page.locator("#dp-canvas .node")).toHaveCount(25);
+  });
+
+  test("a link that names a preset never starts by itself", async ({ page }) => {
+    await open(page, "?preset=coins");
+    await page.waitForTimeout(1800);
+    await expect(canvas(page)).toHaveAttribute("data-state", "idle");
+    await expect(canvas(page)).toHaveAttribute("data-step", "0");
+  });
+});
+
+test.describe("DP Lab: Python beside the drawing", () => {
+  const lit = (page) => page.locator("#dp-code .is-current").allTextContents();
+
+  test("the lit line is the one that made the step", async ({ page }) => {
+    await open(page, "?preset=coins");
+    expect(await lit(page)).toEqual(["    dp = [0] + [INF] * amount"]);
+    await page.click("#dp-forward");
+    expect(await lit(page)).toEqual(["                dp[a] = min(dp[a], dp[a - c] + 1)"]);
+    await page.click("#dp-end");
+    expect(await lit(page)).toContain("    return dp[amount] if dp[amount] < INF else -1");
+    await expect(page.locator("#dp-code")).toContainText("print(coin_change([1, 3, 4], 6))");
+    await expect(page.locator("#dp-leetcode")).toHaveAttribute("href", "https://leetcode.com/problems/coin-change/");
+
+    await open(page, "?preset=lcs");
+    await dp(page, "goto", 2);
+    expect(await lit(page)).toEqual(["            if a[i - 1] == b[j - 1]:", "                dp[i][j] = dp[i - 1][j - 1] + 1"]);
+    await dp(page, "goto", 3);
+    expect(await lit(page)).toEqual(["                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])"]);
+  });
+
+  test("switching an option switches the listing", async ({ page }) => {
+    await open(page, "?mode=tree&preset=stairs");
+    await expect(page.locator("#dp-time")).toHaveText("O(1.618^n)");
+    await page.click("label:has(#dp-memo)");
+    await expect(page.locator("#dp-code")).toContainText("if n in memo:");
+    await expect(page.locator("#dp-time")).toHaveText("O(n)");
+  });
+
+  test("every lesson link points at a page that exists", async ({ page, request }) => {
+    await open(page, "");
+    const hrefs = await page.evaluate(() => {
+      const out = new Set();
+      Object.entries(window.DPLab.presets()).forEach(([mode, presets]) => presets.forEach((preset) => {
+        window.DPLab.load(mode, preset);
+        const lesson = document.getElementById("dp-lesson");
+        if (!lesson.hidden) out.add(lesson.getAttribute("href"));
+      }));
+      return [...out];
+    });
+    expect(hrefs.length).toBeGreaterThan(7);
+    for (const href of hrefs) expect((await request.get(href)).status(), href).toBe(200);
+  });
+});
+
+test.describe("DP Lab: your own input", () => {
+  test("type coins, press Enter: it plays, the link carries them, and the link opens the same run", async ({ page, context }) => {
+    const errors = collectErrors(page);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page, "?preset=coins&speed=10");
+    await page.getByLabel("Coins").fill("2 5");
+    await page.getByLabel("Amount").fill("11");
+    await page.getByLabel("Amount").press("Enter");
+    await expect(canvas(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    await expect(canvas(page)).toHaveAttribute("data-result", "4"); // 5 + 2 + 2 + 2
+    await expect(page.locator("#dp-code")).toContainText("print(coin_change([2, 5], 11))");
+    expect(page.url()).toContain("coins=2,5");
+    expect(page.url()).toContain("amount=11");
+
+    await dp(page, "goto", 7);
+    await page.click("#dp-copy-link");
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toMatch(/coins=2,5&amount=11&steps=7$/);
+    await open(page, new URL(link).search);
+    await expect(canvas(page)).toHaveAttribute("data-step", "7");
+    await expect(page.getByLabel("Coins")).toHaveValue("2, 5");
+
+    await page.click("#dp-example");
+    await expect(page.getByLabel("Coins")).toHaveValue("1, 3, 4");
+    expect(page.url()).not.toContain("coins=2");
+    expect(errors).toEqual([]);
+  });
+
+  test("a grid and two words work the same way", async ({ page }) => {
+    await open(page, "?preset=obstacles");
+    await page.getByLabel("Grid").fill("000\n010\n000");
+    await page.click("#dp-apply");
+    await dp(page, "end");
+    await expect(canvas(page)).toHaveAttribute("data-result", "2");
+    expect(page.url()).toContain("grid=000/010/000");
+    await page.selectOption("#dp-preset", "table/edit");
+    await page.getByLabel("From").fill("kitten");
+    await page.getByLabel("To", { exact: true }).and(page.locator("input")).fill("sitting");
+    await page.click("#dp-apply");
+    await dp(page, "end");
+    await expect(canvas(page)).toHaveAttribute("data-result", "3");
+    // Coming back to a problem finds the input it had.
+    await page.selectOption("#dp-preset", "table/obstacles");
+    await expect(page.getByLabel("Grid")).toHaveValue("000\n010\n000");
+  });
+
+  test("bad input says what is wrong and leaves the drawing alone", async ({ page }) => {
+    await open(page, "?preset=coins&steps=3");
+    await page.getByLabel("Coins").fill("1, three");
+    await page.click("#dp-apply");
+    await expect(page.locator("#dp-error-coins")).toHaveText('"three" is not a whole number.');
+    await expect(page.getByLabel("Coins")).toBeFocused();
+    await expect(page.getByLabel("Coins")).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas(page)).toHaveAttribute("data-step", "3");
+
+    // In a link: the example is drawn, and the field keeps the text with the reason.
+    await open(page, "?preset=coins&amount=500");
+    await expect(page.locator("#dp-error-amount")).toHaveText("500 is out of range. Use whole numbers from 1 to 16.");
+    await expect(page.getByLabel("Amount")).toHaveValue("500");
+    expect((await dp(page, "end")).result).toBe("2");
+  });
+});
+
+test.describe("DP Lab: the added problems", () => {
+  for (const [query, result, note] of [
+    ["?preset=lis", "4", "2 < 5 < 7 < 101"],
+    ["?preset=wordbreak", "true", "cats + and + dog"],
+    ["?preset=wordbreak&s=catsandog", "false", 'no way to split "catsandog"'],
+    ["?preset=knapsack", "9", "take item 2, item 3: weight 7, value 4 + 5"],
+    ["?preset=lps", "5", 'palindrome "abdba"'],
+    ["?preset=lps&s=bbbab", "4", 'palindrome "bbbb"'],
+  ]) {
+    test(`${query} answers ${result}`, async ({ page }) => {
+      const errors = collectErrors(page);
+      await open(page, `${query}&steps=end`);
+      await expect(canvas(page)).toHaveAttribute("data-result", result);
+      await expect(page.locator("#dp-panel")).toContainText(note);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+test.describe("DP Lab: phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the drawing comes before the settings, nothing overflows, and text stays readable", async ({ page }) => {
+    await open(page, "?preset=coins");
+    const presets = await dp(page, "presets");
+    for (const [mode, names] of Object.entries(presets)) {
+      for (const preset of names) {
+        await page.evaluate(([m, p]) => window.DPLab.load({ mode: m, preset: p, steps: "end" }), [mode, preset]);
+        const seen = await page.evaluate(() => {
+          const svg = document.getElementById("dp-canvas");
+          const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+          const sizes = [...svg.querySelectorAll("text")].map((el) => parseFloat(getComputedStyle(el).fontSize) * scale);
+          return {
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            smallest: Math.min(...sizes),
+            drawing: document.getElementById("dp-container").getBoundingClientRect().top,
+            settings: document.getElementById("dp-settings").getBoundingClientRect().top,
+          };
+        });
+        expect(seen.overflow, preset).toBeLessThanOrEqual(0);
+        expect(seen.smallest, preset).toBeGreaterThanOrEqual(11.9);
+        expect(seen.drawing, preset).toBeLessThan(seen.settings);
+      }
+    }
+  });
+});
+
+// Answers the question on screen: "right", "wrong" or "show".
+async function answer(page, how = "right") {
+  const q = await page.evaluate(() => {
+    const at = window.DPLab.quiz();
+    const { mode, preset, options } = window.DPLab.state();
+    const raw = Object.assign({}, options, Object.fromEntries(new URLSearchParams(window.location.search)));
+    const { answer: value, kind } = window.DPQuiz.plan(window.DPFrames.build(mode, preset, raw))[at.at];
+    return { value: value === Infinity ? "inf" : value, kind };
+  });
+  if (how === "show") return page.click("#dp-ask-show");
+  if (q.kind === "truth") return page.click((how === "right") === q.value ? "#dp-ask-true" : "#dp-ask-false");
+  await page.fill("#dp-ask-value", String(how === "right" ? q.value : q.value === "inf" ? 7 : q.value + 1));
+  return page.click("#dp-ask-check");
+}
+const quiz = (page) => page.evaluate(() => window.DPLab.quiz());
+const waits = (page) => expect.poll(async () => (await quiz(page)).state, { timeout: 8000 }).toBe("ask");
+
+test.describe("DP Lab: test yourself", () => {
+  test("an answer being typed survives a resize, such as the keyboard of a phone opening", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "?mode=table&preset=edit&quiz=1");
+    await waits(page);
+    await page.locator("#dp-ask-value").pressSequentially("1");
+    for (const size of [{ width: 390, height: 460 }, { width: 844, height: 390 }]) {
+      const before = await page.locator("#dp-ask").evaluate((box) => box.style.minHeight);
+      await page.setViewportSize(size);
+      if (size.width !== 390) await expect.poll(() => page.locator("#dp-ask").evaluate((box) => box.style.minHeight)).not.toBe(before);
+      await page.waitForTimeout(400);
+      await expect(page.locator("#dp-ask-value")).toHaveValue("1");
+      await expect(page.locator("#dp-ask-value")).toBeFocused();
+    }
+    await page.fill("#dp-ask-value", "");
+    await page.click("#dp-ask-check");
+    await expect(page.locator("#dp-ask-result")).toHaveText("Type a number first.");
+  });
+
+  for (const mode of ["tree and row", "table"]) {
+    test(`every ${mode} problem can be answered to the end`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const errors = collectErrors(page);
+      await open(page, "?preset=coins");
+      const presets = await page.evaluate(() => Object.entries(window.DPLab.presets()).flatMap(([m, list]) => list.map((preset) => ({ mode: m, preset }))));
+      for (const preset of presets.filter((x) => (x.mode === "table") === (mode === "table"))) {
+        await open(page, `?mode=${preset.mode}&preset=${preset.preset}&quiz=1`);
+        await waits(page);
+        const { total } = await quiz(page);
+        expect(total, preset.preset).toBeGreaterThanOrEqual(3);
+        expect(total).toBeLessThanOrEqual(7);
+        for (let i = 0; i < total; i++) {
+          await expect(page.locator("#dp-canvas .ask").first()).toBeAttached();
+          await answer(page);
+          await expect(page.locator("#dp-ask-result")).toContainText("Right.");
+          await page.click("#dp-ask-next");
+        }
+        expect(await quiz(page), preset.preset).toMatchObject({ state: "over", right: total, missed: [] });
+        await expect(page.locator("#dp-ask-prompt")).toHaveText(`You got ${total} of ${total} right.`);
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("a wrong value is explained with the cells it came from, and the score keeps up", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "?preset=coins&coins=2,5&amount=9");
+    await page.click("#dp-test");
+    await waits(page);
+    expect(page.url()).toContain("quiz=1");
+    // The player rests while a question waits, and the code gives nothing away.
+    await expect(page.locator("#dp-play")).toBeDisabled();
+    await expect(page.locator("#dp-code .is-current")).toHaveCount(0);
+
+    await page.click("#dp-ask-check");
+    await expect(page.locator("#dp-ask-result")).toHaveText("Type a number first.");
+    expect((await quiz(page)).state).toBe("ask");
+
+    const { total } = await quiz(page);
+    await answer(page, "wrong");
+    await expect(page.locator("#dp-ask-result")).toContainText("Not quite. It is");
+    await expect(page.locator("#dp-ask-score")).toHaveText("0 of 1 right");
+    await page.click("#dp-ask-next");
+    await waits(page);
+    await answer(page, "show");
+    await expect(page.locator("#dp-ask-score")).toHaveText("0 of 2 right");
+    await page.click("#dp-ask-next");
+    for (let i = 2; i < total; i++) {
+      await waits(page);
+      await answer(page);
+      await page.click("#dp-ask-next");
+    }
+    await expect(page.locator("#dp-ask-prompt")).toHaveText(`You got ${total - 2} of ${total} right.`);
+    await expect(page.locator("#dp-ask-missed button")).toHaveCount(2);
+    // A missed value opens its own step again, and the player closes the test.
+    await page.locator("#dp-ask-missed button").first().click();
+    await expect(canvas(page)).not.toHaveAttribute("data-step", "0");
+    await page.click("#dp-reset");
+    await expect(page.locator("#dp-ask")).toBeHidden();
+    expect(page.url()).not.toContain("quiz=1");
+  });
+
+  test("it can be left at any time, follows the problem, and says when an input is too small", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "?preset=lcs&quiz=1");
+    await waits(page);
+    await page.click("#dp-ask-leave");
+    await expect(page.locator("#dp-ask")).toBeHidden();
+    await expect(page.locator("#dp-status")).toBeVisible();
+    await expect(page.locator("#dp-play")).toBeEnabled();
+    await expect(page.locator("#dp-test")).toBeFocused();
+
+    await page.click("#dp-test");
+    await page.selectOption("#dp-preset", "row/robber");
+    await waits(page);
+    await expect(page.locator("#dp-ask-prompt")).toContainText("dp[");
+    await page.fill("#dp-field-houses", "5");
+    await page.locator("#dp-input button[type=submit]").click();
+    await expect(page.locator(".toast")).toContainText("too small to ask about");
+    await expect(page.locator("#dp-ask")).toBeHidden();
+  });
+
+  test("with the keyboard alone: Enter answers and goes on, T and F answer true or false", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "?preset=stairs&mode=row&quiz=1");
+    await waits(page);
+    await expect(page.locator("#dp-ask-value")).toBeFocused();
+    const { total } = await quiz(page);
+    for (let i = 0; i < total; i++) {
+      await waits(page);
+      await page.keyboard.type("3");
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#dp-ask-next")).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+    expect(await quiz(page)).toMatchObject({ state: "over", right: 1 });
+
+    await open(page, "?preset=wordbreak&quiz=1");
+    await waits(page);
+    await page.keyboard.press("t");
+    expect((await quiz(page)).state).toBe("told");
+  });
+
+  test("without reduced motion the run plays on to the next question", async ({ page }) => {
+    await open(page, "?preset=knapsack&quiz=1");
+    await waits(page);
+    const before = Number(await canvas(page).getAttribute("data-step"));
+    await answer(page);
+    await page.click("#dp-ask-next");
+    await waits(page);
+    expect(Number(await canvas(page).getAttribute("data-step"))).toBeGreaterThan(before);
+  });
+
+  test("the course recorder never sees it", async ({ page }) => {
+    await page.addInitScript(() => { window.__reelDraws = 0; });
+    await open(page, "?preset=coins&quiz=1");
+    await expect(page.locator("#dp-test")).toBeHidden();
+    await expect(page.locator("#dp-ask")).toBeHidden();
+    await expect(page.locator(".share-box")).toHaveCount(0);
+  });
+});
+
+test.describe("DP Lab: in class", () => {
+  test("the link and the embed code hold the problem, the input and the step", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page, "?preset=coins&coins=2,5&amount=11");
+    await page.click("#dp-forward");
+    await page.click("#dp-forward");
+    const clip = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.getByRole("button", { name: "Copy link" }).last().click();
+    await expect(page.locator(".share-status")).toHaveText("Link copied.");
+    expect(await clip()).toBe("https://adamdjellouli.com/tools/dynamic_programming/?mode=row&preset=coins&coins=2,5&amount=11&steps=2");
+    await page.click("text=Copy embed code");
+    await expect(page.locator(".share-status")).toContainText("Embed code copied");
+    expect(await clip()).toContain('<iframe src="https://adamdjellouli.com/tools/dynamic_programming/?embed=1&amp;mode=row&amp;preset=coins&amp;coins=2,5&amp;amount=11&amp;steps=2" title="DP Lab"');
+  });
+
+  test("?embed=1 shows the lab alone, without ads, with a way to the full page", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.route(/googlesyndication/, (route) => route.fulfill({ contentType: "text/javascript", body: "window.__ad = true" }));
+    await page.goto(`${lab}?embed=1&preset=coins&amount=8&steps=3`, { waitUntil: "load" });
+    expect(await page.evaluate(() => window.__ad)).toBeUndefined();
+    for (const hidden of ["nav", "footer", ".breadcrumbs", ".help-box", ".explanation-section"]) await expect(page.locator(hidden).first()).toBeHidden();
+    await expect(page.locator(".share-box")).toHaveCount(0);
+    await expect(canvas(page)).toBeVisible();
+    await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", "https://adamdjellouli.com/tools/dynamic_programming/");
+    const full = page.getByRole("link", { name: "Open the full page: DP Lab" });
+    await page.click("#dp-forward");
+    await full.focus();
+    await expect(full).toHaveAttribute("href", "https://adamdjellouli.com/tools/dynamic_programming/?mode=row&preset=coins&amount=8&steps=4");
+    await expect(full).toHaveAttribute("target", "_blank");
+    // Copy link inside the frame gives the full page too, and the frame stays a frame when it reloads.
+    await page.click("#dp-copy-link");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/dynamic_programming\/\?mode=row&preset=coins&amount=8&steps=4$/);
+    expect(page.url()).toContain("embed=1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test("DP Lab: after a click on Play, Space pauses; a button reached with Tab keeps Space", async ({ page }) => {
+  await open(page, "?preset=knapsack");
+  await page.click("#dp-play");
+  await expect(canvas(page)).not.toHaveAttribute("data-step", "0");
+  await expect(canvas(page)).toHaveAttribute("data-state", "running");
+  await page.keyboard.press("Space");
+  await expect(canvas(page)).toHaveAttribute("data-state", "paused");
+  const step = Number(await canvas(page).getAttribute("data-step"));
+  await page.focus("#dp-back");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#dp-forward")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(canvas(page)).toHaveAttribute("data-step", String(step + 1));
+  await expect(canvas(page)).toHaveAttribute("data-state", "paused");
+});
+
+test("DP Lab at 320 px: a test and its answer fit without sideways scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const query of ["?preset=coins&quiz=1", "?preset=wordbreak&quiz=1", "?preset=edit&quiz=1", "?preset=stairs&mode=tree&quiz=1"]) {
+    await open(page, query);
+    await waits(page);
+    for (const how of ["ask", "told"]) {
+      if (how === "told") await answer(page, "wrong");
+      const seen = await page.evaluate(() => {
+        const box = document.getElementById("dp-ask");
+        return { page: document.documentElement.scrollWidth - window.innerWidth, box: box.scrollWidth - box.clientWidth };
+      });
+      expect(seen, `${query} ${how}`).toEqual({ page: 0, box: 0 });
+    }
+  }
 });

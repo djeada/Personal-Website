@@ -1,0 +1,65 @@
+import math
+
+
+class Ulamek:
+    def __init__(self, licznik, mianownik=1):
+        if mianownik < 0:
+            licznik, mianownik = -licznik, -mianownik
+        nwd = math.gcd(licznik, mianownik)
+        self.licznik = licznik // nwd
+        self.mianownik = mianownik // nwd
+
+    def __add__(self, other):
+        return Ulamek(
+            self.licznik * other.mianownik + other.licznik * self.mianownik,
+            self.mianownik * other.mianownik,
+        )
+
+    def __sub__(self, other):
+        return Ulamek(
+            self.licznik * other.mianownik - other.licznik * self.mianownik,
+            self.mianownik * other.mianownik,
+        )
+
+    def __mul__(self, other):
+        return Ulamek(self.licznik * other.licznik, self.mianownik * other.mianownik)
+
+    def __truediv__(self, other):
+        return Ulamek(self.licznik * other.mianownik, self.mianownik * other.licznik)
+
+    def __eq__(self, other):
+        return self.licznik == other.licznik and self.mianownik == other.mianownik
+
+    def __lt__(self, other):
+        return self.licznik * other.mianownik < other.licznik * self.mianownik
+
+    def __str__(self):
+        if self.mianownik == 1:
+            return str(self.licznik)
+        return f"{self.licznik}/{self.mianownik}"
+
+
+if __name__ == "__main__":
+    n = int(input())
+    ulamki = []
+    for tekst in input().split():
+        a, b = tekst.split("/")
+        ulamki.append(Ulamek(int(a), int(b)))
+
+    posortowane = sorted(ulamki)
+    suma = Ulamek(0)
+    iloczyn = Ulamek(1)
+    for u in ulamki:
+        suma = suma + u
+        iloczyn = iloczyn * u
+    rozne = []
+    for u in ulamki:
+        if u not in rozne:
+            rozne.append(u)
+
+    print("Posortowane:", " ".join(str(u) for u in posortowane))
+    print(f"Suma: {suma}")
+    print(f"Iloczyn: {iloczyn}")
+    print(f"Średnia: {suma / Ulamek(n)}")
+    print(f"Największy - najmniejszy: {posortowane[-1] - posortowane[0]}")
+    print(f"Liczba różnych wartości: {len(rozne)}")

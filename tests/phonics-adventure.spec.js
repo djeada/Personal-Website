@@ -1,4 +1,7 @@
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 const { test, expect } = require("@playwright/test");
+const audit = require("./helpers/contrast-audit.js");
 
 const tool = "/tools/learn_to_read/";
 const key = "phonicsAdventure.v4";
@@ -18,6 +21,13 @@ async function start(page, { muted = true } = {}) {
 async function unlockAll(page) {
   await page.locator("#grownups summary").click();
   await page.locator("#unlock-all").check();
+}
+// Every language has its own page, so switching loads one.
+async function switchTo(page, language) {
+  await page.locator(`.pa-language [data-language="${language}"]`).click();
+  await page.waitForURL(`**${tool}${language === "en" ? "" : `${language}/`}`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#phonics-app")).toHaveAttribute("lang", language);
+  await expect(page.locator(".pa-path-tab")).toHaveCount(3);
 }
 const taskType = (page) => page.locator("#stage").evaluate((stage) => (stage.className.match(/pa-task-(\w+)/) || [])[1]);
 
@@ -188,7 +198,7 @@ test("word building returns wrong tiles, accepts the keyboard and fills missing 
 
 test("in capitals, tiles that look the same are interchangeable (MAMA, THE ... THE)", async ({ page }) => {
   await start(page);
-  await page.locator('[data-language="de"]').click();
+  await switchTo(page, "de");
   await unlockAll(page);
   for (let run = 0; run < 3; run += 1) {
     await openLevel(page, "words", 0);
@@ -203,7 +213,7 @@ for (const language of ["en", "de", "ar"]) {
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await start(page);
-      await page.locator(`[data-language="${language}"]`).click();
+      await switchTo(page, language);
       await unlockAll(page);
       await openLevel(page, type === "build" ? "words" : "stories", 4);
       while ((await taskType(page)) !== type) await solve(page);
@@ -279,7 +289,7 @@ test("stories read along, ask questions about what happened and finish with star
 for (const language of ["en", "de", "ar"]) {
   test(`${language} stories separate reading from comprehension without revealing answers`, async ({ page }) => {
     await start(page);
-    await page.locator(`[data-language="${language}"]`).click();
+    await switchTo(page, language);
     await unlockAll(page);
     await openLevel(page, "stories", 1);
     while ((await taskType(page)) === "story") {
@@ -313,7 +323,7 @@ test("story pages advance when narration stalls and closing a page cancels its c
     HTMLMediaElement.prototype.play = () => new Promise(() => {});
   });
   await start(page, { muted: false });
-  await page.locator('[data-language="ar"]').click();
+  await switchTo(page, "ar");
   await unlockAll(page);
   await openLevel(page, "stories", 1);
   await page.locator("#story-next").click();
@@ -337,37 +347,38 @@ test("sentence levels match pictures, fill gaps and put words in order", async (
   }
 });
 
-test("every level of every path in every language can be played to the end", async ({ page }) => {
-  test.setTimeout(1500000);
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  // Exercise the whole curriculum without spending CI minutes on each success animation.
-  // The individual interaction and narration tests keep using real time.
-  await page.clock.install();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await start(page);
-  for (const language of ["en", "de", "ar"]) {
-    await page.locator(`[data-language="${language}"]`).click();
-    for (const path of ["letters", "words", "stories"]) {
+for (const language of ["en", "de", "ar"]) {
+  for (const path of ["letters", "words", "stories"]) {
+    test(`every level of the ${language} ${path} path can be played to the end`, async ({ page }) => {
+      test.setTimeout(300000);
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      // Exercise the whole curriculum without spending CI minutes on each success animation.
+      // The individual interaction and narration tests keep using real time.
+      await page.clock.install();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await start(page);
+      if (language !== "en") await switchTo(page, language);
       await page.locator(`[data-path="${path}"]`).click();
       const count = await page.locator(".pa-node").count();
+      expect(count).toBeGreaterThan(8);
       for (let level = 0; level < count; level += 1) {
         await page.locator("#play-next").click();
         await playLevel(page, { fast: true });
         await page.locator("#reward-map").click();
       }
       await expect(page.locator(".pa-node.is-done")).toHaveCount(count);
-    }
+      expect(errors).toEqual([]);
+    });
   }
-  expect(errors).toEqual([]);
-});
+}
 
 test("languages keep separate progress and resetting one keeps the other", async ({ page }) => {
   await start(page);
   await page.locator("#play-next").click();
   await playLevel(page);
   await page.locator("#reward-map").click();
-  await page.locator('[data-language="de"]').click();
+  await switchTo(page, "de");
   await expect(page.locator("#phonics-app")).toHaveAttribute("lang", "de");
   await expect(page.locator("#stat-stars")).toHaveText("0");
   await page.locator("#play-next").click();
@@ -379,7 +390,7 @@ test("languages keep separate progress and resetting one keeps the other", async
   page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#reset-progress").click();
   await expect(page.locator("#stat-stars")).toHaveText("0");
-  await page.locator('[data-language="en"]').click();
+  await switchTo(page, "en");
   await expect(page.locator("#stat-stars")).toHaveText("3");
   const saved = await save(page);
   expect(saved.journeys.de.paths.letters).toEqual({});
@@ -520,7 +531,7 @@ test("picture choices have their own speaker that names the picture without answ
     };
   });
   await start(page, { muted: false });
-  await page.locator('[data-language="de"]').click();
+  await switchTo(page, "de");
   await unlockAll(page);
   await openLevel(page, "letters", 3);
   for (let guard = 0; guard < 12 && (await taskType(page)) !== "pickPicture"; guard += 1) {
@@ -617,7 +628,7 @@ test("Arabic reads right to left, uses letter shapes instead of capitals and joi
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await start(page);
-  await page.locator('[data-language="ar"]').click();
+  await switchTo(page, "ar");
   await expect(page.locator("#phonics-app")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("#phonics-app")).toHaveAttribute("lang", "ar");
   await page.locator("#play-next").click();
@@ -637,7 +648,7 @@ test("Arabic reads right to left, uses letter shapes instead of capitals and joi
   }
   await expect(page.locator(".pa-joined")).toHaveCount(1);
   await page.locator("#close-play").click();
-  await page.locator('[data-language="en"]').click();
+  await switchTo(page, "en");
   await expect(page.locator("#phonics-app")).toHaveAttribute("dir", "ltr");
   expect(errors).toEqual([]);
 });
@@ -727,18 +738,19 @@ test("every clip, picture and answer the game needs exists", async ({ page, requ
 });
 
 for (const dark of [false, true]) {
-  test(`paths and every task type fit small and large screens in ${dark ? "dark" : "light"} mode`, async ({ page, context }) => {
-    test.setTimeout(300000);
-    await context.addCookies([{ name: "darkMode", value: String(dark), domain: "127.0.0.1", path: "/" }]);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await start(page);
-    await unlockAll(page);
-    const fits = async (label) => {
-      const bounds = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
-      expect(bounds.page, label).toBeLessThanOrEqual(bounds.viewport + 1);
-    };
-    for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1280, 800]]) {
+  for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1280, 800]]) {
+    test(`paths and every task type fit a ${width}x${height} screen in ${dark ? "dark" : "light"} mode`, async ({ page, context }) => {
+      test.setTimeout(120000);
+      await context.addCookies([{ name: "darkMode", value: String(dark), domain: "127.0.0.1", path: "/" }]);
+      await page.clock.install();
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height });
+      await start(page);
+      await unlockAll(page);
+      const fits = async (label) => {
+        const bounds = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
+        expect(bounds.page, label).toBeLessThanOrEqual(bounds.viewport + 1);
+      };
       await fits(`map ${width}`);
       for (const [path, level] of [["letters", 0], ["letters", 13], ["words", 9], ["stories", 0], ["stories", 2], ["stories", 4], ["stories", 1]]) {
         await openLevel(page, path, level);
@@ -755,12 +767,12 @@ for (const dark of [false, true]) {
             expect(inView, `${type} ${width}`).toBe(true);
             await expect(page.locator("#close-play")).toBeInViewport();
           }
-          await solve(page);
+          await solve(page, { fast: true });
         }
         await page.locator("#close-play").click();
       }
-    }
-  });
+    });
+  }
 }
 
 test("a finished answer shows Next at once so spoken praise never leaves the child stuck", async ({ page }) => {
@@ -775,4 +787,438 @@ test("a finished answer shows Next at once so spoken praise never leaves the chi
   await expect(page.locator("#task-next")).toBeVisible({ timeout: 1000 });
   await page.locator("#task-next").click();
   await expect(page.locator("#play-progress")).not.toHaveAttribute("aria-valuenow", before, { timeout: 1000 });
+});
+
+test("the translated and worksheet pages are up to date with their sources", () => {
+  execFileSync("node", [path.join(__dirname, "../scripts/phonics/build_pages.mjs"), "--check"], { stdio: "pipe" });
+});
+
+const PAGES = { en: "", de: "de/", ar: "ar/" };
+const FIRST_LETTER = { en: "S", de: "M", ar: "\u0623" };
+for (const language of ["en", "de", "ar"]) {
+  for (const width of [320, 1280]) {
+    test(`the ${language} page speaks its own language and works at ${width}px`, async ({ page }) => {
+      const errors = [];
+      const missing = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("response", (response) => { if (response.status() >= 400) missing.push(response.url()); });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+      const html = page.locator("html");
+      await expect(html).toHaveAttribute("lang", language);
+      if (language === "ar") await expect(html).toHaveAttribute("dir", "rtl");
+      const own = `https://adamdjellouli.com${tool}${PAGES[language]}`;
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", own);
+      const versions = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) => links.map((link) => [link.hreflang, link.href]));
+      expect(versions).toEqual([...Object.entries(PAGES).map(([code, path]) => [code, `https://adamdjellouli.com${tool}${path}`]), ["x-default", `https://adamdjellouli.com${tool}`]]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+      // The breadcrumb and the title share one edge.
+      const edge = (selector) => page.locator(selector).evaluate((node, rtl) => { const box = node.getBoundingClientRect(); return Math.round(rtl ? box.right : box.left); }, language === "ar");
+      expect(Math.abs((await edge(".breadcrumbs li:first-child")) - (await edge("h1")))).toBeLessThanOrEqual(1);
+      await page.locator("#sound-toggle").click();
+      await page.locator("#play-next").click();
+      await expect(page.locator(".pa-big-letter")).toHaveText(FIRST_LETTER[language]);
+      expect(await page.locator("#meet-picture img").evaluate((image) => image.decode().then(() => image.naturalWidth))).toBeGreaterThan(0);
+      await solve(page);
+      expect(missing).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test("the translated pages carry their text in the HTML, without scripts", async ({ request }) => {
+  const visible = async (path) => (await (await request.get(`${tool}${path}`)).text()).match(/<main[\s\S]*<\/main>/)[0].replace(/<noscript>[\s\S]*?<\/noscript>/g, "").replace(/<[^>]+>/g, " ");
+  const german = await visible("de/");
+  expect(german).toContain("Für Eltern und Lehrkräfte");
+  expect(german).not.toMatch(/For parents|Letters so far|Play level|\{\w+\}/);
+  const arabic = await visible("ar/");
+  expect(arabic).toContain("للآباء والمعلمين");
+  expect(arabic).not.toMatch(/For parents|Letters so far|Play level|\{\w+\}/);
+  expect(await visible("")).not.toMatch(/22 levels|\{\w+\}/);
+});
+
+test("progress survives moving between language pages, the Back button and a second tab", async ({ page, context }) => {
+  // Progress saved before the German page existed, with German as the last language used.
+  await page.addInitScript((storageKey) => {
+    if (localStorage.getItem(storageKey)) return;
+    localStorage.setItem(storageKey, JSON.stringify({ version: 4, language: "de", path: "letters", sound: false, journeys: { en: { paths: { letters: { 0: 3 } } }, de: { paths: { letters: { 0: 2, 1: 3 } } }, ar: {} } }));
+  }, key);
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#phonics-app")).toHaveAttribute("lang", "de");
+  await expect(page.locator("#stat-stars")).toHaveText("5");
+  await page.locator('.pa-language [data-language="en"]').click();
+  await expect(page.locator("#phonics-app")).toHaveAttribute("lang", "en");
+  await expect(page.locator("#stat-stars")).toHaveText("3");
+  const other = await context.newPage();
+  await other.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/))/, (route) => route.abort());
+  await other.goto(`${tool}de/`, { waitUntil: "domcontentloaded" });
+  await expect(other.locator("#stat-stars")).toHaveText("5");
+  await other.locator("#play-next").click();
+  await playLevel(other);
+  // The first tab still remembers the old German progress, and must not write it back.
+  await page.locator("#sound-toggle").click();
+  expect((await save(page)).journeys.de.paths.letters).toEqual({ 0: 2, 1: 3, 2: 3 });
+  await page.goto(`${tool}de/`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#stat-stars")).toHaveText("8");
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await page.locator("#sound-toggle").click();
+  const saved = await save(page);
+  expect(saved.journeys.de.paths.letters).toEqual({ 0: 2, 1: 3, 2: 3 });
+  expect(saved.journeys.en.paths.letters).toEqual({ 0: 3 });
+});
+
+test("worksheets are one tap away in the grown-ups section, in the child's language", async ({ page }) => {
+  for (const language of ["en", "de", "ar"]) {
+    await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "domcontentloaded" });
+    await page.locator("#grownups summary").click();
+    await page.locator(`#grownups [data-sheets=""]`).click();
+    await page.waitForURL(`**${tool}${PAGES[language]}worksheets/`);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await expect(page.locator(".pa-sheet")).toHaveCount(3);
+  }
+});
+
+for (const language of ["en", "de", "ar"]) {
+  test(`${language} worksheets cover every letter and word, stay on the paper and print one per page`, async ({ page, request }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const address = `${tool}${PAGES[language]}worksheets/`;
+    await page.goto(address, { waitUntil: "domcontentloaded" });
+    const expected = await page.evaluate((code) => {
+      const lang = window.PhonicsContent[code];
+      const letters = window.PhonicsContent.itemsOf(code, "letters", "letters").flat();
+      return { letters: letters.length, words: window.PhonicsContent.itemsOf(code, "words", "words").flat().map((word) => lang.spelling?.[word] ?? word) };
+    }, language);
+    await page.locator("#choose-all").click();
+    await expect(page.locator(".pa-sheet")).toHaveCount(expected.letters);
+    const problems = async () => page.locator(".pa-sheet").evaluateAll((sheets) => sheets.flatMap((sheet) => [...sheet.querySelectorAll("text, image, line, circle")].filter((node) => {
+      const box = node.getBBox();
+      return box.width && (box.x < 60 || box.x + box.width > 2040 || box.y < 60 || box.y + box.height > 2930);
+    }).map((node) => `${sheet.dataset.items}: ${node.textContent || node.getAttribute("href") || node.tagName}`)));
+    expect(await problems()).toEqual([]);
+    const pictures = new Set(await page.locator(".pa-sheet image").evaluateAll((images) => images.map((image) => image.getAttribute("href"))));
+    const pdf = await page.pdf({ preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(expected.letters);
+    for (const type of ["write", "match"]) {
+      await page.locator(`[name="sheet-type"][value="${type}"]`).check();
+      await page.locator("#choose-all").click();
+      const items = (await page.locator(".pa-sheet").evaluateAll((sheets) => sheets.map((sheet) => sheet.dataset.items))).flatMap((list) => list.split("|"));
+      expect(items).toEqual(expected.words);
+      expect(await problems()).toEqual([]);
+      (await page.locator(".pa-sheet image").evaluateAll((images) => images.map((image) => image.getAttribute("href")))).forEach((src) => pictures.add(src));
+      if (type === "match") {
+        // No pair may sit on the same row, or the sheet answers itself.
+        const given = await page.locator(".pa-sheet").evaluateAll((sheets, code) => sheets.flatMap((sheet) => {
+          const lang = window.PhonicsContent[code];
+          const shown = sheet.dataset.items.split("|");
+          const names = [...sheet.querySelectorAll("image")].map((image) => image.getAttribute("href").match(/(\w+)\.webp/)[1]);
+          const expectedNames = shown.map((word) => lang.pictures[Object.keys(lang.pictures).find((item) => (lang.spelling?.[item] ?? item) === word)]);
+          return names.length !== shown.length || new Set(names).size !== names.length || names.some((name, i) => name === expectedNames[i]) ? [sheet.dataset.items] : [];
+        }), language);
+        expect(given).toEqual([]);
+      }
+    }
+    for (const src of pictures) expect((await request.head(new URL(src, `http://127.0.0.1:8000${address}`).href)).status(), src).toBe(200);
+    // A link opens the same sheets again.
+    const link = page.url();
+    const count = await page.locator(".pa-sheet").count();
+    await page.goto("about:blank");
+    await page.goto(link, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".pa-sheet")).toHaveCount(count);
+    await page.locator("#choose-none").click();
+    await expect(page.locator(".pa-sheet")).toHaveCount(0);
+    await expect(page.locator("#print-sheets")).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("Arabic tracing sheets show only the shapes a letter really takes", async ({ page }) => {
+  await page.goto(`${tool}ar/worksheets/#type=trace&items=${encodeURIComponent("\u0628,\u062f,\u0629")}`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".pa-sheet")).toHaveCount(3);
+  const shapes = await page.locator(".pa-sheet").evaluateAll((sheets) => sheets.map((sheet) => [...new Set([...sheet.querySelectorAll("text")].map((node) => node.textContent).filter((text) => text.replace(/\u0640/g, "").length === 1))].sort()));
+  const forms = (letter, joins) => [letter, `\u0640${letter}`, ...(joins ? [`${letter}\u0640`, `\u0640${letter}\u0640`] : [])].sort();
+  expect(shapes).toEqual([forms("\u0628", true), forms("\u062f", false), forms("\u0629", false)]);
+});
+
+for (const dark of [false, true]) {
+  test(`the worksheet page works by keyboard and fits a phone in ${dark ? "dark" : "light"} mode`, async ({ page, context }) => {
+    await context.addCookies([{ name: "darkMode", value: String(dark), domain: "127.0.0.1", path: "/" }]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const language of ["en", "ar"]) {
+      await page.goto(`${tool}${PAGES[language]}worksheets/`, { waitUntil: "domcontentloaded" });
+      await page.locator('[name="sheet-type"]:checked').focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator('[name="sheet-type"][value="write"]')).toBeChecked();
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#choice input").first()).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(page.locator(".pa-sheet")).toHaveCount(0);
+      await page.keyboard.press("Space");
+      await expect(page.locator(".pa-sheet")).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    }
+  });
+}
+
+for (const dark of [false, true]) {
+  for (const address of ["de/", "ar/", ...["", "name/", "books/"].flatMap((kind) => Object.values(PAGES).map((path) => `${path}worksheets/${kind}`))]) {
+    test(`text on ${address} is readable in every state in ${dark ? "dark" : "light"} mode`, async ({ page, context }) => {
+      await context.addCookies([{ name: "darkMode", value: String(dark), domain: "127.0.0.1", path: "/" }]);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`${tool}${address}`, { waitUntil: "load" });
+      await page.evaluate(() => document.querySelectorAll("details").forEach((node) => { node.open = true; }));
+      const found = await page.evaluate(audit);
+      const inactive = /is-muted|is-disabled/;
+      expect(found.filter(([where, { r }]) => r < (inactive.test(where) ? 3.4 : 4.5)).map(([where, v]) => `${v.r} ${where} "${v.t}"`)).toEqual([]);
+    });
+  }
+}
+
+/* ---------- The first screen on a phone ---------- */
+const everyLevel = Object.fromEntries(["letters", "words", "stories"].map((path) => [path, Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i, 3]))]));
+for (const language of ["en", "de", "ar"]) {
+  for (const returning of [false, true]) {
+    test(`the ${language} Play button is on a phone's first screen for a ${returning ? "returning" : "new"} child`, async ({ page }) => {
+      if (returning) await page.addInitScript(([storageKey, paths]) => {
+        const journey = { paths, stats: {} };
+        localStorage.setItem(storageKey, JSON.stringify({ version: 4, language: "en", path: "stories", sound: true, journeys: { en: journey, de: journey, ar: journey } }));
+      }, [key, everyLevel]);
+      for (const [width, height] of [[390, 844], [360, 740]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+        await expect(page.locator("#stat-level")).toHaveText(returning ? "10" : "0");
+        await expect(page.locator("#play-next")).toBeInViewport({ ratio: 1 });
+        // Everything a finger should hit is at least 44 px in both directions, and its text stays inside.
+        const small = await page.locator(".pa-language a, #sound-toggle, .pa-tools .pa-sticker-button, .pa-path-tab, #play-next").evaluateAll((nodes) => nodes.filter((node) => {
+          const box = node.getBoundingClientRect();
+          return box.width < 44 || box.height < 44 || node.scrollWidth > node.clientWidth + 1 || box.left < 0 || box.right > innerWidth;
+        }).map((node) => node.id || node.className));
+        expect(small).toEqual([]);
+      }
+      await page.locator('[data-path="words"]').click();
+      await expect(page.locator("#path-hint")).toBeVisible();
+      await expect(page.locator("#path-hint")).toHaveText(await page.locator('[data-path="words"] small').textContent());
+    });
+  }
+}
+
+test("capitals do not depend on the language of the device", async ({ page }) => {
+  // On a Turkish device the locale-aware functions turn i into a dotted capital and I into a dotless letter.
+  await page.addInitScript(() => {
+    for (const name of ["toLocaleUpperCase", "toLocaleLowerCase"]) {
+      const original = String.prototype[name];
+      String.prototype[name] = function (locale) { return original.call(this, locale ?? "tr"); };
+    }
+  });
+  await start(page);
+  await expect(page.locator(".pa-node-label").nth(1)).toHaveText("P I N");
+  await page.goto(`${tool}worksheets/#type=trace&items=i`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".pa-sheet")).toHaveAttribute("data-items", "I i|insect");
+  await page.goto(`${tool}worksheets/name/`, { waitUntil: "domcontentloaded" });
+  await page.locator('[name="name-case"][value="upper"]').check();
+  await page.locator("#names").fill("Mia");
+  await expect(page.locator(".pa-sheet")).toHaveAttribute("data-items", "MIA");
+});
+
+/* ---------- Name tracing ---------- */
+const drawnOutside = (page) => page.locator(".pa-sheet").evaluateAll((sheets) => sheets.flatMap((sheet) => {
+  const paper = sheet.getBoundingClientRect();
+  const edge = paper.width * 0.025;
+  return [...sheet.querySelectorAll("text, image")].filter((node) => {
+    const box = node.getBoundingClientRect();
+    return box.left < paper.left + edge || box.right > paper.right - edge || box.top < paper.top || box.bottom > paper.bottom;
+  }).map((node) => node.textContent || node.getAttribute("href"));
+}));
+
+for (const language of ["en", "de", "ar"]) {
+  test(`${language} name sheets handle every kind of name and never save or send one`, async ({ page, context }) => {
+    const errors = [];
+    const requests = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("dialog", (dialog) => { errors.push("dialog"); dialog.dismiss(); });
+    await page.goto(`${tool}${PAGES[language]}worksheets/name/`, { waitUntil: "load" });
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await expect(page.locator("#print-sheets")).toBeDisabled();
+    await expect(page.locator(".pa-sheet")).toHaveCount(1);
+    const before = { address: page.url(), stored: await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])), cookies: await context.cookies() };
+    page.on("request", (request) => requests.push(request.url()));
+    const names = ["Emma", "J\u00fcrgen Wei\u00df", "Anna-Lena", "Maximilian Alexander von Hohenstein", "Donaudampfschifffahrtsgesellschaftskapit\u00e4n", "\u0645\u062d\u0645\u062f", "\u0641\u0627\u0637\u0645\u0629 \u0627\u0644\u0632\u0647\u0631\u0627\u0621", '<img src=x onerror="alert(1)">', "O'Brien & 'Co\"", "I"];
+    await page.locator("#names").fill(`  ${names.join("  \n\n ")}\n   \n!!!\n\u200b\u202e\n`);
+    await expect(page.locator(".pa-sheet")).toHaveCount(names.length);
+    await expect(page.locator("#print-sheets")).toBeEnabled();
+    expect(await page.locator(".pa-sheet").evaluateAll((sheets) => sheets.map((sheet) => sheet.dataset.items))).toEqual(names);
+    expect(await page.locator("#sheets img, #sheets script, #sheets [onerror]").count()).toBe(0);
+    for (const size of ["big", "small"]) {
+      await page.locator(`[name="name-lines"][value="${size}"]`).check();
+      expect(await drawnOutside(page)).toEqual([]);
+      // Every sheet shows the whole name in black once, grey copies, and free lines at the end.
+      const sheets = await page.locator(".pa-sheet").evaluateAll((all) => all.map((sheet) => {
+        const texts = [...sheet.querySelectorAll("text")].slice(1, -1);
+        const text = (fill) => texts.filter((node) => node.getAttribute("fill") === fill);
+        const lowest = Math.max(...texts.map((node) => Number(node.getAttribute("y"))));
+        return { model: text("#1b1b1b").map((node) => node.textContent).join(" "), copies: text("#b4b4b4").length, direction: texts[0].getAttribute("direction"), free: [...sheet.querySelectorAll('line[stroke="#444"]')].filter((line) => Number(line.getAttribute("y1")) > lowest).length };
+      }));
+      sheets.forEach((sheet, i) => {
+        expect(sheet.model.replace(/- /g, "-")).toBe(names[i]);
+        expect(sheet.copies, names[i]).toBeGreaterThan(0);
+        expect(sheet.free, names[i]).toBeGreaterThan(0);
+        expect(sheet.direction).toBe(/[\u0600-\u06ff]/.test(names[i]) ? "rtl" : "ltr");
+      });
+    }
+    // Arabic letters stay in one piece of text, so the browser joins them.
+    expect(await page.locator('.pa-sheet[data-items="\u0645\u062d\u0645\u062f"] text[direction="rtl"]').nth(language === "ar" ? 1 : 0).textContent()).toBe("\u0645\u062d\u0645\u062f");
+    if (language !== "ar") {
+      await page.locator('[name="name-case"][value="upper"]').check();
+      await expect(page.locator(".pa-sheet").nth(1)).toHaveAttribute("data-items", "J\u00dcRGEN WEI\u1e9e");
+    }
+    const pdf = await page.pdf({ preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(names.length);
+    // A name in letters the font lacks says so; a normal one does not.
+    await page.locator("#names").fill("Emma");
+    await expect(page.locator("#name-note")).toBeEmpty();
+    await page.locator("#names").fill("\u039d\u03af\u03ba\u03bf\u03c2");
+    await expect(page.locator("#name-note")).not.toBeEmpty();
+    // A whole class, and one line too many.
+    await page.locator("#names").fill(Array.from({ length: 41 }, (_, i) => `Kim ${i + 1}`).join("\n"));
+    await expect(page.locator(".pa-sheet")).toHaveCount(40);
+    await expect(page.locator("#name-note")).toContainText("40");
+    expect({ address: page.url(), stored: await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])), cookies: await context.cookies() }).toEqual(before);
+    expect(requests.filter((url) => !url.startsWith("data:") && !/fonts\.(googleapis|gstatic)\.com/.test(url))).toEqual([]);
+    await page.reload({ waitUntil: "load" });
+    await expect(page.locator("#names")).toHaveValue("");
+    await page.locator("#names").fill("Emma");
+    await page.goto(`${tool}${PAGES[language]}worksheets/`, { waitUntil: "load" });
+    await page.goBack({ waitUntil: "load" });
+    await expect(page.locator("#names")).toHaveValue("");
+    await expect(page.locator("#print-sheets")).toBeDisabled();
+    // A browser may keep the whole page in memory for the Back button; it must be empty then too.
+    await page.locator("#names").fill("Emma");
+    await page.evaluate(() => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+    await expect(page.locator("#names")).toHaveValue("");
+    await expect(page.locator("#print-sheets")).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+}
+
+/* ---------- Little books ---------- */
+for (const language of ["en", "de", "ar"]) {
+  test(`${language} little books have their pages in order once the paper is folded`, async ({ page, request }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const address = `${tool}${PAGES[language]}worksheets/books/`;
+    await page.goto(address, { waitUntil: "load" });
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await expect(page.locator(".pa-book-sheet")).toHaveCount(1);
+    await page.locator("#choose-all").click();
+    const stories = await page.evaluate((code) => Object.values(window.PhonicsContent[code].stories).map((story) => ({ title: story.title, pages: story.pages.map((item) => item.text), questions: story.questions.map((item) => item.text) })), language);
+    await expect(page.locator(".pa-book-sheet")).toHaveCount(stories.length);
+    // Where every page really lies on the paper, measured from the drawing.
+    const sheets = await page.locator(".pa-book-sheet").evaluateAll((all) => all.map((sheet) => {
+      const paper = sheet.getBoundingClientRect();
+      return [...sheet.querySelectorAll("[data-page]")].map((group) => {
+        const matrix = group.getCTM();
+        const box = group.getBoundingClientRect();
+        const column = ((box.left + box.right) / 2 - paper.left) / paper.width * 4;
+        const row = ((box.top + box.bottom) / 2 - paper.top) / paper.height * 2;
+        const inside = box.left >= paper.left + Math.floor(column) * paper.width / 4 + 2 && box.right <= paper.left + Math.ceil(column) * paper.width / 4 - 2 && box.top >= paper.top + Math.floor(row) * paper.height / 2 && box.bottom <= paper.top + Math.ceil(row) * paper.height / 2;
+        const lines = [];
+        group.querySelectorAll("text").forEach((node) => lines.push(node.textContent));
+        return { number: Number(group.dataset.page), column: Math.floor(column), row: Math.floor(row), upsideDown: matrix.a < 0 && matrix.d < 0, inside, text: lines.join(" ") };
+      });
+    }));
+    sheets.forEach((places, index) => {
+      expect(places.filter((place) => !place.inside), stories[index].title).toEqual([]);
+      const at = (row, column) => places.find((place) => place.row === row && place.column === column);
+      // The cut frees the two middle pages of each row, so the eight pages form a ring: along the lower row,
+      // over the fold at its end, back along the upper row and over the fold at the start. Reading walks that ring.
+      const ring = [[1, 0], [1, 1], [1, 2], [1, 3], [0, 3], [0, 2], [0, 1], [0, 0]].map(([row, column]) => at(row, column));
+      const walk = language === "ar" ? [...ring].reverse() : ring;
+      const cover = walk.findIndex((place) => place.number === 1);
+      expect([...walk.slice(cover), ...walk.slice(0, cover)].map((place) => place.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      // The cover lies in the middle of the ring, so the fold beside it becomes the spine.
+      expect(at(1, language === "ar" ? 2 : 1).number).toBe(1);
+      // Folded lengthwise, the upper row hangs behind the lower one: only there must it stand on its head.
+      places.forEach((place) => expect(place.upsideDown).toBe(place.row === 0));
+      // An open book shows 2-3, 4-5 and 6-7, the earlier page on the side where reading starts.
+      for (const first of [2, 4, 6]) {
+        const [left, right] = [first, first + 1].map((number) => places.find((place) => place.number === number));
+        if (left.row !== right.row) continue;
+        const forward = (right.column - left.column) * (left.row === 0 ? -1 : 1);
+        expect(forward).toBe(language === "ar" ? -1 : 1);
+      }
+      // The pages hold the story in order.
+      const text = (number) => places.find((place) => place.number === number).text;
+      expect(text(1)).toContain(stories[index].title);
+      stories[index].pages.forEach((words, i) => expect(text(i + 2)).toContain(words));
+      const rest = Array.from({ length: 6 - stories[index].pages.length - 1 }, (_, i) => text(stories[index].pages.length + 2 + i)).join(" ");
+      stories[index].questions.forEach((words) => expect(rest).toContain(words));
+    });
+    // The cut runs exactly between the four middle pages and touches no other.
+    const cut = await page.locator(".pa-cut-line").first().evaluate((line) => ["x1", "x2", "y1", "y2"].map((name) => Number(line.getAttribute(name))));
+    expect(cut).toEqual([742.5, 2227.5, 1050, 1050]);
+    const pictures = new Set(await page.locator(".pa-book-sheet image").evaluateAll((images) => images.map((image) => image.getAttribute("href"))));
+    for (const src of pictures) expect((await request.head(new URL(src, `http://127.0.0.1:8000${address}`).href)).status(), src).toBe(200);
+    const pdf = await page.pdf({ preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(stories.length);
+    // On paper the drawing fills the upright page exactly, whatever page size the browser supports.
+    await page.emulateMedia({ media: "print" });
+    const printed = await page.locator(".pa-wide").first().evaluate((wide) => {
+      const paper = wide.getBoundingClientRect();
+      const sheet = wide.firstElementChild.getBoundingClientRect();
+      return ["left", "top", "right", "bottom"].map((side) => Math.abs(paper[side] - sheet[side]));
+    });
+    printed.forEach((gap) => expect(gap).toBeLessThan(1));
+    await page.emulateMedia({ media: "screen" });
+    await page.goto(`${address}#items=2,4`, { waitUntil: "load" });
+    await page.reload({ waitUntil: "load" });
+    await expect(page.locator(".pa-book-sheet")).toHaveCount(2);
+    await page.locator("#choose-none").click();
+    await expect(page.locator("#print-sheets")).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("printing waits until every picture of the book has arrived", async ({ page }) => {
+  let arrived = 0;
+  await page.route(/\/pics\/\w+\.webp$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  page.on("requestfinished", (request) => { if (/\/pics\//.test(request.url())) arrived += 1; });
+  await page.exposeFunction("printed", () => arrived);
+  await page.goto(`${tool}worksheets/books/#items=4`, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => { window.print = async () => { window.arrivedAtPrint = await window.printed(); }; });
+  await page.locator("#print-sheets").click();
+  expect(await page.evaluate(() => window.arrivedAtPrint)).toBeUndefined();
+  await page.waitForFunction(() => window.arrivedAtPrint !== undefined);
+  const needed = await page.locator(".pa-book-sheet image").evaluateAll((images) => new Set(images.map((image) => image.getAttribute("href")).filter((src) => src.includes("pics/"))).size);
+  expect(await page.evaluate(() => window.arrivedAtPrint)).toBeGreaterThanOrEqual(needed);
+});
+
+test("names and little books are linked from the game and between the pages to print", async ({ page }) => {
+  for (const language of ["en", "de", "ar"]) {
+    for (const [target, count] of [["name/", 1], ["books/", 1]]) {
+      await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "domcontentloaded" });
+      await page.locator("#grownups summary").click();
+      await page.locator(`#grownups [data-sheets="${target}"]`).click();
+      await page.waitForURL(`**${tool}${PAGES[language]}worksheets/${target}`);
+      await expect(page.locator(".pa-sheet")).toHaveCount(count);
+      const own = `https://adamdjellouli.com${tool}${PAGES[language]}worksheets/${target}`;
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", own);
+      expect(await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) => links.map((link) => link.href))).toEqual([...Object.values(PAGES), ""].map((path) => `https://adamdjellouli.com${tool}${path}worksheets/${target}`));
+      expect(await page.locator('script[src*="adsbygoogle"]').count()).toBe(0);
+      const links = await page.locator("main a").evaluateAll((all) => all.map((link) => link.href));
+      for (const link of links) expect((await page.request.head(link)).status(), link).toBe(200);
+      expect(links.filter((link) => link.endsWith(`${tool}${PAGES[language]}worksheets/`)).length).toBeGreaterThan(0);
+    }
+  }
+});
+
+test("no picture on the map or in the header is missing", async ({ page }) => {
+  for (const address of ["", "de/", "ar/"]) {
+    await page.goto(`${tool}${address}`, { waitUntil: "load" });
+    await expect(page.locator(".pa-node-finn")).toHaveCount(1);
+    const broken = await page.locator("#phonics-app img").evaluateAll((images) => Promise.all(images.map((image) => { image.loading = "eager"; return image.decode().then(() => "", () => image.getAttribute("src")); })));
+    expect(broken.filter(Boolean)).toEqual([]);
+  }
 });

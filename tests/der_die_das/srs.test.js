@@ -62,3 +62,17 @@ test("the weakest words are the ones missed most recently", () => {
     Srs.record(progress, "w3", true, 8);
     assert.deepEqual(Srs.weakest(words, progress, 5).map((w) => w.id), ["w2", "w1"]);
 });
+
+test("damaged progress is cleaned instead of breaking the page", () => {
+    const Srs = require("../../src/tools/der_die_das/srs.js");
+    for (const broken of [null, undefined, 7, "x", {}, { words: null }, { words: [1], days: "no" }]) {
+        const clean = Srs.clean(broken);
+        assert.deepEqual([clean.words, clean.days], [{}, {}]);
+    }
+    const progress = Srs.blank();
+    Srs.record(progress, "Haus|n", true, 100);
+    assert.deepEqual(Srs.clean(JSON.parse(JSON.stringify(progress))), progress);
+    progress.words["Tisch|m"] = [1, "2"];
+    progress.words["Tor|n"] = null;
+    assert.deepEqual(Object.keys(Srs.clean(progress).words), ["Haus|n"]);
+});

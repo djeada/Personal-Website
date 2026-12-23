@@ -1,5 +1,7 @@
 const { test, expect } = require("@playwright/test");
+const fs = require("fs");
 const { words } = require("../src/tools/der_die_das/words.json");
+const Daily = require("../src/tools/der_die_das/daily.js");
 
 const tool = "/tools/der_die_das/";
 const LANE = { m: 0, f: 1, n: 2 };
@@ -24,7 +26,7 @@ async function open(page, settings) {
 
 async function nextWord(page) {
   await page.waitForFunction(() => {
-    const s = window.DDDGame.snapshot();
+    const s = window.DDDGame && window.DDDGame.snapshot();
     return s && s.status === "playing" && s.word;
   });
   return snapshot(page);
@@ -352,3 +354,422 @@ test("sentence input pauses with Escape, resumes intact, and fits a phone in bot
   }
 });
 
+// The ten nouns of a day, worked out here from the word list as every visitor's browser does.
+const entries = words.map(([word, articles, , , level, extra = {}]) => ({
+  id: `${word}|${articles}`, word, articles, level, homograph: Boolean(extra.d), variants: (extra.v || "").split("").filter(Boolean),
+}));
+const dailyWords = (key) => Daily.pick(entries, key).map((entry) => entry.word);
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("ddd:v2")));
+
+async function playDaily(page, count, wrongAt = []) {
+  const played = [];
+  for (let i = 0; i < count; i++) {
+    const s = await answer(page, { right: !wrongAt.includes(i) });
+    played.push(s.word);
+    if (wrongAt.includes(i)) await page.keyboard.press("Space");
+  }
+  return played;
+}
+
+for (const [name, viewport] of [["desktop", { width: 1366, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+  test(`the modes and the start button are on the first ${name} screen`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, {});
+    await expect(page.locator("#lookupInput")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".ddd-mode")).toHaveCount(5);
+    for (const mode of await page.locator(".ddd-mode").all()) await expect(mode).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("heading", { name: /^Der Die Das/ })).toHaveCount(1);
+    await expect(page.locator("#levelControl")).toBeVisible();
+  });
+}
+
+test("looking a noun up gives its article, plural, meaning and rule without starting a game", async ({ page }) => {
+  await open(page, {});
+  const result = page.locator("#lookupResult");
+  await page.locator("#lookupInput").fill("Tuer");
+  await expect(result.locator(".ddd-lookup-answer")).toHaveText("die Tür");
+  await expect(result).toContainText("door");
+  await expect(result).toContainText("Plural: die Türen");
+  await expect(result).toContainText("No reliable pattern");
+  await expect(page).toHaveURL(/\?wort=T%C3%BCr$/);
+
+  await page.locator("#lookupInput").fill("Zeitung");
+  await page.keyboard.press("Enter");
+  await expect(result.locator(".ddd-lookup-answer")).toHaveText("die Zeitung");
+  await expect(result).toContainText("Nouns ending in -ung are feminine");
+  await expect(page.locator("#startScreen")).toBeVisible();
+  expect(await snapshot(page)).toBeNull();
+
+  await page.locator("#lookupInput").fill("");
+  await expect(result).toBeHidden();
+  await expect(page).toHaveURL(/der_die_das\/$/);
+});
+
+test("the lookup shows every gender of a word, finds plurals and English, and admits what it does not know", async ({ page }) => {
+  await open(page, {});
+  const result = page.locator("#lookupResult");
+  const input = page.locator("#lookupInput");
+  await input.fill("See");
+  await expect(result.locator(".ddd-lookup-answer")).toHaveCount(2);
+  await expect(result).toContainText("lake");
+  await expect(result).toContainText("sea");
+  await input.fill("Liter");
+  await expect(result.locator(".ddd-lookup-answer").first()).toHaveText("der or das Liter");
+  await input.fill("die Häuser");
+  await expect(result).toContainText("Häuser is a plural");
+  await expect(result.locator(".ddd-lookup-answer")).toHaveText("das Haus");
+  await input.fill("table");
+  await expect(result.locator(".ddd-lookup-answer").first()).toHaveText("der Tisch");
+  await input.fill("Gartenzwergtisch");
+  await expect(result).toContainText("not among the 6,000 nouns");
+  await expect(result).toContainText("If it is a compound that ends in Tisch, it is der");
+  await expect(result.locator(".ddd-lookup-answer")).toHaveCount(0);
+  await input.fill("Tishc");
+  await result.getByRole("button", { name: "Tisch", exact: true }).click();
+  await expect(result.locator(".ddd-lookup-answer")).toHaveText("der Tisch");
+  await input.fill("<b>x</b>");
+  await expect(result.locator("b")).toHaveCount(0);
+});
+
+test("a link to a word opens its answer, and its rule can be practised from there", async ({ page }) => {
+  await page.goto(`${tool}?wort=Zeitung`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#lookupInput")).toHaveValue("Zeitung");
+  await expect(page.locator("#lookupResult .ddd-lookup-answer")).toHaveText("die Zeitung");
+  await page.locator("#lookupResult").getByRole("button", { name: "Practise -ung" }).click();
+  expect((await nextWord(page)).mode).toBe("practice");
+});
+
+test("using the lookup during a game pauses the falling word", async ({ page }) => {
+  await open(page, { mode: "classic" });
+  await page.locator("#startButton").click();
+  await nextWord(page);
+  await page.locator("#lookupInput").focus();
+  expect((await snapshot(page)).status).toBe("paused");
+  await page.keyboard.type("Tisch 1");
+  await expect(page.locator("#lookupInput")).toHaveValue("Tisch 1");
+  expect((await snapshot(page)).answers).toBe(0);
+});
+
+test("the daily ten plays the day's nouns once, scores them and can be shared", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
+  await open(page, { mode: "daily" });
+  await expect(page.locator("#startButton")).toHaveText("Start today's ten");
+  await expect(page.locator("#paceControl")).toBeVisible();
+  await expect(page.locator("#levelControl")).toBeHidden();
+  await page.locator("#startButton").click();
+  const played = await playDaily(page, 10, [2, 9]);
+  expect(played).toEqual(dailyWords("2027-01-05"));
+
+  await expect(page.locator("#overTitle")).toHaveText("8/10");
+  await expect(page.locator("#bonusForm")).toBeHidden();
+  await expect(page.locator("#againButton")).toBeHidden();
+  await page.locator("#shareButton").click();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toBe("Der Die Das, daily ten, 2027-01-05\n8/10   + + - + + + + + + -\nStreak: 1 day\nhttps://adamdjellouli.com/tools/der_die_das/?daily=1");
+  for (const word of played) expect(text).not.toContain(word);
+
+  // A second try on the same day only shows the result again.
+  await page.reload();
+  await expect(page.locator("#dailyBest")).toHaveText("Today 8/10, streak 1");
+  await page.locator("#startButton").click();
+  await expect(page.locator("#overTitle")).toHaveText("8/10");
+  await expect(page.locator("#recap .ddd-mark.is-wrong")).toHaveCount(2);
+  expect((await saved(page)).daily.log["2027-01-05"]).toHaveLength(10);
+
+  // The next day brings new nouns and keeps the streak.
+  await page.clock.setFixedTime(new Date(2027, 0, 6, 0, 1));
+  await page.reload();
+  await expect(page.locator("#dailyBest")).toHaveText("Not played today, streak 1");
+  await page.locator("#startButton").click();
+  expect((await nextWord(page)).word).toBe(dailyWords("2027-01-06")[0]);
+});
+
+test("a daily ten left halfway continues at the next noun with its answers kept", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
+  await page.goto(`${tool}?daily=1`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#startButton")).toHaveText("Start today's ten");
+  await page.locator("#startButton").click();
+  await playDaily(page, 3, [1]);
+  await page.reload();
+  await expect(page.locator("#startSummary")).toContainText("You have answered 3 of 10");
+  await page.locator("#startButton").click();
+  const s = await nextWord(page);
+  expect(s.word).toBe(dailyWords("2027-01-05")[3]);
+  expect([s.answers, s.right, s.score]).toEqual([3, 2, 2]);
+  await page.keyboard.press("Escape");
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#overTitle")).toHaveText("2/3");
+  await expect(page.locator("#dailyShare")).toBeHidden();
+  await page.locator("#againButton").click();
+  expect((await nextWord(page)).word).toBe(dailyWords("2027-01-05")[3]);
+});
+
+test("old saves and old exports still load, and an export carries the daily results", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
+  const old = { v: 2, settings: { sound: false }, progress: { v: 1, words: { "Tisch|m": [1, 5, 1, 1, 0, 4, 0] }, days: { 4: [1, 1] }, best: {} }, best: { "classic:1:normal": 77 }, totals: { games: 1, answers: 1, right: 1, bestStreak: 1 } };
+  await page.addInitScript((value) => {
+    if (sessionStorage.getItem("seeded")) return;
+    localStorage.setItem("ddd:v2", JSON.stringify(value));
+    sessionStorage.setItem("seeded", "1");
+  }, old);
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-best="classic"]')).toHaveText("Best 77");
+  await expect(page.locator("#progressView .ddd-figures dd").first()).toHaveText("1");
+
+  const file = (data) => ({ name: "progress.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  await page.locator("#importInput").setInputFiles(file(Object.assign({}, old, { daily: { log: { "2027-01-04": "mfnmfnmfnm", "2027-01-05": "mfnmfnmfnM" } } })));
+  await expect(page.locator("#dailyBest")).toHaveText("Today 9/10, streak 2");
+  await page.locator("#importInput").setInputFiles(file(old));
+  await expect(page.locator("#dailyBest")).toHaveText("Today 9/10, streak 2");
+
+  const download = page.waitForEvent("download");
+  await page.locator("#exportButton").click();
+  const data = JSON.parse(fs.readFileSync(await (await download).path(), "utf8"));
+  expect(data.v).toBe(2);
+  expect(Object.keys(data.daily.log)).toEqual(expect.arrayContaining(["2027-01-04", "2027-01-05"]));
+  expect(data.progress.words["Tisch|m"]).toBeTruthy();
+});
+
+test("the gender rules can be read without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/))/, (route) => route.abort());
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  const ung = page.locator(".ddd-rule").filter({ hasText: "-ung" }).first();
+  await expect(ung).toBeVisible();
+  await expect(ung).toContainText(/99% of \d+/);
+  await expect(page.locator("#rulesLead")).toContainText("40% are die");
+  await context.close();
+});
+
+test("lookup answers and the daily result fit a phone in both themes", async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
+  await page.addInitScript(() => localStorage.setItem("ddd:v2", JSON.stringify({ v: 2, settings: { sound: false, mode: "daily" }, daily: { log: { "2027-01-05": "mfnmfnmfnM" } } })));
+  for (const dark of [false, true]) {
+    await context.addCookies([{ name: "darkMode", value: String(dark), url: "http://127.0.0.1:8000" }]);
+    await page.goto(`${tool}?wort=Band`, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#lookupResult .ddd-lookup-answer")).toHaveCount(3);
+    await page.locator("#startButton").click();
+    await expect(page.locator("#shareText")).toContainText("9/10");
+    const width = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(width[0]).toBeLessThanOrEqual(width[1] + 1);
+  }
+});
+
+const Rules = require("../src/tools/der_die_das/rules.js");
+const Lists = require("../src/tools/der_die_das/lists.js");
+const Lookup = require("../src/tools/der_die_das/lookup.js");
+const contrastAudit = require("./helpers/contrast-audit.js");
+const { load } = require("../scripts/der_die_das/rules_block.js");
+
+const listWords = (id) => {
+  const entries = load();
+  const rules = Rules.create(entries);
+  return new Set(Lists.words(Lists.byId(id), entries, rules, Lookup.create(entries, rules).second).map((entry) => entry.word));
+};
+
+test("a noun list opens a practice round of twenty nouns from that list", async ({ page }) => {
+  await page.goto(`${tool}lists/chen.html`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("link", { name: "Practise these nouns" }).click();
+  const wanted = listWords("chen");
+  const s = await nextWord(page);
+  expect([s.mode, s.budget]).toEqual(["practice", 20]);
+  const played = [];
+  for (let i = 0; i < 6; i++) played.push((await answer(page, { right: true })).word);
+  expect(new Set(played).size).toBe(6);
+  expect(played.filter((word) => !wanted.has(word))).toEqual([]);
+});
+
+test("nouns with two genders are played with their meaning, and an unknown list is ignored", async ({ page }) => {
+  await page.goto(`${tool}?list=two-genders`, { waitUntil: "domcontentloaded" });
+  const wanted = listWords("two-genders");
+  expect(wanted.has((await nextWord(page)).word)).toBe(true);
+  await expect(page.locator("#announce")).toContainText(", ");
+  await page.goto(`${tool}?list=nothing`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#startButton")).toBeEnabled();
+  expect(await snapshot(page)).toBeNull();
+});
+
+test("rules and lookup answers lead to the matching noun list", async ({ page }) => {
+  await page.goto(`${tool}?wort=Wohnung`, { waitUntil: "domcontentloaded" });
+  const result = page.locator("#lookupResult");
+  await expect(result.getByRole("link", { name: "All nouns in -ung" })).toHaveAttribute("href", "lists/ung.html");
+  const input = page.locator("#lookupInput");
+  await input.fill("Käse");
+  await expect(result.getByRole("link", { name: "All nouns in -e" })).toBeVisible();
+  await input.fill("Montag");
+  await expect(result.getByRole("link", { name: "See the whole list" })).toHaveAttribute("href", "lists/by-meaning.html#days");
+  await input.fill("Bumsfidelität");
+  await expect(result.getByRole("link", { name: "All nouns in -tät" })).toHaveAttribute("href", "lists/ion-taet.html#taet");
+  await input.fill("See");
+  await expect(result.getByRole("link", { name: "All nouns with two genders" })).toBeVisible();
+  await page.getByRole("link", { name: "List: -schaft" }).click();
+  await expect(page).toHaveURL(/lists\/heit-keit-schaft\.html#schaft$/);
+  await expect(page.locator("#schaft h2")).toBeInViewport();
+});
+
+test("columns of a list can be left blank, and the list prints without the menu on A4", async ({ page }) => {
+  await page.goto(`${tool}lists/chen.html`, { waitUntil: "domcontentloaded" });
+  const row = page.locator("tr", { hasText: "Mädchen" }).first();
+  const article = row.locator(".dl-article b");
+  await expect(article).toBeVisible();
+  for (const name of ["Article", "Plural", "Meaning"]) await page.getByRole("checkbox", { name }).check();
+  await expect(article).toBeHidden();
+  await expect(row.locator(".dl-plural span")).toBeHidden();
+  await expect(row.locator(".dl-meaning span")).toBeHidden();
+  await expect(row.locator("th")).toContainText("Mädchen");
+  await page.getByRole("checkbox", { name: "Plural" }).uncheck();
+  await expect(row.locator(".dl-plural span")).toBeVisible();
+
+  await page.emulateMedia({ media: "print" });
+  for (const part of ["nav", "footer", ".breadcrumbs", ".dl-actions", ".dl-blanks", ".dl-more"]) await expect(page.locator(part).first()).toBeHidden();
+  await expect(page.locator("h1")).toBeVisible();
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+  const box = pdf.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/);
+  expect([Math.round(box[1]), Math.round(box[2])]).toEqual([595, 842]);
+  expect((pdf.match(/\/Type\s*\/Page\b/g) || []).length).toBeLessThanOrEqual(3);
+});
+
+for (const list of ["index", "ung", "er-erin", "by-meaning", "two-genders", "borrowed-feminine", "masculine-endings"]) {
+  test(`the ${list} list page is readable and fits every screen in both themes`, async ({ page, context }) => {
+    test.setTimeout(60000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    for (const [width, dark] of [[320, false], [390, true], [1366, false], [1366, true]]) {
+      await context.addCookies([{ name: "darkMode", value: String(dark), url: "http://127.0.0.1:8000" }]);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${tool}lists/${list}.html`, { waitUntil: "domcontentloaded" });
+      expect(await page.evaluate(() => document.body.classList.contains("dark-mode"))).toBe(dark);
+      const layout = await page.evaluate(() => ({
+        spill: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        clipped: Array.from(document.querySelectorAll("main th, main td")).filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent),
+        lefts: Array.from(new Set(Array.from(document.querySelectorAll("main > header h1, main > section, main > .dl-actions, main .dl-part > h3, main > .dl-credit")).map((node) => Math.round(node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))))),
+      }));
+      expect(layout).toEqual({ spill: 0, clipped: [], lefts: [expect.any(Number)] });
+      if (width === 1366) expect(await page.evaluate(contrastAudit)).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test("Enter starts the game while a mode is focused", async ({ page }) => {
+  await open(page, { mode: "classic" });
+  await page.locator('input[name="mode"][value="practice"]').focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  expect((await nextWord(page)).mode).toBe("practice");
+});
+
+test("a suggested word keeps the keyboard focus, and a screen reader hears only the finished word", async ({ page }) => {
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#startButton")).toBeEnabled();
+  await page.evaluate(() => {
+    window.said = [];
+    const status = document.getElementById("lookupStatus");
+    new MutationObserver(() => status.textContent && window.said.push(status.textContent)).observe(status, { childList: true });
+  });
+  await page.locator("#lookupInput").pressSequentially("Tischen", { delay: 180 });
+  await expect.poll(() => page.evaluate(() => window.said.length)).toBe(1);
+  expect(await page.evaluate(() => window.said[0])).toContain("Tischen");
+
+  await page.locator("#lookupInput").fill("Tisch");
+  const suggestion = page.locator(".ddd-lookup-more button").first();
+  const word = await suggestion.textContent();
+  await suggestion.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".ddd-lookup-answer").first()).toBeFocused();
+  await expect(page.locator(".ddd-lookup-answer").first()).toContainText(word);
+});
+
+test("a word copied with soft hyphens is found", async ({ page }) => {
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await page.locator("#lookupInput").fill("Woh\u00adnung");
+  await expect(page.locator(".ddd-lookup-answer")).toHaveText("die Wohnung");
+});
+
+test("a second tab keeps the answers given in the first and closes its own run", async ({ context, page }) => {
+  await page.goto(`${tool}?daily=1`, { waitUntil: "domcontentloaded" });
+  const other = await context.newPage();
+  await other.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/))/, (route) => route.abort());
+  await other.goto(`${tool}?daily=1`, { waitUntil: "domcontentloaded" });
+  await other.locator("#startButton").click();
+  await nextWord(other);
+  await page.bringToFront();
+  await page.locator("#startButton").click();
+  await answer(page, { right: true });
+  await answer(page, { right: true });
+  await expect(other.locator("#startScreen")).toBeVisible();
+  await expect(other.locator("#startSummary")).toContainText("You have answered 2 of 10");
+  await other.evaluate(() => document.getElementById("optPatterns").click());
+  const kept = await saved(page);
+  expect(Object.values(kept.daily.log)[0]).toHaveLength(2);
+  expect(Object.keys(kept.progress.words)).toHaveLength(2);
+  expect(kept.settings.patterns).toBe(true);
+});
+
+test("forgetting progress during the daily ten starts it again from the first noun", async ({ page }) => {
+  await page.goto(`${tool}?daily=1`, { waitUntil: "domcontentloaded" });
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.locator("#startButton").click();
+  const first = (await answer(page, { right: true })).word;
+  await answer(page, { right: true });
+  await page.locator("#resetButton").evaluate((button) => button.click());
+  await expect(page.locator("#startScreen")).toBeVisible();
+  await expect(page.locator("#startButton")).toHaveText("Start today's ten");
+  await page.locator("#startButton").click();
+  const s = await nextWord(page);
+  expect([s.word, s.answers]).toEqual([first, 0]);
+});
+
+test("a damaged save or export cannot break the page", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("seeded")) localStorage.setItem("ddd:v2", '{"v":2,"progress":{"words":null},"sentenceProgress":7,"best":[],"totals":null,"daily":{"log":null}}');
+    sessionStorage.setItem("seeded", "1");
+  });
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#startButton")).toBeEnabled();
+  await page.locator("#importInput").setInputFiles({ name: "a.json", mimeType: "application/json", buffer: Buffer.from('{"v":2,"progress":{"words":null}}') });
+  await expect(page.locator(".toast").last()).toContainText("not a Der Die Das progress export");
+  await page.reload();
+  await expect(page.locator("#progressView .ddd-figures dd").first()).toHaveText("0");
+  expect(errors).toEqual([]);
+});
+
+test("the page says so when the browser cannot save", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await page.goto(`${tool}?daily=1`, { waitUntil: "domcontentloaded" });
+  await page.locator("#startButton").click();
+  await answer(page, { right: true });
+  await expect(page.locator(".toast")).toHaveCount(1);
+  await expect(page.locator(".toast")).toContainText("not saving your progress");
+  await page.locator("#pauseButton").click();
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#overBest")).toContainText("cannot save your answers");
+});
+
+test("the daily result turns to the next ten at midnight, and quitting before an answer reads 0/10", async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 0, 5, 23, 50) });
+  await page.addInitScript(() => localStorage.setItem("ddd:v2", JSON.stringify({ v: 2, settings: { sound: false, mode: "daily" }, daily: { log: { "2027-01-05": "mfnmfnmfnM" } } })));
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await page.locator("#startButton").click();
+  await expect(page.locator("#overBest")).toHaveText("Streak: 1 day. Ten new nouns after midnight.");
+  await expect(page.locator("#againButton")).toBeHidden();
+  await page.clock.runFor(11 * 60 * 1000);
+  await expect(page.locator("#overBest")).toHaveText("Streak: 1 day. Midnight has passed and today's ten are ready.");
+  await page.locator("#againButton").click();
+  await page.clock.runFor(1000);
+  expect((await snapshot(page)).word).toBe(dailyWords("2027-01-06")[0]);
+  await page.locator("#pauseButton").click();
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#overTitle")).toHaveText("0/10");
+  await expect(page.locator("#overBest")).toContainText("Nothing answered yet");
+});

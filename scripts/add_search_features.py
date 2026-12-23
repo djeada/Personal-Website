@@ -94,7 +94,7 @@ def add_to_article(text, tools, article):
 
 def preview_image(relative):
     parts = relative.split("/")
-    if parts[0] == "tools" and len(parts) == 3:
+    if parts[0] == "tools" and len(parts) >= 3:
         name = f"tools/{parts[1]}.jpg"
     elif parts[0] in ("articles", "courses"):
         name = f"{Path(parts[1]).stem}.jpg"

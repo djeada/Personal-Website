@@ -667,6 +667,7 @@ window.PhonicsContent = (() => {
         rtl: true,
         caseless: true,
         connected: true,
+        nonJoining: ["أ", "ا", "د", "ذ", "ر", "ز", "و", "ة"],
         teams: [],
         sounds: {
             "أ": ["أرنب", "start"],
@@ -976,10 +977,26 @@ window.PhonicsContent = (() => {
         "octopus", "whale", "chick", "snail", "sunflower", "cake", "balloon", "gem", "lion", "zebra", "medal", "fox"
     ];
 
+    const languages = {
+        en,
+        de,
+        ar
+    };
+    const itemsOf = (lang, path, kind) => languages[lang].paths[path].levels.filter((level) => level.kind === kind).map((level) => level.items.split(" "));
+    // Numbers for the page text, counted from the content so the text never goes stale.
+    const facts = (lang) => ({
+        letters: itemsOf(lang, "letters", "letters").flat().length,
+        words: itemsOf(lang, "words", "words").flat().length,
+        sentences: languages[lang].sentences.length,
+        stories: Object.keys(languages[lang].stories).length
+    });
+
     return {
         en,
         de,
         ar,
+        itemsOf,
+        facts,
         stickers,
         languages: ["en", "de", "ar"],
         paths: ["letters", "words", "stories"]

@@ -1,0 +1,46 @@
+import re
+
+WIERSZ_LOGU = re.compile(
+    r"(?P<ip>[0-9]{1,3}(?:\.[0-9]{1,3}){3}) - - "
+    r"\[(?P<data>[^\]]+)\] "
+    r'"(?P<metoda>[A-Z]+) (?P<sciezka>/\S*) HTTP/[0-9]\.[0-9]" '
+    r"(?P<kod>[0-9]{3}) "
+    r"(?P<rozmiar>[0-9]+|-)"
+)
+
+
+def analizuj_log(wiersze):
+    """Zwraca (liczności kodów, liczności ścieżek, liczba błędnych wierszy)."""
+    kody = {}
+    sciezki = {}
+    bledne = 0
+    for wiersz in wiersze:
+        dopasowanie = WIERSZ_LOGU.fullmatch(wiersz)
+        if dopasowanie is None:
+            bledne += 1
+            continue
+        kod = dopasowanie.group("kod")
+        sciezka = dopasowanie.group("sciezka")
+        kody[kod] = kody.get(kod, 0) + 1
+        sciezki[sciezka] = sciezki.get(sciezka, 0) + 1
+    return kody, sciezki, bledne
+
+
+def najczestsza(licznosci):
+    """Klucz o największej liczności; przy remisie — najmniejszy w porządku sorted()."""
+    return min(licznosci, key=lambda klucz: (-licznosci[klucz], klucz))
+
+
+if __name__ == "__main__":
+    n = int(input())
+    wiersze = [input() for _ in range(n)]
+
+    kody, sciezki, bledne = analizuj_log(wiersze)
+    if kody:
+        for kod in sorted(kody):
+            print(f"{kod}: {kody[kod]}")
+        sciezka = najczestsza(sciezki)
+        print(f"Najczęstsza ścieżka: {sciezka} ({sciezki[sciezka]})")
+    else:
+        print("Brak poprawnych wpisów.")
+    print(f"Błędne wiersze: {bledne}")

@@ -1,0 +1,27 @@
+from pathlib import Path
+
+LIMIT_BAJTOW = 10240  # 10 kB
+
+
+def usun_duze_pliki(folder, limit=LIMIT_BAJTOW):
+    """Usuwa pliki większe niż limit bajtów; zwraca posortowane ścieżki usuniętych plików."""
+    baza = Path(folder)
+    usuniete = []
+    for sciezka in sorted(baza.rglob("*")):
+        if sciezka.is_file() and sciezka.stat().st_size > limit:
+            sciezka.unlink()
+            usuniete.append(sciezka.relative_to(baza).as_posix())
+    return sorted(usuniete)
+
+
+if __name__ == "__main__":
+    folder = input()
+
+    if not Path(folder).is_dir():
+        print("Folder nie istnieje.")
+    else:
+        usuniete = usun_duze_pliki(folder)
+        if usuniete:
+            print("\n".join(usuniete))
+        else:
+            print("Brak plików.")

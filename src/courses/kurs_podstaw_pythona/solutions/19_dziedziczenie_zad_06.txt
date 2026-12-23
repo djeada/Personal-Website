@@ -1,0 +1,71 @@
+class Pracownik:
+    rodzaj = "pracownik"
+
+    def __init__(self, imie):
+        self.imie = imie
+
+    def wyplata(self):
+        raise NotImplementedError
+
+    def opis(self):
+        return f"{self.imie} ({self.rodzaj}): {self.wyplata():.2f}"
+
+
+class Etatowy(Pracownik):
+    rodzaj = "etatowy"
+
+    def __init__(self, imie, pensja):
+        super().__init__(imie)
+        self.pensja = pensja
+
+    def wyplata(self):
+        return self.pensja
+
+
+class Godzinowy(Pracownik):
+    rodzaj = "godzinowy"
+    NORMA_GODZIN = 160
+    MNOZNIK_NADGODZIN = 1.5
+
+    def __init__(self, imie, stawka, godziny):
+        super().__init__(imie)
+        self.stawka = stawka
+        self.godziny = godziny
+
+    def wyplata(self):
+        if self.godziny <= self.NORMA_GODZIN:
+            return self.stawka * self.godziny
+        nadgodziny = self.godziny - self.NORMA_GODZIN
+        return (
+            self.stawka * self.NORMA_GODZIN
+            + self.MNOZNIK_NADGODZIN * self.stawka * nadgodziny
+        )
+
+
+class Stazysta(Pracownik):
+    rodzaj = "stażysta"
+    STYPENDIUM = 1500
+
+    def wyplata(self):
+        return self.STYPENDIUM
+
+
+def utworz_pracownika(linia):
+    czesci = linia.split()
+    rodzaj, imie = czesci[0], czesci[1]
+    if rodzaj == "etatowy":
+        return Etatowy(imie, float(czesci[2]))
+    if rodzaj == "godzinowy":
+        return Godzinowy(imie, float(czesci[2]), int(czesci[3]))
+    return Stazysta(imie)
+
+
+if __name__ == "__main__":
+    n = int(input())
+    pracownicy = [utworz_pracownika(input()) for _ in range(n)]
+
+    suma = 0
+    for pracownik in pracownicy:
+        print(pracownik.opis())
+        suma += pracownik.wyplata()
+    print(f"Suma wypłat: {suma:.2f}")

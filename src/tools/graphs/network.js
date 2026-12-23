@@ -355,11 +355,16 @@
     function customGraphFromSpec(text) {
         const specs = text.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
         const parsed = specs.map(parseEdgeSpec).filter(Boolean);
-        if (!parsed.length) return null;
+        // A label alone is a node without edges.
+        const alone = specs.filter((s) => /^[\w()]+$/.test(s));
+        if (!parsed.length && !alone.length) return null;
         const labels = [];
         parsed.forEach((e) => [e.a, e.b].forEach((l) => {
             if (!labels.includes(l)) labels.push(l);
         }));
+        alone.forEach((l) => {
+            if (!labels.includes(l)) labels.push(l);
+        });
         const numeric = labels.every((l) => /^\d+$/.test(l));
         if (numeric) labels.sort((a, b) => Number(a) - Number(b));
         return buildGraph("custom", {
@@ -372,7 +377,8 @@
     }
 
     function graphToSpec(g) {
-        return g.edges.map((e) => `${g.nodes[e.from].label}${g.directed ? ">" : "-"}${g.nodes[e.to].label}${g.weighted || e.w !== 1 ? ":" + e.w : ""}`).join(",");
+        const alone = g.nodes.filter((node) => !g.edges.some((e) => e.from === node.id || e.to === node.id)).map((node) => node.label);
+        return g.edges.map((e) => `${g.nodes[e.from].label}${g.directed ? ">" : "-"}${g.nodes[e.to].label}${g.weighted || e.w !== 1 ? ":" + e.w : ""}`).concat(alone).join(",");
     }
 
 
@@ -1920,7 +1926,7 @@
         const preset = (params.get("preset") || "").toLowerCase();
         const steps = params.get("steps");
         return {
-            mode: (params.get("mode") || params.get("view") || "").toLowerCase() === "network" || (!params.get("mode") && Boolean(PRESETS[preset])) ? "network" : "grid",
+            mode: (params.get("mode") || params.get("view") || "").toLowerCase() === "network" || (!params.get("mode") && Boolean(PRESETS[preset] || params.get("edges"))) ? "network" : "grid",
             preset: PRESETS[preset] ? preset : null,
             algo: ALGOS[algo] ? algo : null,
             src: params.get("src"),
@@ -2148,9 +2154,28 @@
             kInput.value = st.opts.k === null ? st.g.k : st.opts.k;
         }
 
+        // Turn lines into arrows, first node to second, or arrows into lines, one per pair of nodes.
+        function setDirected(g, directed) {
+            g.directed = directed;
+            if (!directed) g.edges = g.edges.filter((e, i) => !g.edges.slice(0, i).some((x) => (x.from === e.from && x.to === e.to) || (x.from === e.to && x.to === e.from)));
+            g.edges.forEach((e, i) => {
+                e.id = i;
+            });
+            directedInput.checked = directed;
+        }
+
         function chooseAlgo(algo) {
-            if (!ALGOS[algo]) algo = (PRESETS[st.presetKey] && PRESETS[st.presetKey].algo) || "kahn";
-            if (!fits(algo, st.g)) loadGraph(ALGOS[algo].preset);
+            const own = st.presetKey === "custom";
+            if (!ALGOS[algo]) {
+                if (!own) algo = PRESETS[st.presetKey].algo;
+                else if (st.g.directed) algo = st.g.weighted ? "dijkstra" : "kahn";
+                else algo = st.g.weighted ? "kruskal" : "bipartite";
+            }
+            // A graph someone drew is kept and changes to what the algorithm needs. A preset gives way to another one.
+            if (!fits(algo, st.g)) {
+                if (own) setDirected(st.g, ALGOS[algo].needs === "directed");
+                else loadGraph(ALGOS[algo].preset);
+            }
             st.algo = algo;
             algoSelect.value = algo;
         }
@@ -2276,6 +2301,9 @@
             const startText = startBtn && startBtn.querySelector(".btn-text");
             if (network) {
                 stop();
+                document.dispatchEvent(new CustomEvent("graphs:view", {
+                    detail: mode
+                }));
                 if (status && status.parentElement !== statusSlot) {
                     st.gridStatus = {
                         text: status.textContent,
@@ -2313,35 +2341,45 @@
                 if (startText && startText.dataset.gridText) startText.textContent = startText.dataset.gridText;
                 // The grid sized itself while hidden; let it measure again.
                 window.dispatchEvent(new Event("resize"));
+                document.dispatchEvent(new CustomEvent("graphs:view", {
+                    detail: mode
+                }));
             }
             if (!opts.silent) writeUrl();
         }
 
-        function writeUrl() {
-            if (!window.history || !window.history.replaceState) return;
+        // The address of this view. The grid writes its own, in app.js.
+        function query(extra) {
             const params = new URLSearchParams(window.location.search);
-            ["mode", "preset", "algo", "k", "copy", "build", "colors", "src", "edges", "steps"].forEach((name) => {
-                if (st.mode === "network" || name !== "algo") params.delete(name);
-            });
-            if (st.mode === "network") {
-                params.delete("algo");
-                params.set("mode", "network");
-                if (st.presetKey === "custom") params.set("edges", graphToSpec(st.g));
-                else params.set("preset", st.presetKey);
-                params.set("algo", st.algo);
-                if (st.algo === "bellman-ford") {
-                    if (String(kInput.value) !== String(st.g.k)) params.set("k", kInput.value);
-                    if (!copyInput.checked) params.set("copy", "0");
-                }
-                if (st.algo === "kahn" && buildInput.checked) params.set("build", "1");
-                if (st.algo === "dfs3" && !colorsInput.checked) params.set("colors", "2");
-                const presetSrc = PRESETS[st.presetKey] && PRESETS[st.presetKey].src;
-                const srcLabel = L(st.g, st.g.src);
-                if (["dijkstra", "bellman-ford", "prim", "dfs3"].includes(st.algo) && srcLabel !== (presetSrc || L(st.g, 0))) params.set("src", srcLabel);
+            ["mode", "preset", "algo", "k", "copy", "build", "colors", "src", "edges", "steps", "cells", "quiz"].forEach((name) => params.delete(name));
+            params.set("mode", "network");
+            if (st.presetKey === "custom") params.set("edges", graphToSpec(st.g));
+            else params.set("preset", st.presetKey);
+            params.set("algo", st.algo);
+            if (st.algo === "bellman-ford") {
+                if (String(kInput.value) !== String(st.g.k)) params.set("k", kInput.value);
+                if (!copyInput.checked) params.set("copy", "0");
             }
-            const query = params.toString();
-            window.history.replaceState(null, "", `${window.location.pathname}${query ? "?" + query : ""}${window.location.hash}`);
+            if (st.algo === "kahn" && buildInput.checked) params.set("build", "1");
+            if (st.algo === "dfs3" && !colorsInput.checked) params.set("colors", "2");
+            const presetSrc = PRESETS[st.presetKey] && PRESETS[st.presetKey].src;
+            const labels = st.g.nodes.map((node) => node.label);
+            const srcLabel = labels[st.g.src];
+            if (srcLabel !== undefined && ["dijkstra", "bellman-ford", "prim", "dfs3"].includes(st.algo) && srcLabel !== (presetSrc || labels[0])) params.set("src", srcLabel);
+            if (extra) extra(params);
+            return params.toString().replace(/%2C/g, ",").replace(/%3A/g, ":").replace(/%3E/g, ">");
         }
+
+        function writeUrl() {
+            if (st.mode !== "network" || !window.history || !window.history.replaceState) return;
+            window.history.replaceState(null, "", `${window.location.pathname}?${query()}${window.location.hash}`);
+        }
+
+        // What a link to share carries: this step too, and nothing that belongs to the grid.
+        const shared = () => query((params) => {
+            ["embed", "size", "density", "mud", "seed", "start", "end", "sources", "distances", "grid", "click"].forEach((name) => params.delete(name));
+            if (st.index) params.set("steps", String(st.index));
+        });
 
         // ---------------------------------------------------------- canvas geometry
 
@@ -3189,7 +3227,7 @@
         });
         directedInput.addEventListener("change", () => {
             toCustom();
-            st.g.directed = directedInput.checked;
+            setDirected(st.g, directedInput.checked);
             edited();
         });
         document.getElementById("net-clear").addEventListener("click", () => {
@@ -3254,18 +3292,30 @@
             }
         }, true);
 
+        // A button reached with Tab keeps Space for itself; after a mouse click Space goes on being the shortcut.
+        let tabbed = false;
+        let taken = false;
+        window.addEventListener("pointerdown", () => {
+            tabbed = false;
+        }, true);
+        window.addEventListener("keyup", (event) => {
+            if (event.code === "Space" && taken) event.preventDefault();
+            taken = false;
+        }, true);
         window.addEventListener("keydown", (event) => {
-            if (st.mode !== "network") return;
+            if (event.key === "Tab") tabbed = true;
+            if (st.mode !== "network" || event.metaKey || event.ctrlKey || event.altKey) return;
             const tag = (event.target && event.target.tagName) || "";
             if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
-            if (tag === "BUTTON" && event.code === "Space") {
-
+            if (tabbed && /^(BUTTON|A|SUMMARY)$/.test(tag) && event.target !== startBtn && event.code === "Space") {
                 event.stopImmediatePropagation();
                 return;
             }
             if (event.code === "Space") {
                 event.preventDefault();
                 event.stopImmediatePropagation();
+                taken = true;
+                if (event.repeat) return;
                 if (st.playing) pause();
                 else play();
             } else if (event.code === "ArrowRight") {
@@ -3371,6 +3421,7 @@
                 return snapshotState();
             },
             setMode: (mode) => setMode(mode),
+            query: shared,
 
             point(label) {
                 const node = st.g.nodes.find((n) => n.label === String(label));

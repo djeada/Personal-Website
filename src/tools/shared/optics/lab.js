@@ -319,6 +319,25 @@
             guide.addEventListener("optics:step", clear);
             tourEnds.push(clear);
 
+            if (!embedded) {
+                const tour = document.createElement("button");
+                tour.type = "button";
+                tour.className = "optics-dock-tour";
+                tour.textContent = "Tour";
+                tour.setAttribute("aria-label", "Go to the guided tour");
+                tour.addEventListener("click", () => {
+                    setOpen(false);
+                    guide.scrollIntoView({
+                        block: "end",
+                        behavior: reducedMotion() ? "auto" : "smooth"
+                    });
+                    guide.querySelector("[data-guide=show]").focus({
+                        preventScroll: true
+                    });
+                });
+                dock.appendChild(tour);
+            }
+
             new IntersectionObserver(([entry]) => dock.classList.toggle("has-guide-in-view", entry.isIntersecting), {
                 threshold: 0.6
             }).observe(guide);
@@ -330,11 +349,144 @@
         }).observe(content);
     }
 
+    const WORKSHEETS = {
+        geometric_optics: "Test the thin-lens equation",
+        fresnel: "Measure a refractive index",
+        polarization: "Test Malus’s law",
+        interference: "When two waves cancel",
+        standing_waves: "Find the speed of light with standing waves",
+        interferometers: "Measure with a Michelson interferometer",
+        thin_films: "Design an anti-reflection coating",
+        double_slit: "Measure a wavelength with two slits",
+        diffraction: "Measure a slit from its diffraction pattern",
+        diffraction_grating: "Measure wavelengths with a grating"
+    };
+
+    const embedded = document.documentElement.classList.contains("optics-embed");
+    const pageURL = () => document.querySelector("link[rel=canonical]").href;
+
+
+    function setupURL(embed) {
+        const state = window.OpticsUI.pageState();
+        const query = [embed ? "embed=1" : "", state ? state.query() : ""].filter(Boolean).join("&");
+        return pageURL() + (query ? "?" + query : "");
+    }
+
+
+    function embedCode() {
+        const escape = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+        return "<iframe src=\"" + escape(setupURL(true)) + "\" title=\"" + escape(document.querySelector("h1").textContent.trim()) +
+            "\" width=\"800\" height=\"600\" style=\"max-width:100%;border:1px solid #9aa6b5\" loading=\"lazy\" allow=\"clipboard-write\" allowfullscreen></iframe>";
+    }
+
+
+    function addClassPanel() {
+        const content = document.querySelector(".tool-content");
+        if (!content) return;
+        const make = (tag, attrs, ...children) => {
+            const node = document.createElement(tag);
+            for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+            node.append(...children);
+            return node;
+        };
+        const status = make("p", {
+            class: "optics-class-status",
+            role: "status"
+        });
+        const fields = [];
+        const row = (id, label, button, read, done) => {
+            const field = make("textarea", {
+                id,
+                readonly: "",
+                rows: "2",
+                spellcheck: "false"
+            });
+            const copy = make("button", {
+                type: "button",
+                class: "optics-export-btn"
+            }, button);
+            const fill = () => {
+                field.value = read();
+            };
+            field.addEventListener("focus", () => {
+                fill();
+                field.select();
+            });
+            copy.addEventListener("click", async () => {
+                fill();
+                const ok = await window.OpticsUI.copyText(field.value);
+                status.textContent = ok ? done : "The browser blocked copying. Select the text in the box and copy it.";
+            });
+            fields.push(fill);
+            return make("div", {
+                class: "optics-class-row"
+            }, make("label", {
+                for: id
+            }, label), field, copy);
+        };
+        const more = make("p", {
+            class: "optics-class-more"
+        });
+        const tool = new URL(pageURL()).pathname.split("/").filter(Boolean).pop();
+        if (WORKSHEETS[tool]) {
+            more.append(make("a", {
+                href: "../optics/worksheets/" + tool + ".html"
+            }, "Printable worksheet: " + WORKSHEETS[tool]));
+        }
+        more.append(make("a", {
+            href: "../optics/"
+        }, "All 23 optics tools in order"));
+
+        content.after(make("section", {
+                class: "optics-class",
+                "aria-labelledby": "optics-class-h"
+            },
+            make("h2", {
+                id: "optics-class-h"
+            }, "Use in class"),
+            make("p", {}, "Set up the experiment above first. Both boxes always hold the setup you see now."),
+            row("optics-class-link", "Link to this setup", "Copy link", () => setupURL(false), "Link copied."),
+            row("optics-class-code", "Embed it in a course page", "Copy embed code", embedCode,
+                "Embed code copied. Paste it into the HTML view of your course page."),
+            status, more));
+        const refresh = () => fields.forEach((fill) => fill());
+        window.addEventListener("optics:state", refresh);
+        refresh();
+        const state = window.OpticsUI.pageState();
+        if (state) state.ready.then(refresh);
+    }
+
+
+    function addEmbedBar() {
+        const main = document.querySelector("main"),
+            title = document.querySelector("h1").textContent.trim();
+        const bar = document.createElement("p"),
+            name = document.createElement("span"),
+            link = document.createElement("a");
+        bar.className = "optics-embed-bar";
+        name.textContent = title;
+        link.textContent = "Open full page";
+        link.setAttribute("aria-label", "Open the full page: " + title);
+        const point = () => {
+            link.href = setupURL(false);
+        };
+        point();
+        ["pointerdown", "focus", "click"].forEach((type) => link.addEventListener(type, point));
+        bar.append(name, link);
+        main.prepend(bar);
+        main.querySelectorAll("a[href]:not([href^='#'])").forEach((a) => {
+            a.target = "_blank";
+            a.rel = "noopener";
+        });
+    }
+
     function init() {
         if (!document.body.classList.contains("optics-lab")) return;
         addSweepButtons();
         document.querySelectorAll("[data-optics-guide]").forEach(initGuide);
         addDock();
+        if (embedded) addEmbedBar();
+        else addClassPanel();
 
         if (document.readyState === "complete") setTimeout(autoplay, 0);
         else window.addEventListener("load", autoplay);

@@ -224,6 +224,7 @@ async function openPage(adapter, options) {
         // travel backwards from the installed time.
         await page.clock.install({ time: CLOCK_EPOCH });
     }
+    if (adapter.init) await page.addInitScript(adapter.init);
     await page.goto(`${options.baseUrl}${adapter.path}`, { waitUntil: "load" });
     await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname, "capture.css"), "utf8") });
     if (adapter.css) await page.addStyleTag({ content: adapter.css });

@@ -1668,7 +1668,7 @@
     });
     playBtn.addEventListener("click", () => photonLoop.toggle());
 
-    if (!location.search && !location.hash) {
+    if (!url.load()) {
         $("[data-preset=lamp]").classList.add("active");
         $("#presetNote").textContent = PRESETS.lamp.note;
     }

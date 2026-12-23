@@ -142,6 +142,11 @@
         });
         const groupOf = new Map();
         GROUPS.forEach((group) => group.words.forEach((word) => groupOf.set(word, group)));
+        // die Orange is the fruit, not the colour, and der Welpe is not neuter: neither proves its group's rule.
+        const groupFor = (entry) => {
+            const group = groupOf.get(entry.word);
+            return group && group.gender === entry.articles ? group : null;
+        };
 
         const stats = new Map();
         SUFFIXES.forEach(([suffix, gender]) => stats.set(suffix, {
@@ -154,7 +159,7 @@
         }));
         entries.forEach((entry) => {
             const gender = primaryGender(entry);
-            if (!gender || entry.inf || groupOf.has(entry.word)) return;
+            if (!gender || entry.inf || groupFor(entry)) return;
             const match = matchSuffix(entry.word);
             if (!match) return;
             const rule = stats.get(match.suffix);
@@ -201,8 +206,8 @@
                     text: entry.articles.split("").map((g) => ARTICLE[g]).join(" and ") + " are both correct for this word."
                 };
             }
-            const group = groupOf.get(entry.word);
-            if (group && group.gender === gender) {
+            const group = groupFor(entry);
+            if (group) {
                 return {
                     kind: "group",
                     group,
@@ -259,7 +264,7 @@
 
         function wordsForRule(id) {
             const group = GROUPS.find((g) => g.id === id);
-            if (group) return entries.filter((entry) => groupOf.get(entry.word) === group);
+            if (group) return entries.filter((entry) => groupFor(entry) === group);
             if (id === "infinitive") return entries.filter((entry) => entry.inf);
             const rule = stats.get(id);
             return rule ? rule.words.concat(rule.exceptions) : [];
@@ -269,7 +274,7 @@
             explain,
             rules,
             groups: () => GROUPS.map((group) => Object.assign({}, group, {
-                entries: entries.filter((entry) => groupOf.get(entry.word) === group)
+                entries: entries.filter((entry) => groupFor(entry) === group)
             })),
             wordsForRule,
             matchSuffix

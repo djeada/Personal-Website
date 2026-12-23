@@ -25,6 +25,23 @@
         };
     }
 
+    // Progress from storage or a file, keeping only what the functions below can read.
+    function clean(raw) {
+        const progress = blank();
+        const usable = (row, sizes) => Array.isArray(row) && sizes.includes(row.length) && row.every(Number.isFinite);
+        const copy = (from, to, sizes) => {
+            if (!from || typeof from !== "object") return;
+            Object.keys(from).forEach((key) => {
+                if (usable(from[key], sizes)) to[key] = from[key].slice();
+            });
+        };
+        if (!raw || typeof raw !== "object") return progress;
+        copy(raw.words, progress.words, [6, 7]);
+        copy(raw.days, progress.days, [2]);
+        if (raw.best && typeof raw.best === "object") progress.best = raw.best;
+        return progress;
+    }
+
     function card(progress, id) {
         const raw = progress.words[id];
         if (!raw) return null;
@@ -186,6 +203,7 @@
         Session,
         blank,
         card,
+        clean,
         plan,
         record,
         shuffle,
