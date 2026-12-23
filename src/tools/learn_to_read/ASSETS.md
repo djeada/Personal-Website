@@ -12,3 +12,5 @@
 All pictures come from one illustration family on purpose, so cards keep the same size and style. Add a new word by naming its picture in `content.js` (and in `fetch_pictures.py` if it is new), then run both scripts. The audio script records only clips whose text changed and checks each clip with Whisper.
 
 The game plays clips through the Web Audio API (one shared context, unlocked by the first tap) and skips any clip that is not ready within 1.5 seconds, so blocked or slow audio never holds up a task.
+
+The German and Arabic pages and everything under `worksheets/` (letter sheets, name tracing, little books) are built from `index.html`, `strings.js` and `content.js`. After changing any of them, or `scripts/phonics/pages.json`, run `node scripts/phonics/build_pages.mjs`. Do not edit `de/`, `ar/` or `worksheets/` by hand.

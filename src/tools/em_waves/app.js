@@ -624,7 +624,7 @@
         ctx.lineWidth = 1;
         ctx.fillRect(R.x + 4, R.y + 4, R.w - 8, R.h - 8);
         ctx.strokeRect(R.x + 4, R.y + 4, R.w - 8, R.h - 8);
-        text(ctx, "at the probe, facing the source", cx, R.y + 20, {
+        text(ctx, R.w < 190 ? "at the probe" : "at the probe, facing the source", cx, R.y + 20, {
             color: pal.textMuted,
             size: 11,
             align: "center"

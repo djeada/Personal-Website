@@ -1,0 +1,41 @@
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Produkt:
+    nazwa: str
+    cena: float
+    ilosc: int
+
+    def wartosc(self):
+        return self.cena * self.ilosc
+
+
+@dataclass
+class Koszyk:
+    produkty: list = field(default_factory=list)
+
+    def dodaj(self, produkt):
+        for p in self.produkty:
+            if p.nazwa == produkt.nazwa:
+                p.ilosc += produkt.ilosc
+                return
+        self.produkty.append(produkt)
+
+    def suma(self):
+        return sum(p.wartosc() for p in self.produkty)
+
+    def wypisz_paragon(self):
+        for p in self.produkty:
+            print(f"{p.nazwa:<10} {p.ilosc:>3} x {p.cena:>7.2f} = {p.wartosc():>8.2f}")
+        print("-" * 35)
+        print(f"Razem: {self.suma():.2f}")
+
+
+if __name__ == "__main__":
+    koszyk = Koszyk()
+    n = int(input())
+    for _ in range(n):
+        nazwa, cena, ilosc = input().split()
+        koszyk.dodaj(Produkt(nazwa, float(cena), int(ilosc)))
+    koszyk.wypisz_paragon()

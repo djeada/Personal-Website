@@ -6,7 +6,7 @@ This guide covers the shared foundation for the optics tools: `core.js` (numeric
 
 Copy `src/tools/fresnel/index.html` into `src/tools/<tool>/index.html` and keep these parts verbatim, changing only the text:
 
-- `<head>`: the adsbygoogle `<script async>` (first line), `<title>`, meta description and keywords, icon, font preconnects, the stylesheets **in this order**: `../../resources/style.css`, `../shared/base.css`, `../shared/simulation.css`, `style.css`, `../shared/array-visualizer-theme.css`, `../shared/optics-lab-theme.css`, `../shared/grimoire.css` (always last), then the viewport meta, the canonical link `https://adamdjellouli.com/tools/<tool>/` and the JSON-LD `structured-data` block.
+- `<head>`: `<script src="../shared/optics/early.js"></script>` (first line, before the ads), the adsbygoogle `<script async>`, `<title>`, meta description and keywords, icon, font preconnects, the stylesheets **in this order**: `../../resources/style.css`, `../shared/base.css`, `../shared/simulation.css`, `style.css`, `../shared/array-visualizer-theme.css`, `../shared/optics-lab-theme.css`, `../shared/grimoire.css` (always last), then the viewport meta, the canonical link `https://adamdjellouli.com/tools/<tool>/` and the JSON-LD `structured-data` block.
 - `<body class="tool-page tool-simulation tool-array-visualizer tool-optics-lab">`, the whole `<nav>` (including `#dark-mode-button` and the Google CSE), and the whole `<footer>`, which contains the copyright script and `<script src="/app.js">`. `/app.js` adds `body.dark-mode` from the cookie and runs the theme toggle.
 - Do not use a `<nav>` element inside `<main>` (e.g. for related-tool links): the site-wide `nav` styles apply to it and break layout. Use `<section class="optics-related">` or `<div role="navigation">`.
 - `<main class="tool-main">` → `header.tool-header`, `.stats-bar`, then `section.tool-content` with `aside.options-sidebar` (controls) and `div.canvas-area` (plots), then `.help-box` and the teaching and explanation sections.
@@ -153,3 +153,14 @@ Copy it from `interference/index.html`. Four to six `<li>` steps, each with an `
 ### `.optics-idea`
 
 The first block after the "What is going on" heading: two or three short paragraphs in plain words, no formulas, and one `.idea-trap` paragraph with the most common mistake. The formal objectives, model, exercises, limits and references follow.
+
+## Embeds, "Use in class" and worksheets
+
+All of this comes from the shared files. A tool only needs the `early.js` line in its head, one `OpticsUI.urlState({get, set})` call, and `.stats-bar` and `.tool-content` as direct children of `<main>`.
+
+- **`?embed=1`** hides the navigation, footer, header, tour and explanations, and adds a title bar with an "Open full page" link that carries the current setup. `early.js` must run before the ads tag: it adds a content policy that stops scripts from other sites, so an embed shows no ads. The canonical link stays the full page. Don't test for an empty `location.search` to find out whether a setup was given; use the return value of `url.load()`, because `embed=1` can stand alone.
+- **"Use in class"** is added by `lab.js` below `.tool-content`. It holds the link to the current setup and the iframe code, both refreshed by the `optics:state` event of `ui.js`. Hide new page chrome in the `html.optics-embed` rules of `lab.css`.
+- **The hub** is `src/tools/optics/index.html`. A new tool needs an entry there, in the order of the tools page, and a picture: `node tests/optics/make-hub-pictures.js <tool>` with the site on port 8000.
+- **Worksheets** are `src/tools/optics/worksheets/<tool>.html` with the key in `<tool>_answers.html`. A setup link has `data-setup="A"` and the full state in its address. Numbers a student sets are marked `data-given="id"`, expected results `data-answer="id"`. `tests/optics/worksheet-answers.js` computes both from the setup links with the tools' own models, and `tests/optics/worksheets.test.js` fails when a page shows anything else. List a new worksheet in `WORKSHEETS` in `lab.js`, in the hub, and in the two test files. Words in “curly quotes” in the steps must be labels that exist in the tool. Each worksheet prints on two A4 pages. `src/tools/optics/worksheet.js` keeps typed answers when the tab is reloaded and prints long ones in full.
+- **Phones**: `early.js` puts the tour right under the first drawing at 620 px and below, so that the simulation is on the first screen, and the bar at the bottom has a "Tour" button. The first `.optics-panel` with a canvas is the one it uses.
+- `tests/optics-class.spec.js` checks embeds, copied links, the hub and the worksheets for all tools.

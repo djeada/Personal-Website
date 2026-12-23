@@ -1,0 +1,33 @@
+def odszyfruj(slowo, klucz):
+    wynik = ""
+    for litera in slowo:
+        numer = (ord(litera) - ord("A") - klucz) % 26
+        wynik += chr(ord("A") + numer)
+    return wynik
+
+
+slowa = []
+with open("szyfr.txt", encoding="utf-8") as plik:
+    for wiersz in plik:
+        slowo, klucz = wiersz.split()
+        slowa.append(odszyfruj(slowo, int(klucz)))
+
+palindromy = sum(1 for slowo in slowa if slowo == slowo[::-1])
+
+najdluzsze = slowa[0]
+for slowo in slowa:
+    if len(slowo) > len(najdluzsze):
+        najdluzsze = slowo
+
+grupy = {}
+for slowo in slowa:
+    litery = "".join(sorted(slowo))
+    grupy[litery] = grupy.get(litery, 0) + 1
+ile_grup = sum(1 for ile in grupy.values() if ile > 1)
+
+with open("odszyfrowane.txt", "w", encoding="utf-8") as plik:
+    for slowo in slowa:
+        plik.write(slowo + "\n")
+
+with open("wyniki.txt", "w", encoding="utf-8") as plik:
+    plik.write(f"{palindromy}\n{najdluzsze}\n{ile_grup}\n")

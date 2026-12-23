@@ -1,0 +1,37 @@
+import shutil
+from pathlib import Path
+
+
+def przenies_pliki_csv(zrodlo, cel):
+    """Przenosi pliki .csv z folderu zrodlo i jego podfolderów do folderu cel.
+
+    Zwraca posortowane dawne ścieżki przeniesionych plików (względem folderu zrodlo).
+    """
+    baza = Path(zrodlo)
+    folder_docelowy = Path(cel)
+    folder_docelowy.mkdir(parents=True, exist_ok=True)
+
+    pliki_csv = [
+        sciezka
+        for sciezka in baza.rglob("*")
+        if sciezka.is_file() and sciezka.suffix.lower() == ".csv"
+    ]
+    przeniesione = []
+    for sciezka in pliki_csv:
+        shutil.move(str(sciezka), str(folder_docelowy / sciezka.name))
+        przeniesione.append(sciezka.relative_to(baza).as_posix())
+    return sorted(przeniesione)
+
+
+if __name__ == "__main__":
+    zrodlo = input()
+    cel = input()
+
+    if not Path(zrodlo).is_dir():
+        print("Folder nie istnieje.")
+    else:
+        przeniesione = przenies_pliki_csv(zrodlo, cel)
+        if przeniesione:
+            print("\n".join(przeniesione))
+        else:
+            print("Brak plików.")

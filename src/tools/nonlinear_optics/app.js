@@ -842,7 +842,10 @@
             const straight = Math.abs(y1 - y0) < 0.02 * (x1 - x0) ? 12 : 0;
             drawArrow(ctx, tail[0], tail[1] + straight, tip[0], tip[1] + straight, TH.text, 2.5);
             const eta = now[0] * now[0] + now[1] * now[1];
-            label(`Sum so far: ${eta < 1e-20 ? "0 %" : fmtPct(eta)} of the pump intensity`, narrow ? B.x : B.x - 6, B.y + B.h + 24, TH.text);
+            const sum = `Sum so far: ${eta < 1e-20 ? "0 %" : fmtPct(eta)}`,
+                sumX = narrow ? B.x : B.x - 6;
+            const fullSum = `${sum} of the pump intensity`;
+            label(sumX + ctx.measureText(fullSum).width > w ? sum : fullSum, sumX, B.y + B.h + 24, TH.text);
 
 
             const xf = A.x + A.w * f;

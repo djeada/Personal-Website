@@ -4,6 +4,9 @@
     const Rules = window.DDDRules;
     const Srs = window.DDDSrs;
     const Sentences = window.DDDSentences;
+    const Lookup = window.DDDLookup;
+    const Daily = window.DDDDaily;
+    const Lists = window.DDDLists;
     const $ = (id) => document.getElementById(id);
 
     const GENDERS = ["m", "f", "n"];
@@ -54,6 +57,12 @@
             words: 20,
             wait: true,
             sentences: true
+        },
+        daily: {
+            name: "Daily ten",
+            words: Daily.SIZE,
+            wait: true,
+            daily: true
         }
     };
     const PACES = {
@@ -82,6 +91,7 @@
     const DROP_SPEED = 7;
     const BONUS_EVERY = 7;
     const STORE_KEY = "ddd:v2";
+    const PAGE_URL = "https://adamdjellouli.com/tools/der_die_das/";
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const coarse = window.matchMedia("(pointer: coarse)");
 
@@ -123,16 +133,26 @@
             articleType: "definite",
             grammaticalCase: "all"
         }, saved.settings || {}),
-        progress: Object.assign(Srs.blank(), saved.progress || {}),
-        sentenceProgress: Object.assign(Srs.blank(), saved.sentenceProgress || {}),
-        best: saved.best || {},
-        totals: Object.assign({
-            games: 0,
-            answers: 0,
-            right: 0,
-            bestStreak: 0
-        }, saved.totals || {})
+        ...results(saved)
     };
+    let storeFailed = false;
+
+    // Everything a player has earned, taken from this browser, another tab or an imported file. Damaged parts start empty.
+    function results(data) {
+        const numbers = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([, value]) => Number.isFinite(value)));
+        return {
+            progress: Srs.clean(data.progress),
+            sentenceProgress: Srs.clean(data.sentenceProgress),
+            best: numbers(data.best),
+            totals: Object.assign({
+                games: 0,
+                answers: 0,
+                right: 0,
+                bestStreak: 0
+            }, numbers(data.totals)),
+            daily: Daily.clean(data.daily)
+        };
+    }
 
     function persist() {
         try {
@@ -142,30 +162,49 @@
                 progress: state.progress,
                 sentenceProgress: state.sentenceProgress,
                 best: state.best,
-                totals: state.totals
+                totals: state.totals,
+                daily: state.daily
             }));
+            storeFailed = false;
         } catch (error) {
-
+            if (!storeFailed) ToolShared.showToast("This browser is not saving your progress. Its storage is full or blocked.", "error");
+            storeFailed = true;
         }
+    }
+
+    // Another tab saved: take over its results, or this tab would overwrite them with older ones.
+    function syncFromStore() {
+        const data = readStore();
+        if (!data) return;
+        Object.assign(state, results(data));
+        if (!entries.length) return;
+        if (game && game.mode.daily && Daily.answers(state.daily, game.date).length !== game.answers) {
+            if (game.status !== "over") ToolShared.showToast("You went on with today's ten in another tab.");
+            leaveDaily();
+        }
+        renderProgress();
+        refreshDay();
     }
 
 
     let entries = [];
     let byId = new Map();
     let rules = null;
+    let lookup = null;
 
     function parseWords(data) {
         entries = data.words.map((row, rank) => {
             const [word, articles, plural, meaning, level, extra = {}] = row;
+            const id = `${word}|${articles}`;
             return {
-                id: `${word}|${articles}`,
+                id,
                 word,
                 articles,
                 genders: articles.split(""),
                 variants: (extra.v || "").split("").filter(Boolean),
                 variantNote: extra.vn || "",
                 plural,
-                meaning,
+                meaning: Lists.meaning(id, meaning),
                 level,
                 homograph: Boolean(extra.d),
                 inf: Boolean(extra.i),
@@ -174,6 +213,7 @@
         });
         byId = new Map(entries.map((entry) => [entry.id, entry]));
         rules = Rules.create(entries);
+        lookup = Lookup.create(entries, rules);
     }
 
     function judge(entry, gender) {
@@ -730,7 +770,7 @@
             due: due.map(([entry]) => entry),
             fresh,
             seen: seen.map(([entry]) => entry),
-            fixed: options.words ? Srs.shuffle(options.words) : null
+            fixed: options.words && !options.adaptive ? Srs.shuffle(options.words) : null
         };
     }
 
@@ -738,17 +778,23 @@
         const modeKey = MODES[options.mode || state.settings.mode] ? options.mode || state.settings.mode : "classic";
         const mode = MODES[modeKey];
         const sentencePool = mode.sentences ? options.sentences || Sentences.pool(state.settings.articleType, state.settings.grammaticalCase) : [];
-        const pools = mode.sentences ? {
+        const today = Daily.dateKey();
+        const dailyWords = mode.daily ? Daily.pick(entries, today) : [];
+        const pools = mode.daily ? {
+            pool: dailyWords,
+            fixed: dailyWords.slice()
+        } : mode.sentences ? {
             pool: sentencePool,
             fixed: Sentences.deck(sentencePool)
         } : buildPool(options);
         if (!pools.pool.length) return null;
-        return {
+        const fresh = {
             key: modeKey,
             mode,
             label: options.label || mode.name,
             source: options.source || "",
-            bestKey: scoreKey(modeKey),
+            bestKey: mode.daily ? "" : scoreKey(modeKey),
+            date: mode.daily ? today : "",
             articleType: state.settings.articleType,
             pools,
             status: "playing",
@@ -782,6 +828,32 @@
             pausedAt: 0,
             started: Date.now()
         };
+        if (mode.daily) restoreDaily(fresh);
+        return fresh;
+    }
+
+    function restoreDaily(g) {
+        Daily.answers(state.daily, g.date).forEach((answer) => {
+            const entry = g.pools.fixed.shift();
+            g.answers += 1;
+            g.spawned += 1;
+            g.unique.add(entry.id);
+            g.right += answer.correct ? 1 : 0;
+            g.streak = answer.correct ? g.streak + 1 : 0;
+            g.bestStreak = Math.max(g.bestStreak, g.streak);
+            g.history.push({
+                entry,
+                chosen: answer.gender,
+                correct: answer.correct,
+                verdict: answer.correct ? "right" : "wrong",
+                source: "daily"
+            });
+            if (!answer.correct) g.missed.set(entry.id, {
+                entry,
+                chosen: answer.gender
+            });
+        });
+        g.score = g.right;
     }
 
     function fallTime() {
@@ -817,6 +889,13 @@
             return null;
         };
 
+        if (g.mode.daily) {
+            const entry = pools.fixed.shift();
+            return entry ? {
+                entry,
+                source: "daily"
+            } : null;
+        }
         if (pools.fixed) {
             const entry = take(pools.fixed, pools.fixed.length);
             return entry ? {
@@ -989,6 +1068,7 @@
         g.answers += 1;
         state.totals.answers += 1;
         Srs.record(state.progress, entry.id, correct, day);
+        if (g.mode.daily) Daily.record(state.daily, g.date, gender, correct);
         g.history.push({
             entry,
             chosen: gender,
@@ -1004,7 +1084,7 @@
             g.streak += 1;
             g.bestStreak = Math.max(g.bestStreak, g.streak);
             const speedBonus = word.answeredAt === null ? 0 : Math.round(10 * (1 - Math.min(1, word.answeredAt)));
-            const points = (10 + speedBonus) * multiplier(g.streak);
+            const points = g.mode.daily ? 1 : (10 + speedBonus) * multiplier(g.streak);
             g.score += points;
             g.flash = {
                 lane,
@@ -1031,7 +1111,7 @@
             if (state.settings.speak) Speech.say(phrase(entry, gender));
             updateHud();
             persist();
-            if (state.settings.bonus && g.sinceBonus >= BONUS_EVERY && entry.plural && entry.plural !== "-") {
+            if (state.settings.bonus && !g.mode.daily && g.sinceBonus >= BONUS_EVERY && entry.plural && entry.plural !== "-") {
                 g.sinceBonus = 0;
                 openBonus(entry);
             }
@@ -1066,7 +1146,7 @@
             chosen: gender
         };
         g.missed.set(entry.id, record);
-        g.retry.push({
+        if (!g.mode.daily) g.retry.push({
             entry,
             at: g.spawned + 3 + Math.floor(Math.random() * 3)
         });
@@ -1352,7 +1432,7 @@
         });
     }
 
-    function pauseGame(reason) {
+    function pauseGame(reason, keepFocus) {
         if (!game || (game.status !== "playing" && game.status !== "frozen")) return;
         game.pausedFrom = game.status;
         game.pausedAt = performance.now();
@@ -1360,7 +1440,7 @@
         $("pauseText").textContent = reason || `${game.label} · score ${game.score}. Your game waits here.`;
         els.pause.hidden = false;
         $("sentencePanel").inert = true;
-        $("resumeButton").focus({
+        if (!keepFocus) $("resumeButton").focus({
             preventScroll: true
         });
         updateHud();
@@ -1392,6 +1472,11 @@
         if (!fresh) return;
         game = fresh;
         game.options = options;
+        $("game").classList.remove("is-setup");
+        if (game.mode.daily && Daily.status(state.daily, game.date).done) {
+            showDailyResult();
+            return;
+        }
         els.start.hidden = true;
         els.over.hidden = true;
         els.pause.hidden = true;
@@ -1405,8 +1490,8 @@
         $("lastWord").hidden = sentences;
         $("keyHints").hidden = sentences;
         $("sentenceKeyHints").hidden = !sentences;
-        $("hudLevelLabel").textContent = sentences ? "Sentence" : "Level";
-        $("hudLevelBar").parentElement.hidden = sentences;
+        $("hudLevelLabel").textContent = sentences ? "Sentence" : game.mode.daily ? "Word" : "Level";
+        $("hudLevelBar").parentElement.hidden = sentences || Boolean(game.mode.daily);
         resize();
         $("hudLivesBox").hidden = sentences;
         $("hudTimeBox").hidden = !game.mode.clock;
@@ -1425,6 +1510,21 @@
         });
         lastFrame = performance.now();
         if (!rafId) rafId = window.requestAnimationFrame(loop);
+    }
+
+    function showDailyResult() {
+        game.status = "over";
+        els.start.hidden = true;
+        $("hudLevelLabel").textContent = "Word";
+        $("hudLevelBar").parentElement.hidden = true;
+        $("hudLivesBox").hidden = false;
+        $("hudTimeBox").hidden = true;
+        $("lastWord").hidden = true;
+        $("keyHints").hidden = true;
+        $("sentenceKeyHints").hidden = true;
+        resetLast();
+        showOver("done", 0, false);
+        scrollToGame();
     }
 
     function endGame(reason) {
@@ -1447,25 +1547,62 @@
         if (isBest) state.best[bestKey] = g.score;
         persist();
         if (reason !== "quit") Sound.over();
+        showOver(reason, previous, isBest);
+    }
 
+    function dailyNote(g, daily) {
+        const run = `Streak: ${Daily.days(Daily.streak(state.daily, g.date))}.`;
+        if (g.date !== Daily.dateKey()) return daily.done ? `${run} Midnight has passed and today's ten are ready.` : "Midnight has passed, so this set is closed. Today's ten are ready.";
+        if (daily.done) return `${run} Ten new nouns after midnight.`;
+        if (!daily.answered) return "Nothing answered yet. Today's ten stay open until midnight.";
+        return storeFailed ? "This browser cannot save your answers, so finish the ten before you leave this page." : "Your answers are kept. Finish the ten before midnight to score.";
+    }
+
+    function openSetup() {
+        els.over.hidden = true;
+        els.pause.hidden = true;
+        els.start.hidden = false;
+        $("game").classList.add("is-setup");
+        els.stage.classList.remove("is-playing");
+        els.stage.classList.add("is-static");
+        renderSummary();
+        renderModeBests();
+    }
+
+    // The saved answers changed underneath today's run, so what is on screen no longer matches them.
+    function leaveDaily() {
+        if (!game || !game.mode.daily || !els.start.hidden) return;
+        game = null;
+        openSetup();
+        resetLast();
+        renderRecap();
+        updateHud();
+        draw(performance.now());
+    }
+
+    function showOver(reason, previous, isBest, again) {
+        const g = game;
+        const bestKey = g.options && (g.options.words || g.options.sentences) ? "" : g.bestKey;
+        const daily = g.mode.daily ? Daily.status(state.daily, g.date) : null;
         const reasons = {
             lives: "Out of lives",
             time: "Time's up",
-            done: g.mode.sentences ? "Round complete" : g.mode.wait || g.options.words ? "Practice complete" : "Every word played",
-            quit: "Game ended"
+            done: daily ? g.date : g.mode.sentences ? "Round complete" : g.mode.wait || g.options.words ? "Practice complete" : "Every word played",
+            quit: daily && !daily.done ? `${daily.answered} of ${Daily.SIZE} answered` : "Game ended"
         };
         $("overReason").textContent = `${g.label} · ${reasons[reason] || "Game over"}`;
-        $("overTitle").textContent = String(g.score);
+        $("overTitle").textContent = daily ? `${g.right}/${daily.done ? Daily.SIZE : daily.answered || Daily.SIZE}` : String(g.score);
         const best = $("overBest");
         best.className = "ddd-over-best" + (isBest ? " is-new" : "");
-        best.textContent = !bestKey ? "Points this round" : isBest ? (previous ? `New best, up from ${previous}` : "Your first score on this setting") : `Best ${previous}`;
+        if (daily) best.textContent = dailyNote(g, daily);
+        else best.textContent = !bestKey ? "Points this round" : isBest ? (previous ? `New best, up from ${previous}` : "Your first score on this setting") : `Best ${previous}`;
         const accuracy = g.answers ? Math.round((g.right / g.answers) * 100) : 0;
         const newWords = g.history.filter((h) => h.source === "new" && h.correct).length;
         fillStats($("overStats"), [
             ["Accuracy", g.answers ? `${accuracy}%` : "–"],
             [g.mode.sentences ? "Sentences" : "Words", String(g.unique.size)],
             ["Best streak", String(g.bestStreak)],
-            [g.mode.sentences ? "Cases" : g.mode.ramp ? "Level" : "New words", g.mode.sentences ? String(new Set(g.history.map((row) => row.entry.case)).size) : g.mode.ramp ? String(g.level) : String(newWords)]
+            daily ? ["Days played", String(Daily.played(state.daily))] : [g.mode.sentences ? "Cases" : g.mode.ramp ? "Level" : "New words", g.mode.sentences ? String(new Set(g.history.map((row) => row.entry.case)).size) : g.mode.ramp ? String(g.level) : String(newWords)]
         ]);
         const missed = $("overMissed");
         missed.innerHTML = "";
@@ -1489,17 +1626,26 @@
             });
             missed.append(heading, ul);
         }
-        $("mistakesButton").hidden = !list.length;
+        $("mistakesButton").hidden = !list.length || Boolean(daily && !daily.done);
+        const finished = Boolean(daily && daily.done);
+        $("dailyShare").hidden = !finished;
+        $("shareButton").hidden = !finished;
+        $("shareText").textContent = finished ? Daily.shareText(state.daily, g.date, `${PAGE_URL}?daily=1`) : "";
+        const newDay = Boolean(daily && g.date !== Daily.dateKey());
+        $("againButton").hidden = finished && !newDay;
+        $("againButton").textContent = newDay ? "Play today's ten" : !daily ? "Play again" : daily.answered ? "Continue" : "Start";
+        $("setupButton").textContent = daily ? "Play another mode" : "Change settings";
         els.over.hidden = false;
         els.stage.classList.add("is-static");
-        renderRecap();
         renderProgress();
         renderModeBests();
+        updateHud();
+        if (again) return;
+        renderRecap();
         window.setTimeout(() => $("overTitle").focus({
             preventScroll: true
         }), 30);
         announce(`${reasons[reason] || "Game over"}. Score ${g.score}.`);
-        updateHud();
     }
 
     function loop(now) {
@@ -1569,9 +1715,9 @@
             lives.setAttribute("aria-label", "No limit");
         }
         $("hudStreak").textContent = g ? String(g.streak) : "0";
-        const mult = g ? multiplier(g.streak) : 1;
+        const mult = g && !g.mode.daily ? multiplier(g.streak) : 1;
         $("hudMult").textContent = mult > 1 ? `x${mult}` : "";
-        $("hudLevel").textContent = g ? String(g.mode.sentences ? g.unique.size : g.level) : "1";
+        $("hudLevel").textContent = g ? String(g.mode.sentences || g.mode.daily ? Math.max(1, g.unique.size) : g.level) : "1";
         $("hudLevelBar").style.width = g && g.mode.ramp ? `${(g.levelProgress / WORDS_PER_LEVEL) * 100}%` : "0";
         $("hudAccuracy").textContent = g && g.answers ? `${Math.round((g.right / g.answers) * 100)}%` : "–";
         updateClock();
@@ -1597,6 +1743,15 @@
     }
 
     let lastSpoken = "";
+
+    function explainWord(entry) {
+        const notes = [rules.explain(entry).text];
+        if (entry.variants.length) {
+            const variant = entry.variants.map((g) => ARTICLE[g]).join(", ");
+            notes.push(`Standard German says ${ARTICLE[entry.genders[0]]}; ${variant} is also used (${entry.variantNote}).`);
+        }
+        return notes.join(" ");
+    }
 
     function showLast(entry, chosen, verdict) {
         $("lastEmpty").hidden = true;
@@ -1630,12 +1785,7 @@
         meaning.textContent = entry.meaning;
         answer.append(sep, meaning);
 
-        const notes = [rules.explain(entry).text];
-        if (entry.variants.length) {
-            const variant = entry.variants.map((g) => ARTICLE[g]).join(", ");
-            notes.push(`Standard German says ${ARTICLE[entry.genders[0]]}; ${variant} is also used (${entry.variantNote}).`);
-        }
-        $("lastRule").textContent = notes.join(" ");
+        $("lastRule").textContent = explainWord(entry);
         lastSpoken = phrase(entry, gender);
         $("speakButton").hidden = !speechReady;
     }
@@ -1702,9 +1852,21 @@
         $("optBonus").checked = s.bonus;
         $("optSpeak").checked = s.speak;
         $("optPatterns").checked = s.patterns;
-        els.soundButton.setAttribute("aria-pressed", String(s.sound));
+        renderSound();
         renderSummary();
         renderModeBests();
+    }
+
+    function renderSound() {
+        els.soundButton.setAttribute("aria-pressed", String(state.settings.sound));
+        $("optSound").checked = state.settings.sound;
+    }
+
+    function setSound(on) {
+        state.settings.sound = on;
+        renderSound();
+        if (on) Sound.unlock();
+        persist();
     }
 
     function segmented(container, name, options, current, onChange) {
@@ -1727,9 +1889,22 @@
     function renderSummary() {
         if (!entries.length) return;
         const sentences = state.settings.mode === "sentences";
+        const daily = state.settings.mode === "daily";
         $("nounSettings").hidden = sentences;
+        $("nounSettings").classList.toggle("is-daily", daily);
         $("sentenceSettings").hidden = !sentences;
         els.startButton.textContent = sentences ? "Start sentences" : "Start game";
+        if (daily) {
+            const today = Daily.dateKey();
+            const now = Daily.status(state.daily, today);
+            const run = Daily.streak(state.daily, today);
+            els.startButton.textContent = now.done ? "See today's result" : now.answered ? "Continue today's ten" : "Start today's ten";
+            const parts = now.done ? [`You scored ${now.right} of ${Daily.SIZE} today. Ten new nouns come after midnight.`] :
+                now.answered ? [`You have answered ${now.answered} of ${Daily.SIZE}. Your answers so far count.`] : ["Ten nouns, some easy and some harder, the same for everyone today. Your first answer to each one counts."];
+            if (run) parts.push(`Streak: ${Daily.days(run)}.`);
+            $("startSummary").textContent = parts.join(" ");
+            return;
+        }
         if (sentences) {
             const pool = Sentences.pool(state.settings.articleType, state.settings.grammaticalCase);
             const scope = state.settings.grammaticalCase === "all" ? "all four cases" : Sentences.CASES[state.settings.grammaticalCase].toLowerCase();
@@ -1771,6 +1946,11 @@
             const best = bestFor(node.dataset.best);
             node.textContent = best ? `Best ${best}` : "No score yet";
         });
+        const today = Daily.dateKey();
+        const daily = Daily.status(state.daily, today);
+        const run = Daily.streak(state.daily, today);
+        const streak = run ? `, streak ${run}` : "";
+        $("dailyBest").textContent = (daily.done ? `Today ${daily.right}/${Daily.SIZE}` : daily.answered ? `${daily.answered} of ${Daily.SIZE} answered` : "Not played today") + streak;
     }
 
 
@@ -1982,48 +2162,9 @@
         $("replayMistakes").disabled = !Srs.weakest(entries, state.progress, 1).length;
     }
 
-    function renderRules() {
-        const view = $("rulesView");
-        view.innerHTML = "";
-        const all = rules.rules();
-        const groups = rules.groups();
-        GENDERS.slice().sort((a, b) => "fnm".indexOf(a) - "fnm".indexOf(b)).forEach((gender) => {
-            const column = document.createElement("section");
-            column.className = `ddd-rule-group ddd-a-${gender}`;
-            const heading = document.createElement("h3");
-            heading.lang = "de";
-            heading.textContent = ARTICLE[gender];
-            const small = document.createElement("small");
-            small.textContent = GENDER_NAME[gender];
-            heading.appendChild(small);
-            column.appendChild(heading);
-
-            const items = all.filter((rule) => rule.gender === gender).map((rule) => ({
-                id: rule.suffix,
-                name: `-${rule.suffix}`,
-                share: `${Rules.percent(rule.share)} of ${rule.total}`,
-                words: rule.words,
-                exceptions: rule.exceptions
-            }));
-            groups.filter((group) => group.gender === gender && group.entries.length).forEach((group) => items.push({
-                id: group.id,
-                name: group.title,
-                share: `${group.entries.length} nouns`,
-                words: group.entries,
-                exceptions: []
-            }));
-            if (gender === "n") {
-                const inf = rules.wordsForRule("infinitive");
-                if (inf.length) items.push({
-                    id: "infinitive",
-                    name: "Verbs used as nouns",
-                    share: "always",
-                    words: inf,
-                    exceptions: []
-                });
-            }
-            items.forEach((item) => column.appendChild(ruleRow(item, gender)));
-            view.appendChild(column);
+    function enableRules() {
+        document.querySelectorAll("#rulesView [data-rule]").forEach((button) => {
+            button.disabled = false;
         });
     }
 
@@ -2031,51 +2172,216 @@
         return list.slice().sort((a, b) => a.level - b.level || a.rank - b.rank);
     }
 
-    function ruleRow(item, gender) {
-        const row = document.createElement("div");
-        row.className = "ddd-rule";
-        const head = document.createElement("div");
-        head.className = "ddd-rule-head";
-        const name = document.createElement("span");
-        name.className = "ddd-rule-name";
-        name.textContent = item.name;
-        const share = document.createElement("span");
-        share.className = "ddd-rule-share";
-        share.textContent = item.share;
-        const go = document.createElement("button");
-        go.type = "button";
-        go.className = "la-link ddd-rule-go";
-        go.textContent = "Practise";
-        go.setAttribute("aria-label", `Practise ${item.name}`);
-        go.addEventListener("click", () => {
-            const words = Srs.shuffle(byLevel(item.words).slice(0, 40)).slice(0, 16).concat(byLevel(item.exceptions).slice(0, 4));
-            startGame({
-                mode: "practice",
-                words,
-                source: "rule",
-                label: `Practice ${item.name}`
-            });
+    function practiseList(id) {
+        const list = Lists.byId(id);
+        if (!list) return;
+        const words = Lists.words(list, entries, rules, lookup.second);
+        startGame({
+            mode: "practice",
+            // A noun with two genders is only a fair question when its meaning is on the card.
+            words: byLevel(list.pairs ? words.map((entry) => Object.assign({}, entry, {
+                homograph: true
+            })) : words),
+            adaptive: true,
+            label: `Practice ${list.name}`
         });
-        head.append(name, share, go);
-        const examples = document.createElement("p");
-        examples.className = "ddd-rule-examples";
-        examples.lang = "de";
-        byLevel(item.words).slice(0, 4).forEach((entry, i) => {
-            if (i) examples.append(", ");
-            examples.append(articleNode(gender), ` ${entry.word}`);
+    }
+
+    function practiseRule(id) {
+        const rule = rules.rules().find((item) => item.suffix === id);
+        const group = rules.groups().find((item) => item.id === id);
+        const words = rule ? rule.words : rules.wordsForRule(id);
+        const exceptions = rule ? rule.exceptions : [];
+        startGame({
+            mode: "practice",
+            words: Srs.shuffle(byLevel(words).slice(0, 40)).slice(0, 16).concat(byLevel(exceptions).slice(0, 4)),
+            source: "rule",
+            label: `Practice ${rule ? `-${id}` : group ? group.title : "verbs used as nouns"}`
         });
-        if (item.exceptions.length) {
-            const except = document.createElement("span");
-            except.className = "ddd-except";
-            except.append("but ");
-            byLevel(item.exceptions).slice(0, 3).forEach((entry, i) => {
-                if (i) except.append(", ");
-                except.append(articleNode(entry.genders[0]), ` ${entry.word}`);
+    }
+
+
+    async function copyText(text, done) {
+        try {
+            await navigator.clipboard.writeText(text);
+            ToolShared.showToast(done, "success");
+        } catch (error) {
+            const focused = document.activeElement;
+            const box = document.createElement("textarea");
+            box.value = text;
+            box.className = "la-sr";
+            document.body.appendChild(box);
+            box.select();
+            const copied = document.execCommand("copy");
+            box.remove();
+            if (focused) focused.focus({
+                preventScroll: true
             });
-            examples.appendChild(except);
+            ToolShared.showToast(copied ? done : "Copying is blocked here. Select the text and copy it.", copied ? "success" : "error");
         }
-        row.append(head, examples);
-        return row;
+    }
+
+    function textNode(tag, className, text, lang) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (lang) node.lang = lang;
+        node.textContent = text;
+        return node;
+    }
+
+    function linkButton(text, onClick, lang) {
+        const button = textNode("button", "la-link", text, lang);
+        button.type = "button";
+        button.addEventListener("click", onClick);
+        return button;
+    }
+
+    function listLink(rule, href) {
+        const link = textNode("a", "la-link", rule.suffix ? `All nouns in -${rule.suffix}` : "See the whole list");
+        link.href = href;
+        return link;
+    }
+
+    function lookupCard(entry) {
+        const card = document.createElement("div");
+        card.className = "ddd-lookup-card";
+        const answer = document.createElement("p");
+        answer.className = "ddd-lookup-answer";
+        answer.lang = "de";
+        answer.tabIndex = -1;
+        entry.genders.forEach((gender, i) => {
+            if (i) answer.append(textNode("span", "ddd-lookup-or", " or ", "en"));
+            answer.append(articleNode(gender));
+        });
+        answer.append(` ${entry.word}`);
+        const facts = document.createElement("p");
+        facts.className = "ddd-lookup-facts";
+        facts.append(textNode("span", "", entry.meaning));
+        const plural = pluralText(entry);
+        if (plural === "no plural") facts.append(textNode("span", "", "No plural"));
+        else if (plural) {
+            const box = textNode("span", "", "Plural: ");
+            box.append(textNode("span", "", plural, "de"));
+            facts.append(box);
+        }
+        const rule = rules.explain(entry);
+        const notes = textNode("p", "ddd-lookup-rule", explainWord(entry));
+        const actions = document.createElement("p");
+        actions.className = "ddd-lookup-actions";
+        if (speechReady) actions.append(linkButton("Hear it", () => Speech.say(phrase(entry))));
+        if (rule.kind === "suffix") actions.append(linkButton(`Practise -${rule.rule.suffix}`, () => practiseRule(rule.rule.suffix)));
+        if (rule.kind === "group") actions.append(linkButton(`Practise ${rule.group.title.toLowerCase()}`, () => practiseRule(rule.group.id)));
+        const about = rule.rule || rule.group || {};
+        const list = rule.kind === "infinitive" ? Lists.link("infinitive") : Lists.link(about.suffix || about.id);
+        if (list) actions.append(listLink(about, list));
+        card.append(answer, facts, notes);
+        if (actions.childNodes.length) card.append(actions);
+        return card;
+    }
+
+    function guessText(result) {
+        const guess = result.guess;
+        if (!guess) return "";
+        if (guess.kind === "compound") return `If it is a compound that ends in ${guess.head.word}, it is ${ARTICLE[guess.gender]}, like ${phrase(guess.head)}.`;
+        return `A guess from its ending: nouns in -${guess.rule.suffix} are ${ARTICLE[guess.gender]} in ${Rules.percent(guess.rule.share)} of ${guess.rule.total} cases here.`;
+    }
+
+    function setWordInUrl(word) {
+        const url = new URL(window.location.href);
+        if (word) url.searchParams.set("wort", word);
+        else url.searchParams.delete("wort");
+        if (url.href === window.location.href) return;
+        window.history.replaceState(null, "", url);
+    }
+
+    let statusTimer = 0;
+
+    // While someone types, a screen reader hears the answer once they pause, not after every letter.
+    function sayLookup(text, wait) {
+        window.clearTimeout(statusTimer);
+        $("lookupStatus").textContent = "";
+        statusTimer = window.setTimeout(() => {
+            $("lookupStatus").textContent = text;
+        }, wait);
+    }
+
+    function runLookup(typing) {
+        if (!lookup) return;
+        const result = lookup.find($("lookupInput").value);
+        const view = $("lookupResult");
+        view.innerHTML = "";
+        view.hidden = result.status === "empty";
+        const found = result.entries;
+        const word = found.length ? found[0].word : "";
+        const several = result.status !== "english" && new Set(found.map((entry) => entry.word)).size === 1 && new Set(found.map((entry) => entry.articles)).size > 1;
+        let lead = "";
+        if (result.status === "plural") lead = `${result.query} is a plural. All plurals take die; the singular is:`;
+        if (result.status === "english") lead = `German for ${result.query}:`;
+        if (several) lead = `${word} means something else with each article:`;
+        if (result.status === "missing" && result.query.length >= 3) lead = `${result.query} is not among the 6,000 nouns here.`;
+        if (lead) view.append(textNode("p", "ddd-lookup-lead", lead));
+        const guess = result.suggestions.length && result.query.length < 5 ? "" : guessText(result);
+        if (guess) {
+            const line = textNode("p", "ddd-lookup-rule", guess);
+            if (result.guess.kind === "suffix") line.append(" ", listLink(result.guess.rule, Lists.link(result.guess.rule.suffix)));
+            view.append(line);
+        }
+        if (found.length) {
+            const cards = document.createElement("div");
+            cards.className = "ddd-lookup-cards";
+            found.forEach((entry) => cards.append(lookupCard(entry)));
+            view.append(cards);
+        }
+        if (result.suggestions.length) {
+            const more = document.createElement("p");
+            more.className = "ddd-lookup-more";
+            more.append(textNode("span", "", found.length ? "See also" : "Did you mean"));
+            result.suggestions.forEach((entry) => more.append(linkButton(entry.word, () => {
+                $("lookupInput").value = entry.word;
+                runLookup();
+                const answer = view.querySelector(".ddd-lookup-answer");
+                if (answer) answer.focus();
+            }, "de")));
+            view.append(more);
+        }
+        if (result.status === "found") {
+            const link = document.createElement("p");
+            link.className = "ddd-lookup-more";
+            link.append(linkButton("Copy a link to this word", () => copyText(`${PAGE_URL}?wort=${encodeURIComponent(word)}`, "Link copied.")));
+            if (Lists.hasPair(word, entries, lookup.second)) {
+                const pairs = textNode("a", "la-link", "All nouns with two genders");
+                pairs.href = "lists/two-genders.html";
+                link.append(pairs);
+            }
+            view.append(link);
+        }
+        sayLookup(result.status === "missing" ? `${lead} ${guess}`.trim() :
+            found.map((entry) => `${Lookup.articlesText(entry)} ${entry.word}, ${entry.meaning}`).join("; "), typing ? 700 : 50);
+        setWordInUrl(result.status === "found" ? word : "");
+    }
+
+    function openLinks() {
+        const params = new URLSearchParams(window.location.search);
+        const word = params.get("wort");
+        if (word) $("lookupInput").value = word;
+        if ($("lookupInput").value) runLookup();
+        if (params.has("daily")) {
+            state.settings.mode = "daily";
+            renderSetup();
+        }
+        if (params.has("list")) practiseList(params.get("list"));
+    }
+
+    // Midnight may have passed, or another tab may have played, while this page was open.
+    function refreshDay() {
+        if (!entries.length) return;
+        if (!els.over.hidden && game && game.mode.daily) {
+            showOver(Daily.status(state.daily, game.date).done ? "done" : "quit", 0, false, true);
+            return;
+        }
+        if (els.start.hidden) return;
+        renderSummary();
+        renderModeBests();
     }
 
 
@@ -2160,7 +2466,8 @@
             progress: state.progress,
             sentenceProgress: state.sentenceProgress,
             best: state.best,
-            totals: state.totals
+            totals: state.totals,
+            daily: state.daily
         })], {
             type: "application/json"
         });
@@ -2178,11 +2485,12 @@
         reader.onload = () => {
             try {
                 const data = JSON.parse(String(reader.result));
-                if (!data || data.v !== 2 || !data.progress || typeof data.progress.words !== "object") throw new Error("format");
-                state.progress = Object.assign(Srs.blank(), data.progress);
-                state.sentenceProgress = Object.assign(Srs.blank(), data.sentenceProgress || {});
-                state.best = data.best || {};
-                state.totals = Object.assign(state.totals, data.totals || {});
+                if (!data || data.v !== 2 || !data.progress || !data.progress.words || typeof data.progress.words !== "object") throw new Error("format");
+                const daily = Daily.merge(state.daily, data.daily);
+                Object.assign(state, results(data), {
+                    daily
+                });
+                leaveDaily();
                 persist();
                 renderProgress();
                 renderSummary();
@@ -2196,16 +2504,9 @@
     }
 
     function resetProgress() {
-        if (!window.confirm("Forget your word and sentence progress, best scores and streak? This cannot be undone.")) return;
-        state.progress = Srs.blank();
-        state.sentenceProgress = Srs.blank();
-        state.best = {};
-        state.totals = {
-            games: 0,
-            answers: 0,
-            right: 0,
-            bestStreak: 0
-        };
+        if (!window.confirm("Forget your word and sentence progress, best scores, daily results and streak? This cannot be undone.")) return;
+        Object.assign(state, results({}));
+        leaveDaily();
         persist();
         renderProgress();
         renderSummary();
@@ -2231,6 +2532,7 @@
 
     function onKey(event) {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.target && event.target.closest && event.target.closest("#lookup")) return;
         const key = event.key;
         if (!els.bonus.hidden) {
             if (key === "Escape") {
@@ -2255,11 +2557,12 @@
                 return;
             }
         }
-        if (isTyping(event.target)) return;
+        const choosing = !els.start.hidden && key === "Enter" && els.start.contains(event.target) && /^(radio|checkbox)$/.test(event.target.type);
+        if (isTyping(event.target) && !choosing) return;
         const onButton = event.target && event.target.closest && event.target.closest("button, a, label, summary");
 
         if (!els.start.hidden) {
-            if (key === "Enter" && !onButton && !els.startButton.disabled) {
+            if (key === "Enter" && (choosing || !onButton) && !els.startButton.disabled) {
                 event.preventDefault();
                 startGame();
             }
@@ -2442,11 +2745,25 @@
             if (game && game.status === "paused") resumeGame();
             else pauseGame();
         });
-        els.soundButton.addEventListener("click", () => {
-            state.settings.sound = !state.settings.sound;
-            els.soundButton.setAttribute("aria-pressed", String(state.settings.sound));
-            if (state.settings.sound) Sound.unlock();
-            persist();
+        els.soundButton.addEventListener("click", () => setSound(!state.settings.sound));
+        $("optSound").addEventListener("change", (event) => setSound(event.target.checked));
+        $("shareButton").addEventListener("click", () => copyText($("shareText").textContent, "Result copied. Paste it anywhere."));
+        $("rulesView").addEventListener("click", (event) => {
+            const button = event.target.closest("[data-rule]");
+            if (button) practiseRule(button.dataset.rule);
+        });
+        $("lookupForm").addEventListener("submit", (event) => {
+            event.preventDefault();
+            runLookup();
+        });
+        $("lookupInput").addEventListener("input", ToolShared.debounce(() => runLookup(true), 120));
+        $("lookupInput").addEventListener("focus", () => pauseGame("Paused while you look up a word.", true));
+        window.addEventListener("focus", refreshDay);
+        window.addEventListener("storage", (event) => {
+            if (event.key === STORE_KEY) syncFromStore();
+        });
+        window.addEventListener("pageshow", (event) => {
+            if (event.persisted) syncFromStore();
         });
         $("resumeButton").addEventListener("click", resumeGame);
         $("quitButton").addEventListener("click", () => endGame("quit"));
@@ -2471,11 +2788,7 @@
             });
         });
         $("setupButton").addEventListener("click", () => {
-            els.over.hidden = true;
-            els.start.hidden = false;
-            els.stage.classList.add("is-static");
-            renderSummary();
-            renderModeBests();
+            openSetup();
             els.startButton.focus({
                 preventScroll: true
             });
@@ -2510,6 +2823,7 @@
 
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) pauseGame("Paused while you were away.");
+            else refreshDay();
         });
         window.addEventListener("blur", () => pauseGame("Paused while you were away."));
         const onResize = ToolShared.debounce(resize, 80);
@@ -2524,12 +2838,18 @@
             $("optSpeakRow").hidden = !ready;
             if (!ready && state.settings.speak) state.settings.speak = false;
             if ($("lastAnswer").textContent) $("speakButton").hidden = !ready;
+            if ($("lookupInput").value) runLookup();
         });
         const kickLoop = () => {
             if (game && game.status !== "over") kick();
         };
         document.addEventListener("visibilitychange", kickLoop);
+        let day = Daily.dateKey();
         window.setInterval(() => {
+            if (day !== Daily.dateKey()) {
+                day = Daily.dateKey();
+                refreshDay();
+            }
             if (game && (game.status === "playing" || game.status === "frozen") && !rafId) kick();
         }, 500);
     }
@@ -2545,14 +2865,18 @@
             parseWords(await response.json());
         } catch (error) {
             $("loadState").textContent = "The word list could not be loaded. Refresh the page to try again.";
+            $("lookupResult").hidden = false;
+            $("lookupResult").textContent = "The word list could not be loaded. Refresh the page to try again.";
             return;
         }
         $("loadState").hidden = true;
+        $("startHint").hidden = coarse.matches;
         els.startButton.disabled = false;
         renderSetup();
         renderArticleReference();
         renderProgress();
-        renderRules();
+        enableRules();
+        openLinks();
         draw(performance.now());
     }
 

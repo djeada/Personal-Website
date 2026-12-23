@@ -189,5 +189,50 @@ class CommittedSnapshotTests(unittest.TestCase):
             self.assertEqual([t["expected"] for t in data["tests"]], [t["output"] for t in ex["testcases"]], name)
 
 
+class SolutionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.harness = load_harness()
+        cls.tasks = [task for chapter in course.load_chapters() for task in chapter.tasks]
+        cls.solutions = course.load_solutions()
+
+    def passes(self, task, code):
+        result = self.harness.run(code, task.tests)
+        checks = [case["ok"] for case in result.get("results", [])]
+        return len(checks) == len(task.tests) > 0 and all(checks)
+
+    def test_every_published_solution_passes_its_own_tests(self):
+        for task in self.tasks:
+            page = course.SOLUTIONS_DIR / f"{task.slug}.txt"
+            self.assertEqual(page.read_text(encoding="utf-8"), self.solutions[task.slug], task.slug)
+            self.assertTrue(self.passes(task, self.solutions[task.slug]), task.slug)
+
+    def test_the_check_above_can_fail(self):
+        self.assertFalse(any(self.passes(task, 'print("to nie jest wynik")') for task in self.tasks))
+
+    def test_only_the_leading_task_text_is_removed(self):
+        self.assertEqual(course.strip_docstring('"""Opis."""\n\n\ndef f():\n    """Zostaje."""\n'), 'def f():\n    """Zostaje."""\n')
+        self.assertEqual(course.strip_docstring("print(1)\n"), "print(1)\n")
+
+
+class MaturaPageTests(unittest.TestCase):
+    def test_chapters_written_here_are_kept_apart_from_the_synced_ones(self):
+        extra = {path.stem for path in (course.EXTRA_DIR / "chapters").glob("*.json")}
+        self.assertTrue(extra)
+        self.assertFalse(extra & {path.stem for path in course.CHAPTERS_DIR.glob("*.json")})
+        self.assertNotIn(course.DATA_DIR, course.EXTRA_DIR.parents)
+        for key in extra:
+            page = next(course.TASKS_DIR.glob(f"{key}_zad_*.html")).read_text(encoding="utf-8")
+            self.assertNotIn("Nauka-Programowania", page)
+
+    def test_every_topic_points_to_existing_tasks_and_none_repeat(self):
+        tasks = {task.slug for chapter in course.load_chapters() for task in chapter.tasks}
+        slugs = [slug for group in course.load_matura()["groups"] for topic in group["topics"] for slug in topic["tasks"]]
+        self.assertEqual(set(slugs) - tasks, set())
+        self.assertEqual(len(slugs), len(set(slugs)))
+        page = course.MATURA_PAGE.read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'data-slug="([^"]+)"', page), slugs)
+
+
 if __name__ == "__main__":
     unittest.main()

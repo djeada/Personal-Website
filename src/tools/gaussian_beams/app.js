@@ -1530,7 +1530,7 @@
     });
     playBtn.addEventListener("click", () => waveLoop.toggle());
 
-    if (!location.search && !location.hash) $("presetNote").textContent = "A beam of 1 mm radius meets an f = 100 mm lens and is focused to a waist of 33.9 µm.";
+    if (!url.load()) $("presetNote").textContent = "A beam of 1 mm radius meets an f = 100 mm lens and is focused to a waist of 33.9 µm.";
 
     UI.onThemeChange(() => scheduleRender());
     url.ready.then(() => scheduleRender());

@@ -442,6 +442,7 @@
     }));
     selects.speed.addEventListener("change", () => {
         speed = +selects.speed.value || 1;
+        url.update();
     });
 
     el("resampleBtn").addEventListener("click", () => {
@@ -1354,6 +1355,7 @@
             fld: state.showField,
             env: state.showEnvelope,
             ord: state.showOrders,
+            sp: speed,
         };
     }
     const inRange = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
@@ -1376,6 +1378,10 @@
         ["log", "fld", "env", "ord"].forEach((k, i) => {
             if (typeof o[k] === "boolean") state[["log", "showField", "showEnvelope", "showOrders"][i]] = o[k];
         });
+        if ([...selects.speed.options].some((option) => option.value === String(o.sp))) {
+            speed = Number(o.sp);
+            selects.speed.value = String(o.sp);
+        }
         const clamped = enforceGeometry("slitSeparation");
         setNote(clamped ? "a was reduced so the slits do not overlap (a < d)." : "Slits cannot overlap: a is kept below d.", clamped);
         syncControls();

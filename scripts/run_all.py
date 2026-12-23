@@ -143,6 +143,8 @@ def run_all():
     run_script("python3 create_article_redirects.py", [])
     run_script("node render_math.mjs", [])
     run_script("python3 add_search_features.py", [])
+    run_script("node phonics/build_pages.mjs", [])
+    run_script("node der_die_das/build_pages.js", [])
 
     run_script("python3 create_site_map.py", [])
     logging.info("All scripts executed successfully.")

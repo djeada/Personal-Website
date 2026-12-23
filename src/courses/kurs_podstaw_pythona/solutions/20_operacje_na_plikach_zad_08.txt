@@ -1,0 +1,48 @@
+from pathlib import Path
+
+
+def dopisz_inicjaly(sciezka, inicjaly):
+    """Dopisuje inicjały jako nowy, ostatni wiersz pliku."""
+    tresc = sciezka.read_text(encoding="utf-8")
+    if tresc and not tresc.endswith("\n"):
+        tresc += "\n"
+    sciezka.write_text(tresc + inicjaly + "\n", encoding="utf-8")
+
+
+def usun_srodkowy_wiersz(sciezka):
+    """Usuwa środkowy wiersz (przy parzystej liczbie wierszy — dolny z dwóch środkowych)."""
+    wiersze = sciezka.read_text(encoding="utf-8").splitlines()
+    del wiersze[len(wiersze) // 2]
+    sciezka.write_text("".join(wiersz + "\n" for wiersz in wiersze), encoding="utf-8")
+
+
+def modyfikuj_pliki(folder, inicjaly):
+    """Zmienia pliki .txt i .csv w folderze i podfolderach; zwraca ich posortowane ścieżki."""
+    baza = Path(folder)
+    zmienione = []
+    for sciezka in sorted(baza.rglob("*")):
+        if not sciezka.is_file():
+            continue
+        rozszerzenie = sciezka.suffix.lower()
+        if rozszerzenie == ".txt":
+            dopisz_inicjaly(sciezka, inicjaly)
+        elif rozszerzenie == ".csv":
+            usun_srodkowy_wiersz(sciezka)
+        else:
+            continue
+        zmienione.append(sciezka.relative_to(baza).as_posix())
+    return sorted(zmienione)
+
+
+if __name__ == "__main__":
+    folder = input()
+    inicjaly = input()
+
+    if not Path(folder).is_dir():
+        print("Folder nie istnieje.")
+    else:
+        zmienione = modyfikuj_pliki(folder, inicjaly)
+        if zmienione:
+            print("\n".join(zmienione))
+        else:
+            print("Brak plików.")

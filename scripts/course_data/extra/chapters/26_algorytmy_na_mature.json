@@ -1,0 +1,857 @@
+{
+ "file": "26_algorytmy_na_mature.md",
+ "chapter_title": "Rozdział 26: Algorytmy na maturę",
+ "chapter_description": "Zadania na algorytmy z podstawy programowej dla poziomu rozszerzonego, których nie ma w poprzednich rozdziałach: sito Eratostenesa, metoda połowienia, programowanie dynamiczne, stos i ONP, metoda zachłanna oraz fraktale. Trzy ostatnie zadania mają formę praktycznej części matury: dane są w pliku, a odpowiedzi zapisujesz w innym pliku.\n\n**Konwencje wspólne:**\n\n* Każde zadanie to osobny program. Zadania od 1 do 12 czytają **standardowe wejście** i wypisują wynik na **standardowe wyjście**.\n* Listę wypisuj w formacie Pythona, dokładnie tak, jak robi to `print(lista)`, np. `[2, 3, 5]`.\n* Zaimplementuj opisany algorytm samodzielnie, bez gotowych funkcji z bibliotek.\n* Program nie wypisuje komunikatów typu „Podaj liczbę:”.",
+ "exercises": [
+  {
+   "id": "ZAD-01",
+   "slug": "26_algorytmy_na_mature/ZAD-01",
+   "title": "Sito Eratostenesa",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "sieve",
+    "prime",
+    "list"
+   ],
+   "description": "Wyznacz wszystkie liczby pierwsze nie większe niż $n$ metodą **sita Eratostenesa**:\n\n1. Utwórz listę wartości logicznych dla liczb od 0 do $n$. Na początku tylko 0 i 1 są wykreślone.\n2. Dla kolejnych liczb $p = 2, 3, 4, \\ldots$, dopóki $p \\cdot p \\le n$: jeśli $p$ nie jest wykreślone, wykreśl jego wielokrotności $p \\cdot p, p \\cdot p + p, p \\cdot p + 2p, \\ldots$ aż do $n$.\n3. Liczby, które nie zostały wykreślone, są pierwsze.\n\nŻeby było widać działanie algorytmu, wypisz też liczby $p$, których wielokrotności były wykreślane.",
+   "input": "* 1. linia: liczba naturalna $n$",
+   "output": "* 1. linia: lista liczb $p$, których wielokrotności były wykreślane, np. `[2, 3, 5]`\n* 2. linia: lista wszystkich liczb pierwszych nie większych niż $n$",
+   "examples": [
+    {
+     "input": "30",
+     "output": "[2, 3, 5]\n[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]",
+     "explanation": "Wykreślamy wielokrotności liczb 2, 3 i 5. Dla $p = 7$ mamy $7 \\cdot 7 = 49 > 30$, więc kończymy."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "1",
+     "output": "[]\n[]"
+    },
+    {
+     "input": "2",
+     "output": "[]\n[2]"
+    },
+    {
+     "input": "4",
+     "output": "[2]\n[2, 3]"
+    },
+    {
+     "input": "9",
+     "output": "[2, 3]\n[2, 3, 5, 7]"
+    },
+    {
+     "input": "25",
+     "output": "[2, 3, 5]\n[2, 3, 5, 7, 11, 13, 17, 19, 23]"
+    },
+    {
+     "input": "50",
+     "output": "[2, 3, 5, 7]\n[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]"
+    },
+    {
+     "input": "121",
+     "output": "[2, 3, 5, 7, 11]\n[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113]"
+    },
+    {
+     "input": "500",
+     "output": "[2, 3, 5, 7, 11, 13, 17, 19]\n[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499]"
+    }
+   ],
+   "constraints": "* $1 \\le n \\le 100\\,000$",
+   "notes": "* Wielokrotności mniejsze niż $p \\cdot p$ mają mniejszy dzielnik pierwszy, więc zostały już wykreślone.\n* Sito jest dużo szybsze od sprawdzania każdej liczby osobno. Jego złożoność czasowa to $O(n \\log \\log n)$.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-02",
+   "slug": "26_algorytmy_na_mature/ZAD-02",
+   "title": "Liczby pierwsze w przedziałach",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "sieve",
+    "prime",
+    "prefix-sum"
+   ],
+   "description": "Dla każdego z $q$ przedziałów $[a, b]$ podaj, ile jest w nim liczb pierwszych.\n\nPrzedziałów może być dużo, więc nie sprawdzaj liczb od nowa dla każdego pytania. Zbuduj raz sito Eratostenesa, a potem listę `ile`, w której `ile[x]` to liczba liczb pierwszych nie większych niż `x`. Odpowiedź dla przedziału to `ile[b] - ile[a - 1]`.",
+   "input": "* 1. linia: liczba pytań $q$\n* kolejne $q$ linii: dwie liczby naturalne $a$ i $b$ oddzielone spacją",
+   "output": "* $q$ linii: liczba liczb pierwszych w kolejnych przedziałach (razem z końcami)",
+   "examples": [
+    {
+     "input": "3\n1 10\n3 7\n24 28",
+     "output": "4\n3\n0",
+     "explanation": "W $[1, 10]$ są liczby 2, 3, 5, 7. W $[3, 7]$ są 3, 5, 7. Między 24 a 28 nie ma żadnej."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "1\n1 1",
+     "output": "0"
+    },
+    {
+     "input": "2\n2 2\n4 4",
+     "output": "1\n0"
+    },
+    {
+     "input": "4\n1 100\n2 97\n98 100\n97 97",
+     "output": "25\n25\n0\n1"
+    },
+    {
+     "input": "8\n766 929\n208 676\n211 443\n558 616\n59 131\n795 974\n489 783\n43 748",
+     "output": "23\n76\n40\n10\n16\n26\n44\n119"
+    },
+    {
+     "input": "2\n1 200000\n199000 200000",
+     "output": "17984\n77"
+    },
+    {
+     "input": "20\n1406 4119\n1987 3520\n1655 3352\n236 1821\n1061 1182\n1774 4895\n3185 3959\n1996 2985\n253 4786\n249 2405\n4397 4453\n1019 4174\n63 360\n3804 4917\n2570 4597\n2615 3469\n1645 3540\n461 2053\n1617 3149\n3507 4974",
+     "output": "344\n192\n213\n229\n17\n380\n98\n128\n588\n304\n7\n403\n54\n127\n247\n108\n236\n222\n191\n177"
+    }
+   ],
+   "constraints": "* $1 \\le q \\le 10\\,000$\n* $1 \\le a \\le b \\le 200\\,000$",
+   "notes": "* Lista `ile` to **sumy częściowe** (prefiksowe). Po jej zbudowaniu na każde pytanie odpowiadasz jednym odejmowaniem.\n* Końce przedziału też się liczą: w $[3, 7]$ są trzy liczby pierwsze.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-03",
+   "slug": "26_algorytmy_na_mature/ZAD-03",
+   "title": "Miejsce zerowe metodą połowienia",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "bisection",
+    "root-finding",
+    "float"
+   ],
+   "description": "Znajdź przybliżone miejsce zerowe funkcji $f(x) = ax^3 + bx^2 + cx + d$ w przedziale $[l, p]$ **metodą połowienia** (bisekcji). Wartości funkcji na końcach przedziału mają różne znaki.\n\n1. Dopóki długość przedziału $p - l$ jest większa niż $\\varepsilon$:\n   * wyznacz środek `s = (l + p) / 2`,\n   * jeśli `f(l) * f(s) <= 0`, miejsce zerowe leży w lewej połowie: `p = s`,\n   * w przeciwnym razie leży w prawej połowie: `l = s`.\n2. Wynikiem jest środek ostatniego przedziału.",
+   "input": "* 1. linia: cztery liczby rzeczywiste $a$, $b$, $c$, $d$ oddzielone spacjami\n* 2. linia: końce przedziału $l$ i $p$\n* 3. linia: dokładność $\\varepsilon$",
+   "output": "* 1. linia: ile razy przedział został podzielony\n* 2. linia: przybliżone miejsce zerowe z 4 miejscami po przecinku",
+   "examples": [
+    {
+     "input": "0 1 0 -2\n1 2\n0.001",
+     "output": "10\n1.4146",
+     "explanation": "Funkcja to $f(x) = x^2 - 2$, a jej miejsce zerowe to $\\sqrt{2} \\approx 1.4142$. Po 10 podziałach przedział ma długość $\\frac{1}{1024} < 0.001$, więc jego środek leży bardzo blisko miejsca zerowego."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "0 0 2 -5\n0 10\n0.0001",
+     "output": "17\n2.5000"
+    },
+    {
+     "input": "1 0 -1 -2\n1 2\n0.0001",
+     "output": "14\n1.5214"
+    },
+    {
+     "input": "0 1 0 -10\n3 4\n0.01",
+     "output": "7\n3.1602"
+    },
+    {
+     "input": "1 0 0 5\n-3 1\n0.001",
+     "output": "12\n-1.7104"
+    },
+    {
+     "input": "-1 0 0 30\n0 7\n0.0005",
+     "output": "14\n3.1071"
+    },
+    {
+     "input": "0 0 1 -0.3\n0 1\n1",
+     "output": "0\n0.5000"
+    }
+   ],
+   "constraints": "* $l < p$ oraz $f(l) \\cdot f(p) < 0$\n* W przedziale jest dokładnie jedno miejsce zerowe.\n* $0.0001 \\le \\varepsilon \\le 1$",
+   "notes": "* Każdy krok skraca przedział o połowę, więc liczba kroków zależy tylko od długości przedziału i dokładności.\n* W ten sam sposób obliczysz przybliżony pierwiastek: $\\sqrt{2}$ to miejsce zerowe funkcji $f(x) = x^2 - 2$.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-04",
+   "slug": "26_algorytmy_na_mature/ZAD-04",
+   "title": "Najdłuższy wspólny podciąg: długość",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "dynamic-programming",
+    "lcs",
+    "string"
+   ],
+   "description": "**Podciąg** napisu powstaje przez skreślenie dowolnych znaków bez zmiany kolejności pozostałych, np. `kt` jest podciągiem słowa `kot`. Oblicz długość **najdłuższego wspólnego podciągu** dwóch słów programowaniem dynamicznym.\n\nZbuduj tablicę `T`, w której `T[i][j]` to długość najdłuższego wspólnego podciągu pierwszych `i` znaków słowa `a` i pierwszych `j` znaków słowa `b`:\n\n* `T[0][j] = 0` oraz `T[i][0] = 0`,\n* jeśli `a[i - 1] == b[j - 1]`, to `T[i][j] = T[i - 1][j - 1] + 1`,\n* w przeciwnym razie `T[i][j] = max(T[i - 1][j], T[i][j - 1])`.",
+   "input": "* 1. linia: słowo $a$\n* 2. linia: słowo $b$",
+   "output": "* 1. linia: ostatni wiersz tablicy `T` w formacie listy Pythona\n* 2. linia: długość najdłuższego wspólnego podciągu",
+   "examples": [
+    {
+     "input": "kolos\nklocki",
+     "output": "[0, 1, 2, 3, 3, 3, 3]\n3",
+     "explanation": "Najdłuższy wspólny podciąg to np. `klo`: ma 3 litery."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "a\nb",
+     "output": "[0, 0]\n0"
+    },
+    {
+     "input": "matura\nmatura",
+     "output": "[0, 1, 2, 3, 4, 5, 6]\n6"
+    },
+    {
+     "input": "abcbdab\nbdcaba",
+     "output": "[0, 1, 2, 2, 3, 4, 4]\n4"
+    },
+    {
+     "input": "programowanie\nalgorytm",
+     "output": "[0, 1, 1, 1, 2, 2, 2, 2, 3]\n3"
+    },
+    {
+     "input": "aaaaaaabababababbaabaaaabbbbbb\naaaaabaaaababbaabaaaaabab",
+     "output": "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 14, 15, 16, 17, 18, 19, 20, 20, 21, 21, 22]\n22"
+    },
+    {
+     "input": "tgtaaactcgccttgaacaactcgacggttctcaaaaccaccaccaattatcgccaaggt\ncttggggtagtaagcgccgtagctgaaaaaactagatttctggatagtcgcagcgctata",
+     "output": "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12, 13, 13, 14, 14, 15, 16, 17, 17, 17, 18, 19, 19, 19, 20, 20, 20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 28, 29, 30, 30, 31, 31, 32, 32, 33, 34, 34, 34, 34, 34, 34, 34, 35, 35, 36, 36, 36, 36]\n36"
+    }
+   ],
+   "constraints": "* Słowa mają od 1 do 500 małych liter alfabetu angielskiego.",
+   "notes": "* Podciąg nie musi być spójnym fragmentem, w przeciwieństwie do **podsłowa**.\n* Tablica ma $(n + 1)(m + 1)$ pól, więc złożoność czasowa to $O(n \\cdot m)$.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-05",
+   "slug": "26_algorytmy_na_mature/ZAD-05",
+   "title": "Najdłuższy wspólny podciąg: odtwarzanie",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "dynamic-programming",
+    "lcs",
+    "string"
+   ],
+   "description": "Wypisz najdłuższy wspólny podciąg dwóch słów, a nie tylko jego długość.\n\nNajpierw zbuduj tablicę `T` tak jak w poprzednim zadaniu. Potem przejdź po niej od prawego dolnego rogu, czyli od `i = len(a)` i `j = len(b)`. Dopóki `i > 0` i `j > 0`:\n\n* jeśli `a[i - 1] == b[j - 1]`, ta litera należy do wyniku: zapamiętaj ją i zmniejsz `i` oraz `j` o 1,\n* w przeciwnym razie, jeśli `T[i - 1][j] >= T[i][j - 1]`, zmniejsz `i` o 1,\n* w pozostałych przypadkach zmniejsz `j` o 1.\n\nLitery zbierasz od końca, więc na koniec odwróć ich kolejność. Najdłuższych podciągów może być kilka. Trzymaj się podanych reguł, a dostaniesz ten sam co sprawdzarka.",
+   "input": "* 1. linia: słowo $a$\n* 2. linia: słowo $b$",
+   "output": "* 1. linia: najdłuższy wspólny podciąg albo `BRAK`, jeśli słowa nie mają żadnej wspólnej litery",
+   "examples": [
+    {
+     "input": "kolos\nklocki",
+     "output": "klo",
+     "explanation": "Oba słowa zawierają kolejno litery `k`, `l`, `o`."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "a\nb",
+     "output": "BRAK"
+    },
+    {
+     "input": "matura\nmatura",
+     "output": "matura"
+    },
+    {
+     "input": "abcbdab\nbdcaba",
+     "output": "bcba"
+    },
+    {
+     "input": "programowanie\nalgorytm",
+     "output": "orm"
+    },
+    {
+     "input": "aaaaaaabababababbaabaaaabbbbbb\naaaaabaaaababbaabaaaaabab",
+     "output": "aaaaaaaaababbaabaaaabb"
+    },
+    {
+     "input": "tgtaaactcgccttgaacaactcgacggttctcaaaaccaccaccaattatcgccaaggt\ncttggggtagtaagcgccgtagctgaaaaaactagatttctggatagtcgcagcgctata",
+     "output": "tgtaaacgccttgaaaactgattctaaccacctata"
+    }
+   ],
+   "constraints": "* Słowa mają od 1 do 500 małych liter alfabetu angielskiego.",
+   "notes": "* Na podobnej zasadzie działają programy porównujące wersje plików i badające podobieństwo DNA.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-06",
+   "slug": "26_algorytmy_na_mature/ZAD-06",
+   "title": "Wartość wyrażenia w ONP",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "stack",
+    "rpn",
+    "string"
+   ],
+   "description": "W **odwrotnej notacji polskiej** (ONP) operator stoi za swoimi argumentami, dlatego nawiasy nie są potrzebne. Na przykład `3 4 + 2 *` oznacza $(3 + 4) \\cdot 2$.\n\nOblicz wartość wyrażenia za pomocą **stosu**:\n\n1. Czytaj kolejne elementy od lewej do prawej.\n2. Liczbę połóż na stosie.\n3. Dla operatora zdejmij ze stosu dwie liczby: najpierw `b`, potem `a`. Oblicz `a operator b` i połóż wynik na stosie.\n4. Na końcu na stosie zostaje jedna liczba: wartość wyrażenia.",
+   "input": "* 1. linia: poprawne wyrażenie w ONP. Liczby całkowite i operatory `+`, `-`, `*`, `/` są oddzielone spacjami.",
+   "output": "* 1. linia: największa liczba elementów na stosie podczas obliczeń\n* 2. linia: wartość wyrażenia",
+   "examples": [
+    {
+     "input": "3 4 + 2 *",
+     "output": "2\n14",
+     "explanation": "Stos po kolejnych krokach: `[3]`, `[3, 4]`, `[7]`, `[7, 2]`, `[14]`."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "42",
+     "output": "1\n42"
+    },
+    {
+     "input": "8 2 -",
+     "output": "2\n6"
+    },
+    {
+     "input": "20 4 / 3 -",
+     "output": "2\n2"
+    },
+    {
+     "input": "5 1 2 + 4 * + 3 -",
+     "output": "3\n14"
+    },
+    {
+     "input": "-5 3 * 2 -7 - +",
+     "output": "3\n-6"
+    },
+    {
+     "input": "1 2 3 4 5 + + + +",
+     "output": "5\n15"
+    },
+    {
+     "input": "100 10 / 5 / 2 / 1 -",
+     "output": "2\n0"
+    }
+   ],
+   "constraints": "* Wyrażenie ma od 1 do 1000 elementów.\n* Każde dzielenie daje wynik całkowity, bez reszty.\n* Liczby w wyrażeniu mogą być ujemne, np. `-5`.",
+   "notes": "* Kolejność zdejmowania ma znaczenie: `8 2 -` to $8 - 2$, a nie $2 - 8$.\n* W Pythonie stosem może być zwykła lista: `append()` kładzie element, a `pop()` go zdejmuje.\n* Sam znak `-` to operator, a `-5` to liczba.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-07",
+   "slug": "26_algorytmy_na_mature/ZAD-07",
+   "title": "Zamiana wyrażenia na ONP",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "stack",
+    "rpn",
+    "string"
+   ],
+   "description": "Zamień zwykłe wyrażenie z nawiasami na odwrotną notację polską. Użyj stosu operatorów i czytaj wyrażenie od lewej do prawej:\n\n1. **Liczbę** dopisz do wyniku.\n2. **Nawias otwierający** połóż na stosie.\n3. **Nawias zamykający**: przenoś operatory ze stosu do wyniku, aż trafisz na nawias otwierający. Ten nawias usuń.\n4. **Operator**: dopóki na szczycie stosu jest operator o takim samym lub wyższym priorytecie, przenieś go do wyniku. Potem połóż nowy operator na stosie.\n5. Na końcu przenieś do wyniku wszystkie operatory, które zostały na stosie.\n\n`*` i `/` mają wyższy priorytet niż `+` i `-`.",
+   "input": "* 1. linia: poprawne wyrażenie. Liczby naturalne, operatory `+`, `-`, `*`, `/` i nawiasy są oddzielone spacjami.",
+   "output": "* 1. linia: to samo wyrażenie w ONP, elementy oddzielone spacjami",
+   "examples": [
+    {
+     "input": "( 3 + 4 ) * 2",
+     "output": "3 4 + 2 *",
+     "explanation": "Nawias sprawia, że dodawanie trafia do wyniku przed mnożeniem."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "7",
+     "output": "7"
+    },
+    {
+     "input": "3 + 4 * 2",
+     "output": "3 4 2 * +"
+    },
+    {
+     "input": "8 - 3 - 2",
+     "output": "8 3 - 2 -"
+    },
+    {
+     "input": "100 / 5 / 2 * 3",
+     "output": "100 5 / 2 / 3 *"
+    },
+    {
+     "input": "( ( 1 + 2 ) * ( 3 - 4 ) ) / 5",
+     "output": "1 2 + 3 4 - * 5 /"
+    },
+    {
+     "input": "2 * ( 3 + 4 * ( 5 - 6 ) ) - 7",
+     "output": "2 3 4 5 6 - * + * 7 -"
+    },
+    {
+     "input": "1 + 2 - 3 * 4 / 6 + ( 7 )",
+     "output": "1 2 + 3 4 * 6 / - 7 +"
+    }
+   ],
+   "constraints": "* Wyrażenie ma od 1 do 1000 elementów.",
+   "notes": "* „Taki sam lub wyższy priorytet” jest ważny: dzięki temu `8 - 3 - 2` zmienia się w `8 3 - 2 -`, czyli $(8 - 3) - 2$.\n* Wynik możesz sprawdzić programem z poprzedniego zadania.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-08",
+   "slug": "26_algorytmy_na_mature/ZAD-08",
+   "title": "Wydawanie reszty metodą zachłanną",
+   "difficulty": 1,
+   "difficulty_display": "★☆☆",
+   "tags": [
+    "greedy",
+    "list"
+   ],
+   "description": "Wydaj kwotę $k$ **metodą zachłanną**: zawsze wybieraj największy nominał, który nie przekracza kwoty pozostałej do wydania. Każdego nominału możesz użyć dowolnie wiele razy.",
+   "input": "* 1. linia: kwota $k$ do wydania\n* 2. linia: dostępne nominały oddzielone spacjami, w dowolnej kolejności",
+   "output": "* 1. linia: lista wydanych nominałów w kolejności wydawania, np. `[50, 20, 5]`\n* 2. linia: liczba wydanych monet i banknotów",
+   "examples": [
+    {
+     "input": "88\n1 2 5 10 20 50 100 200 500",
+     "output": "[50, 20, 10, 5, 2, 1]\n6",
+     "explanation": "Kolejno: 50, 20, 10, 5, 2 i 1. Razem 88."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "1\n1 2 5 10 20 50 100 200 500",
+     "output": "[1]\n1"
+    },
+    {
+     "input": "4\n1 2 5 10 20 50 100 200 500",
+     "output": "[2, 2]\n2"
+    },
+    {
+     "input": "999\n1 2 5 10 20 50 100 200 500",
+     "output": "[500, 200, 200, 50, 20, 20, 5, 2, 2]\n9"
+    },
+    {
+     "input": "30\n25 10 1",
+     "output": "[25, 1, 1, 1, 1, 1]\n6"
+    },
+    {
+     "input": "17\n1",
+     "output": "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]\n17"
+    },
+    {
+     "input": "1234\n1 2 5 10 20 50 100 200 500",
+     "output": "[500, 500, 200, 20, 10, 2, 2]\n7"
+    }
+   ],
+   "constraints": "* $1 \\le k \\le 100\\,000$\n* Nominały są różnymi liczbami naturalnymi, a wśród nich zawsze jest 1.",
+   "notes": "* Zacznij od posortowania nominałów malejąco.\n* Dzięki nominałowi 1 każdą kwotę da się wydać dokładnie.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-09",
+   "slug": "26_algorytmy_na_mature/ZAD-09",
+   "title": "Czy metoda zachłanna wydaje najlepiej?",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "greedy",
+    "dynamic-programming",
+    "list"
+   ],
+   "description": "Metoda zachłanna jest szybka, ale nie zawsze wydaje najmniejszą możliwą liczbę monet. Sprawdź to dla podanej kwoty i nominałów.\n\nNajmniejszą liczbę monet oblicz programowaniem dynamicznym. Niech `najmniej[x]` to najmniejsza liczba monet potrzebna do wydania kwoty `x`:\n\n* `najmniej[0] = 0`,\n* `najmniej[x] = 1 + min(najmniej[x - n])` po wszystkich nominałach `n`, które nie przekraczają `x`.",
+   "input": "* 1. linia: kwota $k$\n* 2. linia: dostępne nominały oddzielone spacjami, w dowolnej kolejności",
+   "output": "* 1. linia: liczba monet wydanych metodą zachłanną\n* 2. linia: najmniejsza możliwa liczba monet\n* 3. linia: `TAK`, jeśli obie liczby są równe, a `NIE` w przeciwnym razie",
+   "examples": [
+    {
+     "input": "30\n25 10 1",
+     "output": "6\n3\nNIE",
+     "explanation": "Zachłannie: 25 i pięć razy 1, czyli 6 monet. Najlepiej: trzy razy 10."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "88\n1 2 5 10 20 50 100 200 500",
+     "output": "6\n6\nTAK"
+    },
+    {
+     "input": "6\n1 3 4",
+     "output": "3\n2\nNIE"
+    },
+    {
+     "input": "1\n1 7",
+     "output": "1\n1\nTAK"
+    },
+    {
+     "input": "40\n1 5 10 20 25",
+     "output": "3\n2\nNIE"
+    },
+    {
+     "input": "9999\n1 2 5 10 20 50 100 200 500",
+     "output": "27\n27\nTAK"
+    },
+    {
+     "input": "63\n1 5 10 21 25",
+     "output": "6\n3\nNIE"
+    },
+    {
+     "input": "12\n1 5 9",
+     "output": "4\n4\nTAK"
+    }
+   ],
+   "constraints": "* $1 \\le k \\le 10\\,000$\n* Nominały są różnymi liczbami naturalnymi, a wśród nich zawsze jest 1. Jest ich najwyżej 10.",
+   "notes": "* Dla polskich nominałów (1, 2, 5, 10, 20, …) metoda zachłanna zawsze daje najlepszy wynik.\n* Dane, dla których algorytm zawodzi, to **kontrprzykład**. Jeden wystarczy, żeby pokazać, że metoda nie zawsze działa. Kilka takich zestawów znajdziesz w testach.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-10",
+   "slug": "26_algorytmy_na_mature/ZAD-10",
+   "title": "Zbiór Cantora",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "recursion",
+    "fractal",
+    "string"
+   ],
+   "description": "**Zbiór Cantora** to fraktal, który powstaje z odcinka: usuwamy jego środkową jedną trzecią, a potem to samo robimy z każdą z dwóch pozostałych części.\n\nNarysuj kolejne etapy. Odcinek ma $3^n$ znaków. W etapie 0 cały składa się ze znaków `#`, a usunięte fragmenty zastępuj kropkami `.`.\n\nNapisz funkcję rekurencyjną `cantor(dlugosc, etap)`, która zwraca napis:\n\n* dla `etap == 0` to `dlugosc` znaków `#`,\n* w przeciwnym razie to `cantor(dlugosc // 3, etap - 1)`, potem `dlugosc // 3` kropek i jeszcze raz `cantor(dlugosc // 3, etap - 1)`.",
+   "input": "* 1. linia: liczba $n$",
+   "output": "* $n + 1$ linii: etapy od 0 do $n$, każdy o długości $3^n$",
+   "examples": [
+    {
+     "input": "2",
+     "output": "#########\n###...###\n#.#...#.#",
+     "explanation": "Odcinek ma $3^2 = 9$ znaków. W etapie 1 znikają trzy środkowe znaki, a w etapie 2 środek każdej z dwóch części."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "0",
+     "output": "#"
+    },
+    {
+     "input": "1",
+     "output": "###\n#.#"
+    },
+    {
+     "input": "3",
+     "output": "###########################\n#########.........#########\n###...###.........###...###\n#.#...#.#.........#.#...#.#"
+    },
+    {
+     "input": "4",
+     "output": "#################################################################################\n###########################...........................###########################\n#########.........#########...........................#########.........#########\n###...###.........###...###...........................###...###.........###...###\n#.#...#.#.........#.#...#.#...........................#.#...#.#.........#.#...#.#"
+    },
+    {
+     "input": "5",
+     "output": "###################################################################################################################################################################################################################################################\n#################################################################################.................................................................................#################################################################################\n###########################...........................###########################.................................................................................###########################...........................###########################\n#########.........#########...........................#########.........#########.................................................................................#########.........#########...........................#########.........#########\n###...###.........###...###...........................###...###.........###...###.................................................................................###...###.........###...###...........................###...###.........###...###\n#.#...#.#.........#.#...#.#...........................#.#...#.#.........#.#...#.#.................................................................................#.#...#.#.........#.#...#.#...........................#.#...#.#.........#.#...#.#"
+    }
+   ],
+   "constraints": "* $0 \\le n \\le 6$",
+   "notes": "* W każdym etapie liczba znaków `#` maleje do $\\frac{2}{3}$ poprzedniej.\n* Rekurencyjne tworzenie fraktali jest w podstawie programowej dla poziomu rozszerzonego.",
+   "starter_code": "def cantor(dlugosc, etap):\n    # Uzupełnij: zwróć napis złożony ze znaków \"#\" i \".\"\n    pass\n\n\nn = int(input())\nfor etap in range(n + 1):\n    print(cantor(3 ** n, etap))\n"
+  },
+  {
+   "id": "ZAD-11",
+   "slug": "26_algorytmy_na_mature/ZAD-11",
+   "title": "Krzywa Kocha: polecenia dla żółwia",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "recursion",
+    "fractal",
+    "string"
+   ],
+   "description": "**Krzywa Kocha** powstaje tak: każdy odcinek zastępujemy czterema krótszymi, które tworzą „ząbek”. Rysunek można zapisać jako ciąg poleceń dla żółwia:\n\n* `F` – idź do przodu,\n* `+` – skręć w lewo o 60°,\n* `-` – skręć w prawo o 60°.\n\nKrzywa rzędu 0 to jedno polecenie `F`. Krzywa rzędu $n$ to cztery krzywe rzędu $n - 1$ połączone skrętami: `K+K--K+K`, gdzie `K` oznacza krzywą rzędu $n - 1$.\n\nNapisz funkcję rekurencyjną `koch(n)`, która zwraca ciąg poleceń.",
+   "input": "* 1. linia: rząd krzywej $n$",
+   "output": "* 1. linia: ciąg poleceń\n* 2. linia: liczba odcinków, czyli liczba znaków `F`",
+   "examples": [
+    {
+     "input": "1",
+     "output": "F+F--F+F\n4",
+     "explanation": "Jeden odcinek zamienia się w cztery."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "0",
+     "output": "F\n1"
+    },
+    {
+     "input": "2",
+     "output": "F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F\n16"
+    },
+    {
+     "input": "3",
+     "output": "F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F\n64"
+    },
+    {
+     "input": "4",
+     "output": "F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F\n256"
+    },
+    {
+     "input": "5",
+     "output": "F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F+F+F--F+F+F+F--F+F--F+F--F+F+F+F--F+F\n1024"
+    }
+   ],
+   "constraints": "* $0 \\le n \\le 5$",
+   "notes": "* Trzy takie krzywe ułożone w trójkąt tworzą płatek śniegu Kocha.\n* Na swoim komputerze możesz narysować krzywą modułem `turtle`: zamień `F` na `forward(5)`, `+` na `left(60)`, a `-` na `right(60)`.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-12",
+   "slug": "26_algorytmy_na_mature/ZAD-12",
+   "title": "Dywan Sierpińskiego",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "recursion",
+    "fractal",
+    "matrix"
+   ],
+   "description": "**Dywan Sierpińskiego** powstaje z kwadratu: dzielimy go na 9 równych części, środkową usuwamy, a z pozostałymi ośmioma robimy to samo.\n\nNarysuj dywan rzędu $n$ na planszy $3^n \\times 3^n$. Pola, które zostały, oznacz znakiem `#`, a usunięte kropką `.`.\n\nDywan rzędu 0 to jedno pole `#`. Większy dywan zbuduj rekurencyjnie z dywanu o rząd mniejszego: w górnym i dolnym pasie powtarza się on trzy razy, a w środkowym pasie między dwiema kopiami jest pusty kwadrat.",
+   "input": "* 1. linia: rząd dywanu $n$",
+   "output": "* $3^n$ linii po $3^n$ znaków",
+   "examples": [
+    {
+     "input": "1",
+     "output": "###\n#.#\n###",
+     "explanation": "Z 9 pól znika środkowe."
+    }
+   ],
+   "testcases": [
+    {
+     "input": "0",
+     "output": "#"
+    },
+    {
+     "input": "2",
+     "output": "#########\n#.##.##.#\n#########\n###...###\n#.#...#.#\n###...###\n#########\n#.##.##.#\n#########"
+    },
+    {
+     "input": "3",
+     "output": "###########################\n#.##.##.##.##.##.##.##.##.#\n###########################\n###...######...######...###\n#.#...#.##.#...#.##.#...#.#\n###...######...######...###\n###########################\n#.##.##.##.##.##.##.##.##.#\n###########################\n#########.........#########\n#.##.##.#.........#.##.##.#\n#########.........#########\n###...###.........###...###\n#.#...#.#.........#.#...#.#\n###...###.........###...###\n#########.........#########\n#.##.##.#.........#.##.##.#\n#########.........#########\n###########################\n#.##.##.##.##.##.##.##.##.#\n###########################\n###...######...######...###\n#.#...#.##.#...#.##.#...#.#\n###...######...######...###\n###########################\n#.##.##.##.##.##.##.##.##.#\n###########################"
+    },
+    {
+     "input": "4",
+     "output": "#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n###...######...######...######...######...######...######...######...######...###\n#.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.#\n###...######...######...######...######...######...######...######...######...###\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n#########.........##################.........##################.........#########\n#.##.##.#.........#.##.##.##.##.##.#.........#.##.##.##.##.##.#.........#.##.##.#\n#########.........##################.........##################.........#########\n###...###.........###...######...###.........###...######...###.........###...###\n#.#...#.#.........#.#...#.##.#...#.#.........#.#...#.##.#...#.#.........#.#...#.#\n###...###.........###...######...###.........###...######...###.........###...###\n#########.........##################.........##################.........#########\n#.##.##.#.........#.##.##.##.##.##.#.........#.##.##.##.##.##.#.........#.##.##.#\n#########.........##################.........##################.........#########\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n###...######...######...######...######...######...######...######...######...###\n#.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.#\n###...######...######...######...######...######...######...######...######...###\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n###########################...........................###########################\n#.##.##.##.##.##.##.##.##.#...........................#.##.##.##.##.##.##.##.##.#\n###########################...........................###########################\n###...######...######...###...........................###...######...######...###\n#.#...#.##.#...#.##.#...#.#...........................#.#...#.##.#...#.##.#...#.#\n###...######...######...###...........................###...######...######...###\n###########################...........................###########################\n#.##.##.##.##.##.##.##.##.#...........................#.##.##.##.##.##.##.##.##.#\n###########################...........................###########################\n#########.........#########...........................#########.........#########\n#.##.##.#.........#.##.##.#...........................#.##.##.#.........#.##.##.#\n#########.........#########...........................#########.........#########\n###...###.........###...###...........................###...###.........###...###\n#.#...#.#.........#.#...#.#...........................#.#...#.#.........#.#...#.#\n###...###.........###...###...........................###...###.........###...###\n#########.........#########...........................#########.........#########\n#.##.##.#.........#.##.##.#...........................#.##.##.#.........#.##.##.#\n#########.........#########...........................#########.........#########\n###########################...........................###########################\n#.##.##.##.##.##.##.##.##.#...........................#.##.##.##.##.##.##.##.##.#\n###########################...........................###########################\n###...######...######...###...........................###...######...######...###\n#.#...#.##.#...#.##.#...#.#...........................#.#...#.##.#...#.##.#...#.#\n###...######...######...###...........................###...######...######...###\n###########################...........................###########################\n#.##.##.##.##.##.##.##.##.#...........................#.##.##.##.##.##.##.##.##.#\n###########################...........................###########################\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n###...######...######...######...######...######...######...######...######...###\n#.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.#\n###...######...######...######...######...######...######...######...######...###\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n#########.........##################.........##################.........#########\n#.##.##.#.........#.##.##.##.##.##.#.........#.##.##.##.##.##.#.........#.##.##.#\n#########.........##################.........##################.........#########\n###...###.........###...######...###.........###...######...###.........###...###\n#.#...#.#.........#.#...#.##.#...#.#.........#.#...#.##.#...#.#.........#.#...#.#\n###...###.........###...######...###.........###...######...###.........###...###\n#########.........##################.........##################.........#########\n#.##.##.#.........#.##.##.##.##.##.#.........#.##.##.##.##.##.#.........#.##.##.#\n#########.........##################.........##################.........#########\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################\n###...######...######...######...######...######...######...######...######...###\n#.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.##.#...#.#\n###...######...######...######...######...######...######...######...######...###\n#################################################################################\n#.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.##.#\n#################################################################################"
+    }
+   ],
+   "constraints": "* $0 \\le n \\le 4$",
+   "notes": "* Dywan rzędu $n$ ma $8^n$ pól `#`.\n* Zamiast budować napisy możesz sprawdzać każde pole osobno: jest puste, jeśli na którejś pozycji zapisu trójkowego numer wiersza i numer kolumny mają jednocześnie cyfrę 1.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-13",
+   "slug": "26_algorytmy_na_mature/ZAD-13",
+   "title": "W stylu matury: liczby w pliku",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "files",
+    "prime",
+    "exam"
+   ],
+   "description": "To zadanie ma formę praktycznej części egzaminu: dane są w pliku, a odpowiedzi zapisujesz w innym pliku.\n\nPlik `liczby.txt` zawiera liczby naturalne, każdą w osobnym wierszu. Zapisz w pliku `wyniki.txt` trzy wiersze:\n\n1. Ile liczb w pliku jest pierwszych?\n2. Jaka jest długość najdłuższego fragmentu kolejnych wierszy, w którym liczby są coraz większe (każda większa od poprzedniej)? Podaj długość i pierwszą liczbę tego fragmentu, oddzielone spacją. Jeśli takich fragmentów jest kilka, wybierz pierwszy.\n3. Ile liczb jest podzielnych przez 9?",
+   "input": "Program nie czyta nic z klawiatury. Dane są w pliku `liczby.txt`.",
+   "output": "Program nic nie wypisuje na ekran. Odpowiedzi zapisuje w pliku `wyniki.txt`.",
+   "examples": [
+    {
+     "input": "",
+     "output": "",
+     "explanation": "Pierwsze są 5, 7 i 3. Fragmenty `5, 7, 18` i `3, 4, 9` mają po 3 liczby, więc wybieramy pierwszy. Przez 9 dzielą się 18 i 9.",
+     "files": {
+      "liczby.txt": "12\n5\n7\n18\n3\n4\n9\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "3\n3 5\n2\n"
+     }
+    }
+   ],
+   "testcases": [
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "liczby.txt": "1\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "0\n1 1\n0\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "liczby.txt": "9\n8\n7\n6\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "1\n1 9\n1\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "liczby.txt": "2\n2\n3\n3\n5\n7\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "6\n3 3\n0\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "liczby.txt": "58\n62\n39\n29\n90\n57\n96\n57\n62\n27\n21\n11\n36\n10\n77\n30\n73\n95\n85\n25\n99\n5\n14\n35\n100\n88\n83\n32\n74\n59\n16\n23\n46\n74\n53\n57\n55\n66\n26\n36\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "8\n4 5\n5\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "liczby.txt": "227191\n716869\n105408\n997201\n732509\n655143\n817880\n967250\n137735\n578552\n416721\n312521\n511831\n673364\n996863\n70195\n472347\n556875\n527693\n963314\n34504\n992303\n317388\n153235\n653547\n677526\n896915\n994526\n964234\n657448\n383059\n672341\n936450\n520731\n533012\n377237\n601350\n371772\n912641\n672457\n751560\n906825\n593198\n698349\n16953\n706448\n354638\n780347\n798810\n435389\n744702\n28491\n779581\n899827\n11905\n380481\n167928\n773921\n365190\n384685\n252709\n619462\n146224\n537846\n61847\n969077\n779690\n614830\n534643\n371108\n430979\n582747\n81932\n789547\n150044\n772694\n15504\n244758\n545728\n738691\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "9\n5 153235\n6\n"
+     }
+    }
+   ],
+   "constraints": "* Plik ma od 1 do 1000 wierszy.\n* Liczby należą do przedziału $[1, 1\\,000\\,000]$.",
+   "notes": "* To zadanie jest nasze, nie pochodzi z arkusza CKE.\n* Na egzaminie sprawdź program najpierw na małym pliku, dla którego znasz odpowiedzi.\n* Pojedyncza liczba też jest fragmentem rosnącym, o długości 1.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-14",
+   "slug": "26_algorytmy_na_mature/ZAD-14",
+   "title": "W stylu matury: szyfr Cezara w pliku",
+   "difficulty": 2,
+   "difficulty_display": "★★☆",
+   "tags": [
+    "files",
+    "cipher",
+    "exam"
+   ],
+   "description": "Plik `szyfr.txt` zawiera słowa zaszyfrowane szyfrem Cezara. W każdym wierszu jest zaszyfrowane słowo i klucz $k$, oddzielone spacją. Przy szyfrowaniu każda litera została zastąpiona literą stojącą w alfabecie $k$ miejsc dalej, a po `Z` alfabet zaczyna się od nowa od `A`.\n\n1. Odszyfruj słowa i zapisz je w pliku `odszyfrowane.txt`, każde w osobnym wierszu, w tej samej kolejności.\n2. W pliku `wyniki.txt` zapisz trzy wiersze:\n   * liczbę odszyfrowanych słów, które są palindromami,\n   * najdłuższe odszyfrowane słowo (jeśli jest ich kilka, pierwsze z nich),\n   * liczbę grup anagramów. Grupę tworzą co najmniej dwa słowa złożone z tych samych liter.",
+   "input": "Program nie czyta nic z klawiatury. Dane są w pliku `szyfr.txt`.",
+   "output": "Program nic nie wypisuje na ekran. Wyniki zapisuje w plikach `odszyfrowane.txt` i `wyniki.txt`.",
+   "examples": [
+    {
+     "input": "",
+     "output": "",
+     "explanation": "Odszyfrowane słowa to `KAJAK`, `KOT` i `TOK`. Jeden palindrom, najdłuższe jest `KAJAK`, a `KOT` i `TOK` to jedna grupa anagramów.",
+     "files": {
+      "szyfr.txt": "MCLCM 2\nLPU 1\nWRN 3\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "1\nKAJAK\n1\n",
+      "odszyfrowane.txt": "KAJAK\nKOT\nTOK\n"
+     }
+    }
+   ],
+   "testcases": [
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "szyfr.txt": "A 26\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "1\nA\n0\n",
+      "odszyfrowane.txt": "A\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "szyfr.txt": "ABC 1\nZAB 27\nBCA 1000\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "0\nZAB\n0\n",
+      "odszyfrowane.txt": "ZAB\nYZA\nPQO\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "szyfr.txt": "QGPGQ 58\nAOHIFO 40\nPTY 31\nZUQ 32\nTYQZCXLEJVL 11\nONSNO 51\nKVQYBIDW 10\nDMPMD 38\nUJVYJ 35\nTHWH 7\nPAMA 52\nYZUY 58\nIFPQX 49\nRHKSZ 25\nOKO 26\nGPKYFE 17\nVIOYVIRGNE 4\nDHD 45\nTULUT 20\nTJUP 27\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "6\nINFORMATYKA\n3\n",
+      "odszyfrowane.txt": "KAJAK\nMATURA\nKOT\nTOK\nINFORMATYKA\nPOTOP\nALGORYTM\nRADAR\nLAMPA\nMAPA\nPAMA\nSTOS\nLISTA\nSILTA\nOKO\nPYTHON\nREKURENCJA\nKOK\nZARAZ\nSITO\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "szyfr.txt": "BAFAB 38\nTEZHKRMF 19\nXGJGX 32\nXMYBM 38\nMAPA 26\nBMYM 38\nGHCG 14\nPMWXE 4\nVLOWD 29\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2\nALGORYTM\n2\n",
+      "odszyfrowane.txt": "POTOP\nALGORYTM\nRADAR\nLAMPA\nMAPA\nPAMA\nSTOS\nLISTA\nSILTA\n"
+     }
+    }
+   ],
+   "constraints": "* Plik ma od 1 do 500 wierszy.\n* Słowa składają się z wielkich liter alfabetu angielskiego i mają od 1 do 30 liter. Słowa się nie powtarzają.\n* $1 \\le k \\le 1000$, więc klucz może być większy niż 26.",
+   "notes": "* To zadanie jest nasze, nie pochodzi z arkusza CKE.\n* Przesunięcie o 26 nic nie zmienia, dlatego użyj reszty z dzielenia: `% 26`.\n* Anagramy łatwo rozpoznać po posortowanych literach: są takie same.",
+   "starter_code": ""
+  },
+  {
+   "id": "ZAD-15",
+   "slug": "26_algorytmy_na_mature/ZAD-15",
+   "title": "W stylu matury: poziom wody w rzece",
+   "difficulty": 3,
+   "difficulty_display": "★★★",
+   "tags": [
+    "files",
+    "date",
+    "stats",
+    "exam"
+   ],
+   "description": "Plik `pomiary.txt` zawiera poziom wody w rzece z kolejnych dni. W każdym wierszu jest data w formacie `RRRR-MM-DD` i poziom w centymetrach, oddzielone spacją. Daty są ułożone rosnąco i nie brakuje żadnego dnia.\n\nZapisz w pliku `wyniki.txt`:\n\n1. W 1. wierszu datę i wartość najwyższego poziomu. Jeśli powtarza się on kilka razy, podaj pierwszy dzień.\n2. W 2. wierszu długość najdłuższego okresu kolejnych dni, w których poziom był niższy od średniej z całego pliku.\n3. W następnych wierszach po jednym miesiącu w formacie `RRRR-MM` i średni poziom w tym miesiącu z 2 miejscami po przecinku. Miesiące podaj w kolejności z pliku.",
+   "input": "Program nie czyta nic z klawiatury. Dane są w pliku `pomiary.txt`.",
+   "output": "Program nic nie wypisuje na ekran. Odpowiedzi zapisuje w pliku `wyniki.txt`.",
+   "examples": [
+    {
+     "input": "",
+     "output": "",
+     "explanation": "Najwyższy poziom to 350, po raz pierwszy 1 kwietnia. Średnia z całego pliku to 316, więc poniżej niej są trzy pierwsze dni. Średnia marca to $\\frac{880}{3} \\approx 293.33$.",
+     "files": {
+      "pomiary.txt": "2026-03-29 310\n2026-03-30 290\n2026-03-31 280\n2026-04-01 350\n2026-04-02 350\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2026-04-01 350\n3\n2026-03 293.33\n2026-04 350.00\n"
+     }
+    }
+   ],
+   "testcases": [
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "pomiary.txt": "2026-01-01 200\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2026-01-01 200\n0\n2026-01 200.00\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "pomiary.txt": "2026-05-01 100\n2026-05-02 100\n2026-05-03 100\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2026-05-01 100\n0\n2026-05 100.00\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "pomiary.txt": "2025-12-20 295\n2025-12-21 275\n2025-12-22 266\n2025-12-23 245\n2025-12-24 224\n2025-12-25 231\n2025-12-26 263\n2025-12-27 226\n2025-12-28 231\n2025-12-29 259\n2025-12-30 282\n2025-12-31 321\n2026-01-01 294\n2026-01-02 274\n2026-01-03 280\n2026-01-04 285\n2026-01-05 287\n2026-01-06 296\n2026-01-07 318\n2026-01-08 313\n2026-01-09 309\n2026-01-10 323\n2026-01-11 323\n2026-01-12 336\n2026-01-13 359\n2026-01-14 355\n2026-01-15 354\n2026-01-16 394\n2026-01-17 434\n2026-01-18 462\n2026-01-19 457\n2026-01-20 466\n2026-01-21 461\n2026-01-22 481\n2026-01-23 503\n2026-01-24 508\n2026-01-25 504\n2026-01-26 539\n2026-01-27 506\n2026-01-28 511\n2026-01-29 522\n2026-01-30 555\n2026-01-31 548\n2026-02-01 531\n2026-02-02 521\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2026-01-30 555\n27\n2025-12 259.83\n2026-01 405.06\n2026-02 526.00\n"
+     }
+    },
+    {
+     "input": "",
+     "output": "",
+     "files": {
+      "pomiary.txt": "2026-02-10 336\n2026-02-11 323\n2026-02-12 344\n2026-02-13 329\n2026-02-14 297\n2026-02-15 267\n2026-02-16 304\n2026-02-17 310\n2026-02-18 289\n2026-02-19 273\n2026-02-20 294\n2026-02-21 297\n2026-02-22 264\n2026-02-23 287\n2026-02-24 279\n2026-02-25 269\n2026-02-26 294\n2026-02-27 292\n2026-02-28 306\n2026-03-01 287\n2026-03-02 316\n2026-03-03 280\n2026-03-04 288\n2026-03-05 273\n2026-03-06 238\n2026-03-07 267\n2026-03-08 234\n2026-03-09 237\n2026-03-10 240\n2026-03-11 224\n2026-03-12 230\n2026-03-13 239\n2026-03-14 251\n2026-03-15 289\n2026-03-16 286\n2026-03-17 252\n2026-03-18 222\n2026-03-19 192\n2026-03-20 193\n2026-03-21 198\n2026-03-22 231\n2026-03-23 200\n2026-03-24 219\n2026-03-25 244\n2026-03-26 204\n2026-03-27 198\n2026-03-28 161\n2026-03-29 190\n2026-03-30 230\n2026-03-31 223\n2026-04-01 198\n2026-04-02 190\n2026-04-03 209\n2026-04-04 215\n2026-04-05 213\n2026-04-06 229\n2026-04-07 227\n2026-04-08 243\n2026-04-09 245\n2026-04-10 243\n2026-04-11 236\n2026-04-12 216\n2026-04-13 215\n2026-04-14 209\n2026-04-15 232\n2026-04-16 268\n2026-04-17 229\n2026-04-18 268\n2026-04-19 272\n2026-04-20 245\n2026-04-21 213\n2026-04-22 220\n2026-04-23 187\n2026-04-24 158\n2026-04-25 123\n2026-04-26 131\n2026-04-27 121\n2026-04-28 144\n2026-04-29 111\n2026-04-30 144\n"
+     },
+     "expected_files": {
+      "wyniki.txt": "2026-02-12 344\n13\n2026-02 297.58\n2026-03 236.65\n2026-04 205.13\n"
+     }
+    }
+   ],
+   "constraints": "* Plik ma od 1 do 1000 wierszy.\n* Poziom to liczba całkowita od 1 do 2000.",
+   "notes": "* To zadanie jest nasze, nie pochodzi z arkusza CKE.\n* Miesiąc to pierwsze 7 znaków daty, nie trzeba używać modułu `datetime`.\n* Średnią z całego pliku musisz znać, zanim zaczniesz szukać najdłuższego okresu.",
+   "starter_code": ""
+  }
+ ]
+}

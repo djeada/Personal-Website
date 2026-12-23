@@ -96,6 +96,8 @@ MEANINGS = ROOT / "scripts/der_die_das_meanings.json"
 CASE_TAGS = {"nominative", "genitive", "dative", "accusative", "definite", "indefinite"}
 
 DENY = {
+    "Fotz",  # its plural is an obscenity
+    "Schlitzauge",  # a racist slur, not tagged as one in the source
     "Aber",
     "Anderen",
     "Mama",

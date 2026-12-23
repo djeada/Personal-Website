@@ -189,6 +189,8 @@ const ADAPTERS = {
     },
     graphs: {
         path: "/tools/graphs/",
+        // The page plays by itself on a normal visit; this tells it that a recorder is driving.
+        init: () => { window.__reelDraws = 0; },
         stage: ".canvas-wrapper",
         drive: "step",
         fit: "element",

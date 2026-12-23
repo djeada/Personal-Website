@@ -272,6 +272,7 @@
     const STATUS_TEXT = {
         idle: 'Python uruchomi się w przeglądarce przy pierwszym teście.',
         loading: 'Ładowanie Pythona w przeglądarce… Za pierwszym razem może to potrwać kilkanaście sekund.',
+        slow: 'Ładowanie Pythona trwa dłużej niż zwykle. Poczekaj jeszcze chwilę albo spróbuj ponownie.',
         ready: 'Python gotowy. Skrót: ' + RUN_SHORTCUT + ' uruchamia testy.',
         running: 'Uruchamianie…',
         error: 'Nie udało się załadować Pythona. Sprawdź połączenie z internetem i odśwież stronę.',
@@ -280,7 +281,22 @@
     function setStatus(state) {
         statusEl.textContent = STATUS_TEXT[state];
         statusEl.dataset.state = state;
+        retryBtn.hidden = state !== 'slow';
     }
+
+    // A stalled download never fails by itself, so after a while the reader gets a way out.
+    const SLOW_LOAD_MS = 15000;
+    let slowTimer = null;
+    const retryBtn = el('button', 'pyk-link-btn', 'Załaduj Pythona ponownie');
+    retryBtn.type = 'button';
+    retryBtn.id = 'pyk-retry-load';
+    statusEl.after(retryBtn);
+    retryBtn.addEventListener('click', () => {
+        if (runtime !== 'loading') return;
+        killWorker();
+        ensureWorker();
+        runBtn.focus();
+    });
 
     function setBusy(busy, label) {
         [runBtn, customBtn].forEach((btn) => {
@@ -300,6 +316,7 @@
         if (worker) return;
         runtime = 'loading';
         setStatus('loading');
+        slowTimer = setTimeout(() => setStatus('slow'), SLOW_LOAD_MS);
         worker = new Worker(WORKER_URL);
         worker.addEventListener('message', onWorkerMessage);
         worker.addEventListener('error', () => {
@@ -308,6 +325,7 @@
     }
 
     function failLoading() {
+        clearTimeout(slowTimer);
         runtime = 'error';
         setStatus('error');
         if (worker) worker.terminate();
@@ -322,6 +340,7 @@
     }
 
     function killWorker() {
+        clearTimeout(slowTimer);
         if (worker) worker.terminate();
         worker = null;
         runtime = 'idle';
@@ -330,6 +349,7 @@
     function onWorkerMessage(ev) {
         const msg = ev.data || {};
         if (msg.type === 'ready') {
+            clearTimeout(slowTimer);
             runtime = 'ready';
             setStatus('ready');
             if (pending) {
@@ -564,7 +584,109 @@
         (extra || []).forEach((node) => summaryEl.appendChild(node));
     }
 
+    const solutionEl = $('pyk-solution');
+    const solutionBtn = $('pyk-solution-show');
+    const solutionCode = $('pyk-solution-code');
+
+    async function showSolution() {
+        if (!solutionEl) return;
+        solutionEl.open = true;
+        if (!solutionCode.hidden) return;
+        const note = $('pyk-solution-note');
+        solutionBtn.disabled = true;
+        try {
+            const response = await fetch(solutionEl.dataset.src);
+            if (!response.ok) throw new Error(String(response.status));
+            const code = await response.text();
+            const target = solutionCode.querySelector('code');
+            if (window.Prism && Prism.languages && Prism.languages.python) {
+                target.innerHTML = Prism.highlight(code, Prism.languages.python, 'python');
+            } else {
+                target.textContent = code;
+            }
+            solutionCode.hidden = false;
+            solutionBtn.hidden = true;
+            note.textContent = 'To jedno z możliwych rozwiązań. Twoje może wyglądać inaczej i też być poprawne.';
+        } catch (err) {
+            note.textContent = 'Nie udało się wczytać rozwiązania. Sprawdź połączenie z internetem i spróbuj ponownie.';
+        }
+        solutionBtn.disabled = false;
+    }
+
+    function compareButton() {
+        if (!solutionEl) return null;
+        const button = el('button', 'pyk-btn', 'Porównaj z rozwiązaniem wzorcowym');
+        button.type = 'button';
+        button.addEventListener('click', async () => {
+            await showSolution();
+            solutionEl.scrollIntoView({
+                block: 'nearest'
+            });
+            solutionCode.focus();
+        });
+        return button;
+    }
+
+    if (solutionBtn) solutionBtn.addEventListener('click', showSolution);
+
+    // Opened from a class set: the way forward is the next task of the set, not of the chapter.
+    const classSet = (() => {
+        const search = window.location.search;
+        if (!/[?&]zestaw=/.test(search)) return null;
+        try {
+            const set = JSON.parse(store.get('set') || 'null');
+            const index = set.search === search ? set.tasks.findIndex((task) => task.slug === TASK.slug) : -1;
+            return index < 0 ? null : {
+                index,
+                name: set.name,
+                tasks: set.tasks,
+                home: '../index.html' + search,
+                href: (task) => task.slug + '.html' + search,
+            };
+        } catch (err) {
+            return null;
+        }
+    })();
+
+    function setUpClassSet() {
+        const total = classSet.tasks.length;
+        const strip = el('p', 'pyk-set-strip');
+        const back = el('a', null, classSet.name);
+        back.href = classSet.home;
+        strip.append(back, ' · zadanie ' + (classSet.index + 1) + ' z ' + total);
+        document.querySelector('.pyk-breadcrumbs').after(strip);
+        document.querySelectorAll('.pyk-pager a').forEach((a) => a.remove());
+        const pager = document.querySelector('.pyk-pager');
+        [
+            [classSet.index - 1, 'prev', '← Poprzednie w zestawie'],
+            [classSet.index + 1, 'next', 'Następne w zestawie →']
+        ].forEach(([index, kind, label]) => {
+            const task = classSet.tasks[index];
+            if (!task) return;
+            const a = el('a', 'pyk-pager-' + kind);
+            a.href = classSet.href(task);
+            a.append(el('small', null, label), el('span', null, task.label + ' ' + task.title));
+            pager.appendChild(a);
+        });
+        const up = el('a', 'pyk-pager-up');
+        up.href = classSet.home;
+        up.append(el('small', null, 'Lista zadań'), el('span', null, classSet.name));
+        pager.appendChild(up);
+    }
+
+    if (classSet) setUpClassSet();
+
+    function nextInSet() {
+        const done = solvedSet();
+        const order = classSet.tasks.slice(classSet.index + 1).concat(classSet.tasks.slice(0, classSet.index));
+        const task = order.find((item) => !done.has(item.slug));
+        const a = el('a', 'pyk-btn pyk-btn--primary', task ? 'Następne w zestawie: ' + task.title + ' →' : 'Zestaw skończony. Skopiuj swój wynik →');
+        a.href = task ? classSet.href(task) : classSet.home + '#pyk-set-result';
+        return a;
+    }
+
     function nextLink() {
+        if (classSet) return nextInSet();
         if (!TASK.next) return null;
         const a = el('a', 'pyk-btn pyk-btn--primary', 'Następne zadanie: ' + TASK.next.title + ' →');
         a.href = TASK.next.href;
@@ -649,7 +771,7 @@
 
         if (passed === results.length) {
             markSolved();
-            summary('pass', 'Brawo! Wszystkie testy zaliczone (' + passed + '/' + results.length + ').', TASK.track ? 'Zadanie zostało oznaczone jako rozwiązane.' : null, [nextLink()].filter(Boolean));
+            summary('pass', 'Brawo! Wszystkie testy zaliczone (' + passed + '/' + results.length + ').', TASK.track ? 'Zadanie zostało oznaczone jako rozwiązane.' : null, [nextLink(), compareButton()].filter(Boolean));
         } else {
             summary('fail', 'Zaliczone testy: ' + passed + ' z ' + results.length + '.', 'Porównaj swój wynik z oczekiwanym poniżej, popraw kod i uruchom ponownie.');
         }

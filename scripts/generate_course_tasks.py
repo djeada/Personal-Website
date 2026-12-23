@@ -8,9 +8,13 @@ the runner template (src/courses/python_intro/runner/index.html). The template's
 PYK:HEAD and PYK:MAIN regions are replaced per task; the judge itself lives in
 runner/judge.js + runner/judge-worker.js + runner/judge_harness.py and the styles
 in src/resources/assets/19_course.css. The course index gets the task list
-between its TASKS:START / TASKS:END markers.
+between its TASKS:START / TASKS:END markers; runner/course-index.js adds the
+progress and the filter. The reference solutions become solutions/<slug>.txt,
+which a task page loads only when asked. matura.html groups the same tasks by
+the exam topics listed in scripts/course_data/matura.json.
 """
 
+import ast
 import hashlib
 import html
 import json
@@ -36,27 +40,21 @@ ARTICLES_DIR = SRC_DIR / "articles/kurs_podstaw_pythona"
 DATA_DIR = ROOT_DIR / "scripts/course_data/nauka_programowania"
 CHAPTERS_DIR = DATA_DIR / "chapters"
 SOURCE_FILE = DATA_DIR / "source.json"
+SOLUTIONS_DATA = DATA_DIR / "solutions"
+# Chapters written for this site. The sync script only replaces the upstream ones.
+EXTRA_DIR = ROOT_DIR / "scripts/course_data/extra"
+SOLUTIONS_DIR = COURSE_ROOT / "solutions"
+MATURA_FILE = ROOT_DIR / "scripts/course_data/matura.json"
+MATURA_PAGE = COURSE_ROOT / "matura.html"
 SITE_URL = "https://adamdjellouli.com/"
 COURSE_NAME = "Kurs Podstaw Pythona"
 PRISM = "https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0"
 KATEX = "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.9"
 REPOSITORY_URL = "https://github.com/djeada/Nauka-Programowania"
+SITE_REPOSITORY_URL = "https://github.com/djeada/Personal-Website"
 DESCRIPTION_LENGTH = 158
 PROGRESS_VERSION = 2
 PROGRESS_RESET = ["15_funkcje_rekurencja_"]
-MIGRATION_JS = (
-    "var pykStore = window.localStorage;"
-    f"if (pykStore.getItem('pyk:version') !== '{PROGRESS_VERSION}') {{"
-    f"var pykReset = {json.dumps(PROGRESS_RESET)};"
-    "var pykStale = function (slug) { return pykReset.some(function (p) { return String(slug).indexOf(p) === 0; }); };"
-    "var pykSolved = JSON.parse(pykStore.getItem('pyk:solved') || '[]');"
-    "if (Array.isArray(pykSolved)) pykStore.setItem('pyk:solved', JSON.stringify(pykSolved.filter(function (s) { return !pykStale(s); })));"
-    "if (pykStale(pykStore.getItem('pyk:last') || '')) pykStore.removeItem('pyk:last');"
-    "Object.keys(pykStore).forEach(function (k) { if (k.indexOf('pyk:code:') === 0 && pykStale(k.slice(9))) pykStore.removeItem(k); });"
-    f"pykStore.setItem('pyk:version', '{PROGRESS_VERSION}');"
-    "}"
-)
-
 BASICS = "01_podstawy/"
 INTERMEDIATE = "02_sredniozawansowane/"
 PRACTICE = "04_python_w_praktyce/"
@@ -178,6 +176,7 @@ THEORY: Dict[str, List[Tuple[str, str, Optional[str]]]] = {
     "23_wyrazenia_regularne": [REGEX],
     "24_listy_trudne": [LISTS],
     "25_napisy_trudne": [STRINGS],
+    "26_algorytmy_na_mature": [LOOPS, LISTS, RECURSION, FILES],
 }
 
 
@@ -563,10 +562,21 @@ def validate_chapters(chapters: Dict[str, Dict[str, Any]]) -> List[str]:
     return problems
 
 
+def is_extra(key: str) -> bool:
+    return (EXTRA_DIR / "chapters" / f"{key}.json").exists()
+
+
 def read_snapshot() -> Dict[str, Dict[str, Any]]:
+    paths = [
+        *CHAPTERS_DIR.glob("*.json"),
+        *(EXTRA_DIR / "chapters").glob("*.json"),
+    ]
+    names = [path.stem for path in paths]
+    if len(names) != len(set(names)):
+        raise SystemExit("A chapter exists both upstream and in course_data/extra")
     chapters = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
-        for path in sorted(CHAPTERS_DIR.glob("*.json"))
+        for path in sorted(paths, key=lambda path: path.stem)
     }
     problems = validate_chapters(chapters)
     if problems:
@@ -724,6 +734,28 @@ def _uses_math(task: Task) -> bool:
     ) or any("pyk-math" in ex.get("explanation", "") for ex in task.examples)
 
 
+def load_solutions() -> Dict[str, str]:
+    """Reference programs by task slug, without the task text they repeat at the top."""
+    solutions = {}
+    paths = [
+        *SOLUTIONS_DATA.glob("*.json"),
+        *(EXTRA_DIR / "solutions").glob("*.json"),
+    ]
+    for path in sorted(paths, key=lambda path: path.stem):
+        for task_id, code in json.loads(path.read_text(encoding="utf-8")).items():
+            solutions[f"{path.stem}_{task_id.lower().replace('-', '_')}"] = (
+                strip_docstring(code)
+            )
+    return solutions
+
+
+def strip_docstring(code: str) -> str:
+    body = ast.parse(code).body
+    if body and ast.get_docstring(ast.parse(code)) is not None:
+        code = "\n".join(code.splitlines()[body[0].end_lineno :])
+    return code.strip("\n") + "\n"
+
+
 def _harness_version() -> str:
     return (
         hashlib.sha256(HARNESS_FILE.read_bytes()).hexdigest()[:10]
@@ -734,13 +766,21 @@ def _harness_version() -> str:
 
 def _source_links(task: Task, commit: str) -> str:
     chapter = task.chapter
+    title = f"[{chapter.key}/{task.task_id}] {task.title}" if chapter else task.title
+    if chapter and is_extra(chapter.key):
+        issue = (
+            f"{SITE_REPOSITORY_URL}/issues/new?title={html.escape(_url_quote(title))}"
+        )
+        return (
+            '<p class="pyk-source pyk-note">'
+            f'<a href="{issue}" rel="noopener" target="_blank">Zgłoś błąd w treści lub testach</a>.</p>'
+        )
     ref = commit or "master"
     source = (
         f"{REPOSITORY_URL}/blob/{ref}/zbior_zadan/{chapter.key}.md"
         if chapter
         else REPOSITORY_URL
     )
-    title = f"[{chapter.key}/{task.task_id}] {task.title}" if chapter else task.title
     issue = f"{REPOSITORY_URL}/issues/new?title={html.escape(_url_quote(title))}"
     return (
         '<p class="pyk-source pyk-note">Zadanie pochodzi z otwartego zbioru '
@@ -824,6 +864,7 @@ def render_main(
     root: str = "../../../",
     heading: Optional[str] = None,
     commit: str = "",
+    solution_href: str = "",
 ) -> str:
     chapter = task.chapter
     chapter_href = f"{course_href}#{chapter.anchor}" if chapter else course_href
@@ -932,6 +973,17 @@ def render_main(
         run_label = "Uruchom program"
         done_button = '<button type="button" class="pyk-btn" id="pyk-mark-done">Oznacz jako ukończone</button>'
 
+    solution_section = (
+        f"""<details class="pyk-card pyk-custom pyk-solution" id="pyk-solution" data-src="{solution_href}">
+                    <summary>Rozwiązanie wzorcowe</summary>
+                    <p class="pyk-note" id="pyk-solution-note">Najwięcej nauczy Cię własna próba. Jeśli utkniesz, zobacz jedno z możliwych rozwiązań, a potem napisz je jeszcze raz z pamięci.</p>
+                    <button type="button" class="pyk-btn" id="pyk-solution-show">Pokaż rozwiązanie</button>
+                    <pre class="pyk-pre pyk-solution-code" id="pyk-solution-code" tabindex="0" hidden><code class="language-python"></code></pre>
+                </details>"""
+        if solution_href
+        else ""
+    )
+
     sample_input = (task.examples or task.tests or [{"input": ""}])[0].get("input", "")
 
     pager = []
@@ -1007,6 +1059,7 @@ def render_main(
                 </div>
                 <div class="pyk-summary" id="pyk-summary" aria-live="polite" hidden></div>
                 {tests_section}
+                {solution_section}
                 <details class="pyk-card pyk-custom"{" open" if not task.tests else ""}>
                     <summary>Uruchom z własnymi danymi</summary>
                     <label for="pyk-stdin">Dane wejściowe (to, co program odczyta przez <code>input()</code>)</label>
@@ -1078,6 +1131,7 @@ def build_task_page(
     prev_task: Optional[Task],
     next_task: Optional[Task],
     commit: str = "",
+    solution_href: str = "",
 ) -> str:
     chapter = task.chapter
     canonical = f"{SITE_URL}courses/kurs_podstaw_pythona/tasks/{task.slug}"
@@ -1101,6 +1155,7 @@ def build_task_page(
         next_task=next_task,
         position=f"Zadanie {task.number} z {len(chapter.tasks)} · rozdział {chapter.number}",
         commit=commit,
+        solution_href=solution_href,
     )
     return fill_template(template, head, main)
 
@@ -1157,26 +1212,36 @@ def build_template_demo(template: str) -> str:
     return fill_template(template, head, main)
 
 
+def _task_card(task: Task, summary: bool = True) -> str:
+    text = (
+        f'<span class="pyk-task-summary">{_e(task.summary)}</span>' if summary else ""
+    )
+    return (
+        f'<li><a class="pyk-task-card" data-slug="{task.slug}" data-level="{task.level}" data-tags="{_e(" ".join(task.tags))}" href="./tasks/{task.slug}.html">'
+        f'<span class="pyk-task-num">{task.label}</span>'
+        f'<span class="pyk-task-title">{_e(task.title)}</span>'
+        f"{text}"
+        f'<span class="pyk-task-meta">Trudność: {_e(task.difficulty)}</span></a></li>'
+    )
+
+
+def _progress_data() -> str:
+    return _e(json.dumps({"version": PROGRESS_VERSION, "reset": PROGRESS_RESET}))
+
+
+def _progress_block(text: str, first: Task, label: str) -> str:
+    return f"""<div class="pyk-progress">
+                        <a class="pyk-btn pyk-btn--primary" id="pyk-continue" href="./tasks/{first.slug}.html">{label}</a>
+                        <p class="pyk-progress-text" id="pyk-progress-text">{text}</p>
+                        <div class="pyk-progress-bar" id="pyk-progress-bar" aria-hidden="true" hidden><span id="pyk-progress-fill"></span></div>
+                    </div>"""
+
+
 def render_course_tasks(chapters: List[Chapter], commit: str = "") -> str:
     total = sum(len(ch.tasks) for ch in chapters)
-    first = chapters[0].tasks[0]
-    toc = []
     sections = []
     for ch in chapters:
         count = len(ch.tasks)
-        toc.append(
-            f'<li><a href="#{ch.anchor}"><span>{ch.number}. {_e(ch.name)}</span>'
-            f'<span class="pyk-toc-count" data-chapter="{ch.number}">{count} {_plural(count, "zadanie", "zadania", "zadań")}</span></a></li>'
-        )
-        cards = []
-        for task in ch.tasks:
-            cards.append(
-                f'<li><a class="pyk-task-card" data-slug="{task.slug}" href="./tasks/{task.slug}.html">'
-                f'<span class="pyk-task-num">{task.label}</span>'
-                f'<span class="pyk-task-title">{_e(task.title)}</span>'
-                f'<span class="pyk-task-summary">{_e(task.summary)}</span>'
-                f'<span class="pyk-task-meta">Trudność: {_e(task.difficulty)}</span></a></li>'
-            )
         theory = ""
         if ch.theory:
             theory = (
@@ -1193,77 +1258,110 @@ def render_course_tasks(chapters: List[Chapter], commit: str = "") -> str:
             else ""
         )
         sections.append(
-            f"""<section class="pyk-chapter" id="{ch.anchor}" data-chapter="{ch.number}" aria-labelledby="{ch.anchor}-title">
-                    <h3 id="{ch.anchor}-title">{_e(ch.title)}</h3>
+            f"""<details class="pyk-chapter" id="{ch.anchor}" data-chapter="{ch.number}"{" open" if ch is chapters[0] else ""}>
+                    <summary><span class="pyk-chapter-num">{ch.number}</span><h3 id="{ch.anchor}-title">{_e(ch.name)}</h3><span class="pyk-toc-count">{count} {_plural(count, "zadanie", "zadania", "zadań")}</span></summary>
                     {theory}
                     {details}
-                    <ol class="pyk-task-grid">{"".join(cards)}</ol>
-                </section>"""
+                    <ol class="pyk-task-grid">{"".join(_task_card(task) for task in ch.tasks)}</ol>
+                </details>"""
         )
-    return f"""<div class="pyk pyk-index" id="pyk-course">
-                    <div class="pyk-progress">
-                        <p class="pyk-progress-text" id="pyk-progress-text">{total} zadań w {len(chapters)} rozdziałach. Rozwiązuj je w przeglądarce — postęp zapisuje się na tym urządzeniu.</p>
-                        <div class="pyk-progress-bar" aria-hidden="true"><span id="pyk-progress-fill"></span></div>
-                        <a class="pyk-btn pyk-btn--primary" id="pyk-continue" href="./tasks/{first.slug}.html">Zacznij od zadania 1.1</a>
-                        <p class="pyk-note pyk-source">Zadania pochodzą z otwartego zbioru <a href="{REPOSITORY_URL}/tree/{commit or "master"}" rel="noopener" target="_blank">Nauka-Programowania</a> na GitHubie — znajdziesz tam też rozwiązania wzorcowe w Pythonie i innych językach.</p>
-                    </div>
-                    <ol class="pyk-toc">{"".join(toc)}</ol>
-                    {"".join(sections)}
-                    <script>
-                        (function () {{
-                            var solved = [];
-                            var last = null;
-                            try {{
-                                {MIGRATION_JS}
-                                solved = JSON.parse(window.localStorage.getItem('pyk:solved') || '[]');
-                                last = window.localStorage.getItem('pyk:last');
-                            }} catch (err) {{
-                                return;
-                            }}
-                            if (!Array.isArray(solved)) solved = [];
-                            var done = {{}};
-                            solved.forEach(function (slug) {{ done[slug] = true; }});
-                            var cards = Array.prototype.slice.call(document.querySelectorAll('.pyk-task-card'));
-                            var count = 0;
-                            var lastIndex = -1;
-                            cards.forEach(function (card, idx) {{
-                                if (done[card.dataset.slug]) {{
-                                    card.classList.add('is-solved');
-                                    count += 1;
-                                }}
-                                if (card.dataset.slug === last) lastIndex = idx;
-                            }});
-                            if (!count && lastIndex < 0) return;
-                            document.querySelectorAll('.pyk-chapter').forEach(function (section) {{
-                                var all = section.querySelectorAll('.pyk-task-card').length;
-                                var ok = section.querySelectorAll('.pyk-task-card.is-solved').length;
-                                var label = document.querySelector('.pyk-toc-count[data-chapter="' + section.dataset.chapter + '"]');
-                                if (label) {{
-                                    label.textContent = ok + '/' + all;
-                                    label.classList.toggle('is-complete', ok === all);
-                                }}
-                            }});
-                            document.getElementById('pyk-progress-text').textContent = 'Rozwiązane: ' + count + ' z ' + cards.length + ' zadań.';
-                            document.getElementById('pyk-progress-fill').style.width = (100 * count / cards.length) + '%';
-                            var target = null;
-                            if (lastIndex >= 0 && !done[cards[lastIndex].dataset.slug]) target = cards[lastIndex];
-                            for (var i = Math.max(lastIndex, 0); !target && i < cards.length; i += 1) {{
-                                if (!done[cards[i].dataset.slug]) target = cards[i];
-                            }}
-                            for (var j = 0; !target && j < cards.length; j += 1) {{
-                                if (!done[cards[j].dataset.slug]) target = cards[j];
-                            }}
-                            var button = document.getElementById('pyk-continue');
-                            if (target) {{
-                                button.href = target.href;
-                                button.textContent = 'Kontynuuj: ' + target.querySelector('.pyk-task-num').textContent + ' ' + target.querySelector('.pyk-task-title').textContent;
-                            }} else {{
-                                button.hidden = true;
-                                document.getElementById('pyk-progress-text').textContent = 'Wszystkie zadania rozwiązane. Gratulacje!';
-                            }}
-                        }})();
-                    </script>
+    return f"""<div class="pyk pyk-index" id="pyk-course" data-progress="{_progress_data()}">
+                    {_progress_block(f"{total} zadań w {len(chapters)} rozdziałach. Postęp zapisuje się na tym urządzeniu.", chapters[0].tasks[0], "Zacznij od zadania 1.1")}
+                    <form class="pyk-filter" id="pyk-filter" role="search" aria-label="Szukaj zadań" hidden>
+                        <label class="pyk-filter-query">Szukaj zadania <input type="search" id="pyk-filter-text" autocomplete="off" placeholder="np. palindrom, sortowanie, słownik"></label>
+                        <label>Trudność <select id="pyk-filter-level"><option value="">każda</option><option value="1">łatwe</option><option value="2">średnie</option><option value="3">trudne</option></select></label>
+                        <label class="pyk-filter-check"><input type="checkbox" id="pyk-filter-unsolved"> tylko nierozwiązane</label>
+                        <button type="reset" class="pyk-btn">Wyczyść</button>
+                        <p class="pyk-note" id="pyk-filter-status" role="status"></p>
+                    </form>
+                    <details class="pyk-card pyk-set" id="zestaw-dla-klasy" hidden>
+                        <summary>Ułóż zestaw dla klasy</summary>
+                        <p>Zaznacz zadania na liście, nazwij zestaw i wyślij uczniom link. Nikt nie potrzebuje konta. Postęp zapisuje się na urządzeniu ucznia, dlatego na końcu uczeń kopiuje swój wynik i sam Ci go wysyła.</p>
+                        <div class="pyk-set-form">
+                            <label>Nazwa zestawu <input type="text" id="pyk-set-name" maxlength="80" autocomplete="off" placeholder="np. Pętle, klasa 2b"></label>
+                            <button type="button" class="pyk-btn pyk-btn--primary" id="pyk-set-copy" disabled>Kopiuj link</button>
+                            <a class="pyk-btn" id="pyk-set-open" hidden>Zobacz zestaw</a>
+                            <button type="button" class="pyk-btn" id="pyk-set-clear" hidden>Odznacz wszystko</button>
+                        </div>
+                        <p class="pyk-note" id="pyk-set-status" role="status">Nie zaznaczono żadnych zadań.</p>
+                        <input class="pyk-set-link" type="text" id="pyk-set-link" readonly aria-label="Link do zestawu" hidden>
+                    </details>
+                    <div class="pyk-chapters">{"".join(sections)}</div>
+                    <p class="pyk-note pyk-source">Zadania z rozdziałów 1–25 pochodzą z otwartego zbioru <a href="{REPOSITORY_URL}/tree/{commit or "master"}" rel="noopener" target="_blank">Nauka-Programowania</a> na GitHubie. Znajdziesz tam też rozwiązania w innych językach.</p>
+                    <script src="../python_intro/runner/class-set.js" defer></script>
+                    <script src="../python_intro/runner/course-index.js" defer></script>
                 </div>"""
+
+
+def load_matura() -> Dict[str, Any]:
+    return json.loads(MATURA_FILE.read_text(encoding="utf-8"))
+
+
+def build_matura_page(chapters: List[Chapter], template: str) -> str:
+    """The course tasks that practise the exam's algorithm topics, topic by topic."""
+    data = load_matura()
+    tasks = {task.slug: task for chapter in chapters for task in chapter.tasks}
+    groups = []
+    ordered = []
+    for group in data["groups"]:
+        topics = []
+        for topic in group["topics"]:
+            found = [tasks[slug] for slug in topic["tasks"]]
+            ordered.extend(found)
+            topics.append(
+                f'<div class="pyk-topic"><h3>{_e(topic["name"])}</h3>'
+                f'<ol class="pyk-task-grid">{"".join(_task_card(task, summary=False) for task in found)}</ol></div>'
+            )
+        groups.append(
+            f'<section class="pyk-topic-group"><h2>{_e(group["title"])}</h2>{"".join(topics)}</section>'
+        )
+    count = len(ordered)
+    gaps = (
+        f'<p>Kurs nie ma jeszcze zadań na te tematy z podstawy programowej: {_e(", ".join(data["gaps"]))}. Poćwicz je osobno.</p>'
+        if data["gaps"]
+        else ""
+    )
+    sources = "".join(
+        f'<li><a href="{source["href"]}" rel="noopener" target="_blank">{_e(source["label"])}</a></li>'
+        for source in data["sources"]
+    )
+    canonical = f"{SITE_URL}courses/kurs_podstaw_pythona/matura"
+    head = render_head(
+        "Matura z informatyki w Pythonie: zadania online z testami",
+        "Zadania z Pythona ułożone według algorytmów z podstawy programowej: liczby pierwsze, NWD, systemy liczbowe, sortowanie, rekurencja i teksty.",
+        canonical,
+        [
+            (COURSE_NAME, f"{SITE_URL}courses/kurs_podstaw_pythona/"),
+            ("Matura z informatyki", canonical),
+        ],
+    )
+    main = f"""<main class="pyk pyk-index pyk-matura" id="pyk-main" data-progress="{_progress_data()}">
+        <div class="pyk-breadcrumbs" role="navigation" aria-label="Ścieżka nawigacji"><ol><li><a href="./index.html">{COURSE_NAME}</a></li><li aria-current="page">Matura z informatyki</li></ol></div>
+        <div class="pyk-header">
+            <h1>Matura z informatyki w Pythonie</h1>
+            <p class="pyk-lead">Zadania z kursu ułożone według algorytmów, których wymaga podstawa programowa. Rozwiązujesz je w przeglądarce, a testy od razu sprawdzają wynik.</p>
+        </div>
+        {_progress_block(f"{count} {_plural(count, 'zadanie', 'zadania', 'zadań')}. Postęp jest wspólny z całym kursem.", ordered[0], "Zacznij od pierwszego zadania")}
+        {"".join(groups)}
+        <section class="pyk-topic-group pyk-prose">
+            <h2>Czego tu nie ma</h2>
+            {gaps}<p>Matura sprawdza też arkusz kalkulacyjny, bazy danych i analizę gotowych algorytmów na papierze. Tego kurs programowania nie zastąpi, więc rozwiązuj także arkusze CKE.</p>
+        </section>
+        <section class="pyk-topic-group pyk-prose">
+            <h2>Jak wygląda egzamin</h2>
+            <ul>
+                <li>Egzamin na poziomie rozszerzonym trwa 210 minut. Można zdobyć 50 punktów, z czego do około 60% za analizę algorytmów i programowanie.</li>
+                <li>W 2027 roku można pisać w Pythonie 3.10 lub nowszym, w edytorze IDLE lub PyCharm. Na liście są też C/C++ i Java.</li>
+                <li>Dane do zadań praktycznych są często w pliku tekstowym, a odpowiedź zapisuje się w pliku lub w arkuszu. Oddaj też plik z programem: bez niego takie zadanie nie będzie ocenione.</li>
+                <li>W tym kursie większość zadań czyta dane przez <code>input()</code>. Czytanie z pliku ćwiczą <a href="./index.html#rozdzial-20">rozdział 20</a> i trzy ostatnie zadania <a href="./index.html#rozdzial-26">rozdziału 26</a>.</li>
+            </ul>
+            <p>Źródła:</p>
+            <ul>{sources}</ul>
+        </section>
+        <script src="../python_intro/runner/course-index.js" defer></script>
+    </main>"""
+    page = fill_template(template, head, main)
+    return page.replace("../../../", "../../")
 
 
 def update_course_page(chapters: List[Chapter], commit: str = "") -> None:
@@ -1284,17 +1382,32 @@ def main() -> None:
             f"Judge harness not found: {HARNESS_FILE} (run sync_course_tasks.py)"
         )
 
-    template = RUNNER_TEMPLATE.read_text(encoding="utf-8")
+    # Later build steps leave a stray closing tag in the template, one more with every build.
+    template = re.sub(
+        r"[ \t]*</link>\n?", "", RUNNER_TEMPLATE.read_text(encoding="utf-8")
+    )
     commit = read_source().get("commit", "")
     chapters = load_chapters()
     tasks = [task for chapter in chapters for task in chapter.tasks]
 
     TASKS_DIR.mkdir(parents=True, exist_ok=True)
+    SOLUTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    solutions = load_solutions()
+    for path in SOLUTIONS_DIR.glob("*.txt"):
+        path.unlink()
     written = set()
     for idx, task in enumerate(tasks):
         prev_task = tasks[idx - 1] if idx > 0 else None
         next_task = tasks[idx + 1] if idx + 1 < len(tasks) else None
-        page = build_task_page(task, template, prev_task, next_task, commit)
+        solution_href = ""
+        if task.slug in solutions:
+            solution_href = f"../solutions/{task.slug}.txt"
+            (SOLUTIONS_DIR / f"{task.slug}.txt").write_text(
+                solutions[task.slug], encoding="utf-8"
+            )
+        page = build_task_page(
+            task, template, prev_task, next_task, commit, solution_href
+        )
         (TASKS_DIR / f"{task.slug}.html").write_text(page, encoding="utf-8")
         written.add(f"{task.slug}.html")
 
@@ -1304,6 +1417,7 @@ def main() -> None:
 
     RUNNER_TEMPLATE.write_text(build_template_demo(template), encoding="utf-8")
     update_course_page(chapters, commit)
+    MATURA_PAGE.write_text(build_matura_page(chapters, template), encoding="utf-8")
     suffix = f", removed {len(removed)} stale" if removed else ""
     print(f"Generated {len(tasks)} task pages in {len(chapters)} chapters{suffix}.")
 

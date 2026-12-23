@@ -91,3 +91,22 @@ test("progress of replaced tasks is reset once", async ({ page, baseURL }) => {
   }));
   expect(state).toEqual({ solved: ["02_instrukcja_warunkowa_zad_01"], code: null, version: "2" });
 });
+
+test("a stalled Python download can be retried, and the waiting check then runs", async ({ page }) => {
+  let stalled = 0;
+  await page.context().route(/pyodide\.js$/, route => {
+    stalled += 1;
+    if (stalled > 1) return route.continue();
+  });
+  await page.clock.install();
+  await page.goto("/courses/kurs_podstaw_pythona/tasks/26_algorytmy_na_mature_zad_11.html");
+  await page.fill("#pyk-code", "print(1)");
+  await page.click("#pyk-run");
+  await expect.poll(() => stalled).toBe(1);
+  await expect(page.locator("#pyk-retry-load")).toBeHidden();
+  await page.clock.fastForward(16000);
+  await expect(page.locator("#pyk-status")).toContainText("dłużej niż zwykle");
+  await page.click("#pyk-retry-load");
+  await expect(page.locator("#pyk-summary")).toContainText("Zaliczone testy: 0 z 5", { timeout: 30000 });
+  await expect(page.locator("#pyk-retry-load")).toBeHidden();
+});

@@ -6,6 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const PATHS = content.paths;
     const $ = (id) => document.getElementById(id);
     const app = $("phonics-app");
+    // The German and Arabic pages sit one folder deeper than the pictures and clips.
+    const BASE = app.dataset.base || "";
     const stage = $("stage");
     const play = $("play");
     const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -26,268 +28,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const pick = (items) => items[Math.floor(Math.random() * items.length)];
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const wordKey = (word) => word.toLocaleLowerCase().replace(/[^\p{L}]/gu, "");
+    const wordKey = (word) => word.toLowerCase().replace(/[^\p{L}]/gu, "");
 
-    const strings = {
-        en: {
-            title: "Phonics Adventure",
-            intro: "Three paths to reading: letters, words, and sentences with little stories. One short level at a time.",
-            soundOn: "Sound on",
-            soundOff: "Sound off",
-            welcome: "Hi, I’m Finn! Let’s learn to read together.",
-            statStars: "stars",
-            statStickers: "stickers",
-            levelsDone: "of {total} levels done",
-            playLevel: "Play level {n}",
-            playAgain: "Play the last review again",
-            choosePath: "Choose a path",
-            path_letters: "Letters",
-            path_words: "Words",
-            path_stories: "Stories",
-            pathHint_letters: "Meet letters, find them, then match big and small.",
-            pathHint_words: "Build and read words in four different ways.",
-            pathHint_stories: "Read sentences, fill gaps and enjoy short stories.",
-            mapTitle: "Your path",
-            mapHint: "Finished levels can be played again for more stars.",
-            stickerTitle: "Sticker book",
-            stickerHint: "Every finished level adds a sticker.",
-            closeStickers: "Close the sticker book",
-            grownups: "For grown-ups",
-            howTitle: "How it works",
-            howText: "The three paths can be played in any order. Letters starts with capitals; small letters come once the capitals are known. Words builds whole words from ready letters, fills in missing letters and matches words with pictures. Stories moves from single sentences to short stories with questions.",
-            howText2: "Every word, letter name and instruction is a recorded clip, so it works the same on every device. Each round mixes in things learned earlier, and mistakes bring them back more often.",
-            soundsTitle: "Letters so far",
-            masteryNote: "Green letters are secure. Orange letters need more practice and come back more often.",
-            noSounds: "Letters appear here after the first letters level.",
-            settingsTitle: "Settings",
-            slowVoice: "Slower voice",
-            unlockAll: "Unlock every level",
-            autoFullscreen: "Full screen while playing (keeps ads away)",
-            fullscreen: "Full screen",
-            exitFullscreen: "Leave full screen",
-            saved: "Progress is saved on this device. Every language has its own paths.",
-            saveFail: "Progress could not be saved in this browser, but every level still works.",
-            reset: "Reset this language’s progress",
-            resetConfirm: "Reset all English progress? German progress is kept.",
-            audioMissing: "Recorded audio could not load, so the device voice is used where possible.",
-            kind_letters: "Letters",
-            kind_words: "Words",
-            kind_story: "Story",
-            kind_review: "Review",
-            kind_small: "Small letters",
-            mode_picture: "Sentences",
-            mode_cloze: "Missing word",
-            mode_order: "Word order",
-            mode_mix: "Mixed sentences",
-            locked: "Locked",
-            stars: "{n} of 3 stars",
-            levelName: "Level {n}: {name}",
-            notPlayed: "Not played yet",
-            close: "Back to the map",
-            replay: "Hear it again",
-            readToMe: "Read to me",
-            nextPage: "Next page",
-            continue: "Next",
-            storyQuestions: "Answer the questions",
-            listen: "Listen",
-            levelDone: "Level complete!",
-            nextLevel: "Next level",
-            backToMap: "Back to the map",
-            playAgainLevel: "Play again",
-            newSticker: "New sticker!",
-            allDone: "You finished the whole path!",
-            meet: "A new letter",
-            progress: "Step {n} of {total}",
-            tile: "Tile {letter}",
-            slot: "Box {n}: {letter}. Tap to take it back.",
-            emptySlot: "Empty box {n}",
-            picture: "Picture: {word}",
-            hearPicture: "Hear {word}",
-            letterChoice: "Letter {letter}",
-            wordChoice: "Word {word}",
-            correct: "Correct!",
-            tryAgain: "Not quite, try again.",
-            gap: "missing word"
-        },
-        de: {
-            title: "Lese-Abenteuer",
-            intro: "Drei Wege zum Lesen: Buchstaben, Wörter und Sätze mit kleinen Geschichten. Ein kurzes Level nach dem anderen.",
-            soundOn: "Ton an",
-            soundOff: "Ton aus",
-            welcome: "Hallo, ich bin Finn! Komm, wir lernen zusammen lesen.",
-            statStars: "Sterne",
-            statStickers: "Sticker",
-            levelsDone: "von {total} Levels geschafft",
-            playLevel: "Level {n} spielen",
-            playAgain: "Letzte Wiederholung noch einmal spielen",
-            choosePath: "Wähle einen Pfad",
-            path_letters: "Buchstaben",
-            path_words: "Wörter",
-            path_stories: "Geschichten",
-            pathHint_letters: "Buchstaben kennenlernen, finden und groß mit klein verbinden.",
-            pathHint_words: "Wörter auf vier verschiedene Arten bauen und lesen.",
-            pathHint_stories: "Sätze lesen, Lücken füllen und kurze Geschichten genießen.",
-            mapTitle: "Dein Pfad",
-            mapHint: "Geschaffte Levels kannst du für mehr Sterne wiederholen.",
-            stickerTitle: "Stickerheft",
-            stickerHint: "Jedes geschaffte Level bringt einen Sticker.",
-            closeStickers: "Stickerheft schließen",
-            grownups: "Für Erwachsene",
-            howTitle: "So funktioniert es",
-            howText: "Die drei Pfade können in beliebiger Reihenfolge gespielt werden. Buchstaben beginnt mit Großbuchstaben; die kleinen kommen, sobald die großen sitzen. Wörter baut ganze Wörter aus fertigen Buchstaben, ergänzt fehlende Buchstaben und verbindet Wörter mit Bildern. Geschichten führt von einzelnen Sätzen zu kurzen Geschichten mit Fragen.",
-            howText2: "Alle Wörter, Buchstabennamen und Anweisungen sind Aufnahmen und klingen auf jedem Gerät gleich. Jede Runde mischt früher Gelerntes ein, und Fehler holen es öfter zurück.",
-            soundsTitle: "Bisherige Buchstaben",
-            masteryNote: "Grüne Buchstaben sitzen. Orange Buchstaben brauchen noch Übung und kommen öfter wieder.",
-            noSounds: "Nach dem ersten Buchstaben-Level erscheinen hier die Buchstaben.",
-            settingsTitle: "Einstellungen",
-            slowVoice: "Langsamere Stimme",
-            unlockAll: "Alle Levels freischalten",
-            autoFullscreen: "Vollbild beim Spielen (hält Werbung fern)",
-            fullscreen: "Vollbild",
-            exitFullscreen: "Vollbild verlassen",
-            saved: "Der Fortschritt wird auf diesem Gerät gespeichert. Jede Sprache hat eigene Pfade.",
-            saveFail: "Der Fortschritt kann in diesem Browser nicht gespeichert werden, aber alle Levels funktionieren.",
-            reset: "Fortschritt für Deutsch zurücksetzen",
-            resetConfirm: "Den gesamten deutschen Fortschritt zurücksetzen? Der englische bleibt erhalten.",
-            audioMissing: "Die Aufnahmen konnten nicht geladen werden, daher wird wenn möglich die Gerätestimme verwendet.",
-            kind_letters: "Buchstaben",
-            kind_words: "Wörter",
-            kind_story: "Geschichte",
-            kind_review: "Wiederholung",
-            kind_small: "Kleine Buchstaben",
-            mode_picture: "Sätze",
-            mode_cloze: "Fehlendes Wort",
-            mode_order: "Satz bauen",
-            mode_mix: "Gemischte Sätze",
-            locked: "Gesperrt",
-            stars: "{n} von 3 Sternen",
-            levelName: "Level {n}: {name}",
-            notPlayed: "Noch nicht gespielt",
-            close: "Zurück zur Karte",
-            replay: "Noch einmal hören",
-            readToMe: "Vorlesen",
-            nextPage: "Nächste Seite",
-            continue: "Weiter",
-            storyQuestions: "Fragen beantworten",
-            listen: "Hören",
-            levelDone: "Level geschafft!",
-            nextLevel: "Nächstes Level",
-            backToMap: "Zurück zur Karte",
-            playAgainLevel: "Noch einmal",
-            newSticker: "Neuer Sticker!",
-            allDone: "Du hast den ganzen Pfad geschafft!",
-            meet: "Ein neuer Buchstabe",
-            progress: "Schritt {n} von {total}",
-            tile: "Baustein {letter}",
-            slot: "Kästchen {n}: {letter}. Zum Zurücklegen tippen.",
-            emptySlot: "Leeres Kästchen {n}",
-            picture: "Bild: {word}",
-            hearPicture: "{word} hören",
-            letterChoice: "Buchstabe {letter}",
-            wordChoice: "Wort {word}",
-            correct: "Richtig!",
-            tryAgain: "Noch nicht ganz, versuch es nochmal.",
-            gap: "fehlendes Wort"
-        },
-        ar: {
-            title: "مغامرة القراءة",
-            intro: "ثلاثة طرق إلى القراءة: الحروف، والكلمات، والجمل مع قصص صغيرة. مستوى قصير في كل مرة.",
-            soundOn: "الصوت يعمل",
-            soundOff: "الصوت مغلق",
-            welcome: "مرحبا، أنا فِن! هيا نتعلم القراءة معا.",
-            statStars: "نجوم",
-            statStickers: "ملصقات",
-            levelsDone: "من {total} مستويات مكتملة",
-            playLevel: "العب المستوى {n}",
-            playAgain: "العب المراجعة الأخيرة مرة أخرى",
-            choosePath: "اختر طريقا",
-            path_letters: "الحروف",
-            path_words: "الكلمات",
-            path_stories: "القصص",
-            pathHint_letters: "تعرّف على الحروف وابحث عنها، ثم طابق أشكالها.",
-            pathHint_words: "ابنِ الكلمات واقرأها بأربع طرق مختلفة.",
-            pathHint_stories: "اقرأ الجمل، أكمل الفراغات، واستمتع بقصص قصيرة.",
-            mapTitle: "طريقك",
-            mapHint: "يمكنك إعادة المستويات المكتملة لتربح نجوما أكثر.",
-            stickerTitle: "دفتر الملصقات",
-            stickerHint: "كل مستوى تكمله يضيف ملصقا.",
-            closeStickers: "أغلق دفتر الملصقات",
-            grownups: "للكبار",
-            howTitle: "كيف تعمل اللعبة",
-            howText: "يمكن لعب الطرق الثلاثة بأي ترتيب. طريق الحروف يقدم بضعة حروف في كل مرة ثم أشكالها المتصلة. طريق الكلمات يبني كلمات كاملة من حروف جاهزة، ويكمل الحروف الناقصة، ويربط الكلمات بالصور. طريق القصص يبدأ بجمل قصيرة ثم قصص صغيرة مع أسئلة.",
-            howText2: "كل كلمة واسم حرف وتعليمة تسجيل صوتي، لذلك تعمل بالطريقة نفسها على كل جهاز. كل جولة تعيد ما تعلمه الطفل سابقا، والأخطاء تجعله يعود أكثر.",
-            soundsTitle: "الحروف حتى الآن",
-            masteryNote: "الحروف الخضراء متقنة. الحروف البرتقالية تحتاج إلى تدريب أكثر وتعود أكثر.",
-            noSounds: "تظهر الحروف هنا بعد أول مستوى للحروف.",
-            settingsTitle: "الإعدادات",
-            slowVoice: "صوت أبطأ",
-            unlockAll: "افتح كل المستويات",
-            autoFullscreen: "ملء الشاشة أثناء اللعب (يبعد الإعلانات)",
-            fullscreen: "ملء الشاشة",
-            exitFullscreen: "الخروج من ملء الشاشة",
-            saved: "يُحفظ التقدم على هذا الجهاز. لكل لغة طرقها الخاصة.",
-            saveFail: "تعذر حفظ التقدم في هذا المتصفح، لكن كل المستويات تعمل.",
-            reset: "أعد ضبط تقدم هذه اللغة",
-            resetConfirm: "هل تريد مسح كل التقدم في العربية؟ تبقى اللغات الأخرى كما هي.",
-            audioMissing: "تعذر تحميل التسجيلات، لذلك يُستخدم صوت الجهاز عند الإمكان.",
-            kind_letters: "الحروف",
-            kind_words: "الكلمات",
-            kind_story: "قصة",
-            kind_review: "مراجعة",
-            kind_small: "أشكال الحروف",
-            mode_picture: "جمل",
-            mode_cloze: "الكلمة الناقصة",
-            mode_order: "ترتيب الكلمات",
-            mode_mix: "جمل متنوعة",
-            locked: "مقفل",
-            stars: "{n} من 3 نجوم",
-            levelName: "المستوى {n}: {name}",
-            notPlayed: "لم يُلعب بعد",
-            close: "العودة إلى الخريطة",
-            replay: "استمع مرة أخرى",
-            readToMe: "اقرأ لي",
-            nextPage: "الصفحة التالية",
-            continue: "التالي",
-            storyQuestions: "أجب عن الأسئلة",
-            listen: "استمع",
-            levelDone: "أكملت المستوى!",
-            nextLevel: "المستوى التالي",
-            backToMap: "العودة إلى الخريطة",
-            playAgainLevel: "العب مرة أخرى",
-            newSticker: "ملصق جديد!",
-            allDone: "أكملت الطريق كله!",
-            meet: "حرف جديد",
-            progress: "الخطوة {n} من {total}",
-            tile: "بطاقة {letter}",
-            slot: "المربع {n}: {letter}. اضغط لإرجاعه.",
-            emptySlot: "مربع فارغ {n}",
-            picture: "صورة: {word}",
-            hearPicture: "استمع إلى {word}",
-            letterChoice: "حرف {letter}",
-            wordChoice: "كلمة {word}",
-            correct: "صحيح!",
-            tryAgain: "ليس تماما، حاول مرة أخرى.",
-            gap: "كلمة ناقصة"
-        }
-    };
+    const strings = window.PhonicsStrings;
     const t = (key, vars = {}) => (strings[state.language][key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
 
     /* ---------- Content helpers ---------- */
     const L = () => content[state.language];
     const pathDef = (path = state.path) => L().paths[path];
     const levels = (path = state.path) => pathDef(path).levels;
-    const phoneme = (grapheme) => L().phonemes[grapheme.toLocaleLowerCase()] ?? grapheme.toLocaleLowerCase();
+    const phoneme = (grapheme) => L().phonemes[grapheme.toLowerCase()] ?? grapheme.toLowerCase();
     const shown = (word) => L().spelling?.[word] ?? word;
     const allWords = () => Object.keys(L().pictures);
     const allLetters = () => Object.keys(L().sounds);
     const pictureOf = (word) => L().pictures[word] ?? L().pictures[allWords().find((key) => wordKey(key) === wordKey(word))];
-    const imageHtml = (pic, cls = "") => `<img class="pa-pic ${cls}" src="pics/${pic}.webp" alt="" draggable="false" width="240" height="240" />`;
+    const imageHtml = (pic, cls = "") => `<img class="pa-pic ${cls}" src="${BASE}pics/${pic}.webp" alt="" draggable="false" width="240" height="240" />`;
     const levelItems = (level) => (level.items ? level.items.split(" ") : []);
 
     function tilesFor(word) {
         if (L().tiles?.[word]) return L().tiles[word];
         const teams = [...L().teams].sort((a, b) => b.length - a.length);
-        const lower = word.toLocaleLowerCase();
+        const lower = word.toLowerCase();
         const out = [];
         for (let i = 0; i < word.length;) {
             const team = teams.find((item) => lower.startsWith(item, i));
@@ -309,12 +70,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const itemsUpTo = (path, index, kind) => levels(path).slice(0, index + 1).filter((level) => level.kind === kind).flatMap(levelItems);
     // Capital letters come first in every path; lowercase starts at the path's own turning point.
     const capitals = (path, index) => index < pathDef(path).lowercaseFrom;
-    const cased = (text, path = round?.path ?? state.path, index = round?.index ?? 0) => (capitals(path, index) ? text.toLocaleUpperCase() : text);
+    const cased = (text, path = round?.path ?? state.path, index = round?.index ?? 0) => (capitals(path, index) ? text.toUpperCase() : text);
 
     function letterShown(grapheme, pair = false) {
         if (L().caseless) return grapheme;
-        if (capitals(round.path, round.index)) return grapheme.toLocaleUpperCase();
-        return pair ? `${grapheme[0].toLocaleUpperCase()}${grapheme.slice(1)} ${grapheme}` : grapheme;
+        if (capitals(round.path, round.index)) return grapheme.toUpperCase();
+        return pair ? `${grapheme[0].toUpperCase()}${grapheme.slice(1)} ${grapheme}` : grapheme;
     }
     // Takes up to n items that pass `ok`, from the preferred list first, never two with the same key.
     function distinct(preferred, fallback, ok, keyOf, n, taken = []) {
@@ -458,12 +219,32 @@ document.addEventListener("DOMContentLoaded", () => {
         return state;
     }
     const state = load();
+    // A translated page always opens in its own language; the main page keeps the last one used.
+    if (LANGUAGES.includes(app.dataset.pageLanguage)) state.language = app.dataset.pageLanguage;
     const journey = () => state.journeys[state.language];
     const done = (path = state.path) => journey().paths[path];
 
-    function save() {
+    // Another page or tab may have saved the other languages since this one loaded, so theirs are kept.
+    function keepOtherLanguages() {
+        let saved = null;
         try {
-            localStorage.setItem(KEY, JSON.stringify(state));
+            saved = JSON.parse(localStorage.getItem(KEY));
+        } catch {
+            return;
+        }
+        if (saved?.version !== 4) return;
+        for (const lang of LANGUAGES) {
+            if (lang !== state.language && saved.journeys?.[lang]) state.journeys[lang] = cleanJourney(saved.journeys[lang], lang);
+        }
+    }
+
+    function save(language = state.language) {
+        try {
+            keepOtherLanguages();
+            localStorage.setItem(KEY, JSON.stringify({
+                ...state,
+                language
+            }));
             storageFailed = false;
         } catch {
             storageFailed = true;
@@ -486,7 +267,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const buffers = new Map();
     const elements = new Map();
     const clipEntry = (id) => window.PhonicsAudio?.[state.language]?.[id];
-    const clipSrc = (id) => clipEntry(id) && `audio/${state.language}/${clipEntry(id)[0]}`;
+    const clipSrc = (id) => clipEntry(id) && `${BASE}audio/${state.language}/${clipEntry(id)[0]}`;
 
     function clipText(id) {
         const [kind, ...rest] = id.split(":");
@@ -496,7 +277,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (kind === "q") return L().stories[rest[0]]?.questions[Number(rest[1])]?.text;
         if (kind === "sn") return L().sentences[Number(rest[0])]?.text;
         if (kind === "in") return L().sounds[rest[0]]?.[0];
-        if (kind === "ph") return rest[0].toLocaleUpperCase();
+        if (kind === "ph") return rest[0].toUpperCase();
         return null;
     }
     const audioContext = () => {
@@ -795,7 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const label = `${t("levelName", { n: index + 1, name: levelName(level, index) })}. ${!open ? t("locked") : stars !== undefined ? t("stars", { n: stars }) : t("notPlayed")}`;
             return `<li class="pa-node ${status} pa-kind-${level.kind}">
                 <button type="button" data-level="${index}" ${open ? "" : "disabled"} aria-label="${escape(label)}">${open ? levelIcon(level, index) : imageHtml("lock", "pa-lock")}<span class="pa-node-number" aria-hidden="true">${index + 1}</span></button>
-                ${index === current && open ? '<img class="pa-node-finn" src="assets/finn.webp" alt="" width="64" height="58" />' : ""}
+                ${index === current && open ? '<img class="pa-node-finn" src="' + BASE + 'assets/finn.webp" alt="" width="64" height="58" />' : ""}
                 <span class="pa-node-label" aria-hidden="true">${escape(levelName(level, index))}</span>${starsHtml(stars || 0)}</li>`;
         }).join("")}</ol>`;
         $("level-map").querySelectorAll("[data-level]").forEach((button) => {
@@ -803,6 +584,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         layoutMap();
         $("map-title").textContent = `${t("mapTitle")}: ${t(`path_${state.path}`)}`;
+        $("path-hint").textContent = t(`pathHint_${state.path}`);
         $("stat-level").textContent = finished(state.path);
         $("stat-level-label").textContent = t("levelsDone", {
             total: levels().length
@@ -955,9 +737,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     // Similar-looking words make children read every letter instead of guessing from the first one.
     function similarWords(word, pool) {
-        const tiles = tilesFor(word).map((tile) => tile.toLocaleLowerCase());
+        const tiles = tilesFor(word).map((tile) => tile.toLowerCase());
         const score = (item) => {
-            const other = tilesFor(item).map((tile) => tile.toLocaleLowerCase());
+            const other = tilesFor(item).map((tile) => tile.toLowerCase());
             return tiles.reduce((sum, tile, i) => sum + (other[i] === tile ? 2 : other.includes(tile) ? 0.5 : 0), 0) + Math.random();
         };
         const ranked = pool.filter((item) => pictureOf(item) !== pictureOf(word)).sort((a, b) => score(b) - score(a)).slice(0, 4);
@@ -969,7 +751,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const key = `w:${wordKey(word)}`;
         if (type === "build") {
             const extra = index >= 4 && tiles.length <= 4 ?
-                distinct(allLetters().filter((item) => item.length === 1), [], (item) => !tiles.some((tile) => tile.toLocaleLowerCase() === item), (item) => item, 1) : [];
+                distinct(allLetters().filter((item) => item.length === 1), [], (item) => !tiles.some((tile) => tile.toLowerCase() === item), (item) => item, 1) : [];
             let bank = tiles.map((text, id) => ({
                 id,
                 text
@@ -991,7 +773,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (type === "missing") {
             const gap = Math.floor(Math.random() * tiles.length);
-            const missing = tiles[gap].toLocaleLowerCase();
+            const missing = tiles[gap].toLowerCase();
             const sameKind = allLetters().filter((item) => (item.length > 1) === (missing.length > 1));
             const others = distinct(sameKind, allLetters(), (item) => phoneme(item) !== phoneme(missing), phoneme, 2, [missing]);
             return {
@@ -1272,7 +1054,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (task.type === "story") return [`st:${task.story}:${task.page}`];
         if (task.type === "question") return [`q:${task.story}:${task.question}`];
         if (task.index !== undefined) return [`sn:${task.index}`, `cz:${task.index}`];
-        return [task.word && `w:${wordKey(task.word)}`, ...(task.tiles || []).map((tile) => `ph:${tile.toLocaleLowerCase()}`)];
+        return [task.word && `w:${wordKey(task.word)}`, ...(task.tiles || []).map((tile) => `ph:${tile.toLowerCase()}`)];
     }
     const questionLine = (task) => task.type === "pickLetter" ? {
         start: "line:startQ",
@@ -1384,7 +1166,7 @@ document.addEventListener("DOMContentLoaded", () => {
         let marked = false;
         const position = L().sounds[grapheme]?.[1];
         return tiles.map((tile, i) => {
-            const hit = !marked && tile.toLocaleLowerCase() === grapheme && (position !== "start" || i === 0) && (position !== "end" || i === tiles.length - 1);
+            const hit = !marked && tile.toLowerCase() === grapheme && (position !== "start" || i === 0) && (position !== "end" || i === tiles.length - 1);
             if (hit) marked = true;
             return hit ? `<b>${escape(cased(tile))}</b>` : escape(cased(tile));
         }).join("");
@@ -1503,14 +1285,15 @@ document.addEventListener("DOMContentLoaded", () => {
     renderers.matchCase = (task, lead) => {
         setGuide(L().lines.smallQ);
         // Arabic has no capitals: the letter is matched to its joined shape (ب to ـبـ) instead.
-        const shape = (option) => (L().caseless ? `\u0640${option}\u0640` : option);
+        // Letters that never join the next one get no stroke after them.
+        const shape = (option) => (L().caseless ? `\u0640${option}${L().nonJoining.includes(option) ? "" : "\u0640"}` : option);
         const options = choices(task, {
             answer: task.grapheme,
             kind: "letter",
             label: shape,
             right: () => [`ph:${task.grapheme}`]
         });
-        stage.innerHTML = `${bigLetter(task.grapheme.toLocaleUpperCase(), false)}${options.markup}`;
+        stage.innerHTML = `${bigLetter(task.grapheme.toUpperCase(), false)}${options.markup}`;
         round.replay = () => say(["line:smallQ", `ph:${task.grapheme}`]);
         $("prompt-sound").onclick = () => {
             pulse($("prompt-sound"));
@@ -1655,7 +1438,7 @@ document.addEventListener("DOMContentLoaded", () => {
             round.keyboard = (key) => {
                 if (!isCurrent() || round.busy) return;
                 const free = pieces.filter((piece) => !slots.includes(piece.id));
-                const match = free.find((piece) => piece.text.toLocaleLowerCase() === key) || free.find((piece) => piece.text.toLocaleLowerCase().startsWith(key));
+                const match = free.find((piece) => piece.text.toLowerCase() === key) || free.find((piece) => piece.text.toLowerCase().startsWith(key));
                 if (key === "backspace") {
                     const last = slots.findLastIndex((id) => id !== null);
                     if (last >= 0) {
@@ -1676,8 +1459,8 @@ document.addEventListener("DOMContentLoaded", () => {
             target: task.tiles,
             pieces: task.bank,
             typing: true,
-            sound: (text) => `ph:${text.toLocaleLowerCase()}`,
-            finish: [...task.tiles.map((tile) => `ph:${tile.toLocaleLowerCase()}`), `w:${wordKey(task.word)}`]
+            sound: (text) => `ph:${text.toLowerCase()}`,
+            finish: [...task.tiles.map((tile) => `ph:${tile.toLowerCase()}`), `w:${wordKey(task.word)}`]
         });
         say([lead, "line:build", `w:${wordKey(task.word)}`]);
     };
@@ -1711,7 +1494,7 @@ document.addEventListener("DOMContentLoaded", () => {
         // Joined scripts are read as one word, the way children will meet them in books.
         const word = L().connected ?
             `<span class="pa-read-tile pa-joined">${escape(task.word)}</span>` :
-            task.tiles.map((tile) => `<button type="button" class="pa-read-tile" data-sound="${escape(tile.toLocaleLowerCase())}" aria-label="${escape(t("listen"))}: ${escape(cased(tile))}">${escape(cased(tile))}</button>`).join("");
+            task.tiles.map((tile) => `<button type="button" class="pa-read-tile" data-sound="${escape(tile.toLowerCase())}" aria-label="${escape(t("listen"))}: ${escape(cased(tile))}">${escape(cased(tile))}</button>`).join("");
         stage.innerHTML = `<div class="pa-read-word">${word}</div>${options.markup}`;
         round.replay = () => say("line:read");
         stage.querySelectorAll("[data-sound]").forEach((button) => {
@@ -1906,10 +1689,17 @@ document.addEventListener("DOMContentLoaded", () => {
         app.lang = state.language;
         document.documentElement.lang = state.language;
         app.dir = L().rtl ? "rtl" : "ltr";
+        const facts = content.facts(state.language);
         app.querySelectorAll("[data-i18n]").forEach((node) => {
-            node.textContent = t(node.dataset.i18n);
+            node.textContent = t(node.dataset.i18n, facts);
         });
-        app.querySelectorAll("[data-language]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.language === state.language)));
+        app.querySelectorAll("[data-language]").forEach((link) => {
+            if (link.dataset.language === state.language) link.setAttribute("aria-current", "true");
+            else link.removeAttribute("aria-current");
+        });
+        app.querySelectorAll("[data-sheets]").forEach((link) => {
+            link.href = `${BASE}${state.language === "en" ? "" : `${state.language}/`}worksheets/${link.dataset.sheets}`;
+        });
         $("path-tabs").setAttribute("aria-label", t("choosePath"));
         $("close-stickers").setAttribute("aria-label", t("closeStickers"));
         $("sound-toggle").setAttribute("aria-pressed", String(state.sound));
@@ -1927,14 +1717,27 @@ document.addEventListener("DOMContentLoaded", () => {
         save();
         translate();
     };
-    app.querySelectorAll("[data-language]").forEach((button) => {
-        button.onclick = () => {
-            if (state.language === button.dataset.language) return;
+    // Each language has a page of its own. The choice is saved first, because the main page opens in the last language used.
+    const samePage = (link) => link.pathname.replace(/index\.html$/, "") === location.pathname.replace(/index\.html$/, "");
+    app.querySelectorAll("[data-language]").forEach((link) => {
+        link.onclick = (event) => {
+            const language = link.dataset.language;
+            if (samePage(link)) {
+                event.preventDefault();
+                if (language === state.language) return;
+                stopAudio();
+                state.language = language;
+                save();
+                translate();
+                return;
+            }
             stopAudio();
-            state.language = button.dataset.language;
-            save();
-            translate();
+            save(language);
         };
+    });
+    // Coming back with the browser's Back button may show a page from before the latest progress.
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) location.reload();
     });
     $("play-next").onclick = () => startLevel(nextLevelIndex());
     $("close-play").onclick = closePlay;
@@ -1985,7 +1788,7 @@ document.addEventListener("DOMContentLoaded", () => {
             round.keyboard("backspace");
         } else if (event.key.length === 1 && /\p{L}/u.test(event.key)) {
             event.preventDefault();
-            round.keyboard(event.key.toLocaleLowerCase());
+            round.keyboard(event.key.toLowerCase());
         }
     });
     // Keep focus inside the round, or the sticker book, while it is open.

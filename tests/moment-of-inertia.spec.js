@@ -594,6 +594,8 @@ test.describe('inertia lab in the browser', () => {
         await page.locator('.tool-card:visible').focus();
         await page.keyboard.press('Enter');
         await expect(page).toHaveTitle('Moment of Inertia Simulator: Why Shape Matters | Adam Djellouli');
+        // The title is there before the scripts at the end of the page have run.
+        await page.waitForLoadState('domcontentloaded');
         await page.getByRole('button', { name: 'Turn the axis', exact: true }).focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#inertia-value')).toHaveText('0.500');
