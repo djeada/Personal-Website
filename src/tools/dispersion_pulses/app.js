@@ -1647,10 +1647,10 @@
     ].forEach(([key, getMap]) => {
         const c = cv[key];
         const pos = (e) => {
-            const r = c.getBoundingClientRect();
+            const r = UI.pointer(e, c);
             return {
-                px: e.clientX - r.left,
-                py: e.clientY - r.top
+                px: r.x,
+                py: r.y
             };
         };
         c.addEventListener("pointermove", (e) => {
@@ -1683,9 +1683,9 @@
     });
     cv.time.addEventListener("pointermove", (e) => {
         if (!timeMap) return;
-        const r = cv.time.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, cv.time);
+        const px = r.x,
+            py = r.y;
         if (!timeMap.contains(px, py)) return;
         tauCursor = timeMap.pxToX(px);
         H.time.redraw();

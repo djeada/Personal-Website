@@ -2362,8 +2362,8 @@
     }
 
     function pointerPos(e) {
-        const r = benchCanvas.getBoundingClientRect();
-        return [e.clientX - r.left, e.clientY - r.top];
+        const r = UI.pointer(e, benchCanvas);
+        return [r.x, r.y];
     }
 
     benchCanvas.addEventListener("pointerdown", (e) => {

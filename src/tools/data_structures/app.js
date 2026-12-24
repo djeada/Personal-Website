@@ -52,8 +52,6 @@ const resultDetail = document.getElementById("result-detail");
 const resultSteps = document.getElementById("result-steps");
 const resultValue = document.getElementById("result-value");
 const comparisonBubble = document.getElementById("comparison-bubble");
-const dockOperation = document.getElementById("dock-operation");
-const dockSummary = document.getElementById("dock-summary");
 const algorithmName = document.getElementById("algorithm-name");
 const algorithmDetail = document.getElementById("algorithm-detail");
 const traversalSelect = document.getElementById("graph-traversal");
@@ -105,6 +103,7 @@ const STRUCTURES = {
         caution: "Insertion or deletion near the front shifts many elements.",
         memory: "O(n) contiguous slots.",
         initial: ["12", "7", "19", "3", "15", "8"],
+        findValue: "15",
         sampleValues: ["4", "11", "20", "6", "17"],
         secondaryLabel: "Index",
         specialLabel: "Access",
@@ -123,6 +122,7 @@ const STRUCTURES = {
         caution: "Search and random access require pointer chasing.",
         memory: "O(n) nodes plus pointer overhead.",
         initial: ["8", "13", "21", "34", "55"],
+        findValue: "34",
         sampleValues: ["5", "89", "2", "144"],
         secondaryLabel: "After",
         specialLabel: "Head",
@@ -141,6 +141,7 @@ const STRUCTURES = {
         caution: "Only the top item is meant to be accessed directly.",
         memory: "O(n) items.",
         initial: ["main", "parse", "eval", "return"],
+        findValue: "parse",
         sampleValues: ["call", "save", "undo", "frame"],
         secondaryLabel: "Unused",
         specialLabel: "Peek",
@@ -159,6 +160,7 @@ const STRUCTURES = {
         caution: "Searching inside the queue defeats the main abstraction.",
         memory: "O(n) items.",
         initial: ["A", "B", "C", "D", "E"],
+        findValue: "D",
         sampleValues: ["F", "G", "H", "I"],
         secondaryLabel: "Unused",
         specialLabel: "Peek",
@@ -177,6 +179,7 @@ const STRUCTURES = {
         caution: "Middle lookup is still linear.",
         memory: "O(n) items.",
         initial: ["4", "9", "16", "25", "36"],
+        findValue: "25",
         sampleValues: ["49", "64", "81", "100"],
         secondaryLabel: "End (front / back)",
         specialLabel: "Pop front",
@@ -195,6 +198,7 @@ const STRUCTURES = {
         caution: "Bad hashing or high load causes collisions.",
         memory: "O(n + m) for entries and buckets.",
         initial: ["red", "blue", "green", "gold", "cyan"],
+        findValue: "gold",
         sampleValues: ["violet", "black", "white", "lime"],
         secondaryLabel: "Value",
         specialLabel: "Analyze load",
@@ -213,6 +217,7 @@ const STRUCTURES = {
         caution: "Order is not the main contract in hash-based sets.",
         memory: "O(n) values plus hash table overhead.",
         initial: ["dog", "cat", "owl", "fox", "bee"],
+        findValue: "fox",
         sampleValues: ["ant", "eel", "yak", "cow"],
         secondaryLabel: "Unused",
         specialLabel: "Toggle",
@@ -240,6 +245,7 @@ const STRUCTURES = {
             key: "role",
             value: "admin"
         }],
+        findValue: "name",
         sampleValues: ["team", "lang", "score", "city"],
         secondaryLabel: "Value",
         specialLabel: "Get",
@@ -258,6 +264,7 @@ const STRUCTURES = {
         caution: "Unbalanced trees degrade to linked-list behavior.",
         memory: "O(n) nodes plus child pointers.",
         initial: ["50", "30", "70", "20", "40", "60", "80"],
+        findValue: "60",
         sampleValues: ["10", "35", "65", "90"],
         secondaryLabel: "Unused",
         specialLabel: "In-order",
@@ -276,6 +283,7 @@ const STRUCTURES = {
         caution: "Search for arbitrary values is linear.",
         memory: "O(n) array-backed tree.",
         initial: ["3", "7", "5", "12", "10", "18", "9", "20"],
+        findValue: "10",
         sampleValues: ["1", "6", "14", "2"],
         secondaryLabel: "Unused",
         specialLabel: "Extract min",
@@ -303,6 +311,7 @@ const STRUCTURES = {
                 ["D", "F"]
             ]
         },
+        findValue: "F",
         sampleValues: ["G", "H", "I", "J"],
         secondaryLabel: "Connect to",
         specialLabel: "Add edge",
@@ -344,6 +353,7 @@ const STRUCTURES = {
         caution: "Can use more memory than hash sets for sparse strings.",
         memory: "O(total characters).",
         initial: ["car", "cat", "cart", "dog", "dot"],
+        findValue: "cart",
         sampleValues: ["care", "door", "can", "dove"],
         secondaryLabel: "Prefix",
         specialLabel: "Prefix",
@@ -573,6 +583,19 @@ function setHighlight(next) {
     highlight = next;
 }
 
+/* A value to start with: a new one to add, and a stored one to find or remove, so the first run shows a hit. */
+function suggestedValue(operation) {
+    const config = STRUCTURES[currentKey];
+    return (["search", "remove"].includes(operation) && config.findValue) || config.sampleValues[0] || "";
+}
+
+/* Changing the operation swaps the suggestion, but never a value that was typed in. */
+function chooseOperation(operation) {
+    const untouched = valueInput.value === suggestedValue(activeOperation || "search");
+    if (untouched && STRUCTURES[currentKey].kind !== "dsu") valueInput.value = suggestedValue(operation);
+    setOperation(operation);
+}
+
 function setOperation(operation) {
     activeOperation = operation;
     operationButtons.forEach((button) => {
@@ -592,7 +615,7 @@ function resetState() {
     selectedRef = null;
     setOperation("search");
     sampleCursor = 0;
-    valueInput.value = config.sampleValues[0] || "";
+    valueInput.value = suggestedValue("search");
     secondaryInput.value = "";
     lastMetrics = {
         label: "Load",
@@ -758,11 +781,12 @@ function updateCommandUI() {
     const needsSecondary = (currentKey === "array" && operation === "special") || (currentKey === "graph" && operation === "special") || (currentKey === "map" && operation === "add") || (currentKey === "trie" && operation === "special") || (dsu && ["add", "special"].includes(operation));
     const optionalSecondary = currentKey === "deque" && operation === "add";
     secondaryField.classList.toggle("is-required", needsSecondary);
-    secondaryField.classList.toggle("is-muted", !needsSecondary && !optionalSecondary);
-    primaryField.classList.toggle("is-muted", (["stack", "queue"].includes(currentKey) && ["remove", "special"].includes(operation)) || (["array", "deque", "heap", "bst", "hashTable", "trie"].includes(currentKey) && operation === "special"));
-    
+    /* Only the inputs that this operation reads are on show. */
+    secondaryField.hidden = !needsSecondary && !optionalSecondary;
+    primaryField.hidden = (["stack", "queue"].includes(currentKey) && ["remove", "special"].includes(operation)) || (["array", "deque", "heap", "bst", "hashTable", "trie"].includes(currentKey) && operation === "special");
+    if (typeField && primaryField.hidden) typeField.hidden = true;
     executeOperationButton.querySelector("span").textContent = `Run ${op[0].replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase())}`;
-    dockOperation.textContent = op[0];
+    if (resultBanner.classList.contains("is-idle")) showIdleResult();
     const primary = valueInput.value || (graphSearch || (dsu && operation === "remove") ? "" : dsu ? "a" : "value");
     const secondary = optionalSecondary ? dequeEnd(secondaryInput.value) : secondaryInput.value || (dsu ? "b" : config.secondaryLabel.toLowerCase());
     const args = needsSecondary || optionalSecondary ? `${primary}, ${secondary}` : primary;
@@ -871,28 +895,21 @@ function showIdleResult() {
     lastOutcome = null;
     resultBanner.className = "result-banner is-idle";
     resultIcon.innerHTML = '<span aria-hidden="true">&gt;_</span>';
-    resultState.textContent = "No operation run yet";
-    resultTitle.textContent = "Select an operation and provide its input.";
-    resultDetail.textContent = "The output and cost will appear here.";
+    resultState.textContent = "Nothing has run yet.";
+    resultTitle.textContent = `Press “${executeOperationButton.textContent.trim()}” to start.`;
+    resultDetail.textContent = "The result and the number of steps appear here.";
     resultSteps.textContent = "-";
     resultValue.textContent = "-";
-    dockSummary.textContent = "No comparisons yet";
 }
 
 function renderComplexity() {
     const operations = STRUCTURES[currentKey].operations;
     complexityList.innerHTML = Object.keys(operations).map((key) => [key, operationConfig(key)]).map(([key, op]) => `
         <article class="complexity-card ${activeOperation === key ? "active" : ""}">
-            <div class="complexity-top">
-                <span>${op[0]}</span>
-                <span>${op[2]}</span>
-            </div>
-            <div class="complexity-grid">
-                <span>best ${op[1]}</span>
-                <span>avg ${op[2]}</span>
-                <span>worst ${op[3]}</span>
-            </div>
-            <p>${op[4]}</p>
+            <div><strong>${op[0]}</strong><p>${op[4]}</p></div>
+            <span><small>Best</small>${op[1]}</span>
+            <span><small>Average</small>${op[2]}</span>
+            <span><small>Worst</small>${op[3]}</span>
         </article>
     `).join("");
 }
@@ -1157,7 +1174,6 @@ function showCompletedResult(outcome) {
     resultDetail.textContent = outcome.detail;
     resultSteps.textContent = String(outcome.steps);
     resultValue.textContent = outcome.returned;
-    dockSummary.textContent = `${outcome.steps} ${outcome.steps === 1 ? "step" : "steps"} performed`;
 }
 
 function cancelAnimation() {
@@ -2315,9 +2331,11 @@ function renderArray() {
     </div>`;
 }
 
+const POINTER = '<svg aria-hidden="true" viewBox="0 0 28 12"><path d="M0 6h26M20 1l6 5-6 5"/></svg>';
+
 function renderList(rowClass) {
     const labels = currentKey === "linkedList" ? ["head", "tail"] : ["front", "back"];
-    const connector = currentKey === "linkedList" ? "&rarr;" : "&#9474;";
+    const connector = currentKey === "linkedList" ? POINTER : "&#9474;";
     visual.innerHTML = `<div class="${rowClass}">
         ${state.map((item, index) => `
             <div class="array-item">
@@ -2329,7 +2347,7 @@ function renderList(rowClass) {
             </div>
             ${index < state.length - 1 ? `<span class="arrow">${connector}</span>` : ""}
         `).join("")}
-        ${currentKey === "linkedList" ? `<span class="arrow">&rarr;</span><div class="array-item"><div class="role-label">&nbsp;</div><span class="null-terminator">null</span></div>` : ""}
+        ${currentKey === "linkedList" ? `<span class="arrow">${POINTER}</span><div class="array-item"><div class="role-label">&nbsp;</div><span class="null-terminator">null</span></div>` : ""}
     </div>`;
 }
 
@@ -2338,7 +2356,7 @@ function renderStack() {
         <div class="stack-column">
             ${state.map((item, index) => `
                 <div class="array-item stack-item">
-                    ${index === state.length - 1 ? `<div class="role-label stack-top-label">top &darr; push / pop</div>` : ""}
+                    ${index === state.length - 1 ? `<div class="role-label stack-top-label">top: push and pop here</div>` : ""}
                     <button class="ds-cell stack-cell selectable ${classFor(item, index)}" data-kind="linear" data-index="${index}" data-value="${escapeHTML(item)}" type="button">
                         <small class="slot-index">[${index}]</small>
                         <span>${escapeHTML(item)}</span>${typeBadge(item)}
@@ -2371,11 +2389,11 @@ function renderBuckets() {
                     ${bucket.length ? bucket.map(({ entry, stateIndex }) => `
                         <button class="ds-node selectable ${classFor(entryKey(entry), stateIndex)}" data-kind="${currentKey === "map" ? "map" : "linear"}" data-index="${stateIndex}" data-key="${escapeHTML(entryKey(entry))}" data-value="${escapeHTML(typeof entry === "object" ? entry.value : entry)}" type="button">
                             ${typeof entry === "object" ?
-                                `<span>${escapeHTML(entry.key)}</span><small class="entry-value">&rarr; ${escapeHTML(entry.value)}</small>` :
+                                `<span>${escapeHTML(entry.key)}</span><small class="entry-value">value ${escapeHTML(entry.value)}</small>` :
                                 `<span>${escapeHTML(entry)}</span>`}
                             ${typeBadge(typeof entry === "object" ? entry.value : entry)}
                         </button>
-                    `).join(`<span class="arrow">&rarr;</span>`) : `<span class="role-label">empty</span>`}
+                    `).join(`<span class="arrow">${POINTER}</span>`) : `<span class="role-label">empty</span>`}
                     ${bucket.length > 1 ? `<span class="bucket-load">${bucket.length}-long chain</span>` : ""}
                 </div>
             </div>
@@ -2420,6 +2438,11 @@ function buildHeapTree(values) {
     return nodes[0] || null;
 }
 
+/* The drawings are laid out for a stage about 800 px wide and grow with a wider one. */
+function stageScale() {
+    return Math.max(1, Math.min(1.7, visualStage.clientWidth / 800));
+}
+
 const TREE_NODE_WIDTH = 96;
 const TREE_NODE_HEIGHT = 74;
 const TREE_SLOT = 104;
@@ -2450,7 +2473,7 @@ function columnMetrics(columns, naturalSlot, minSlot) {
 
 
 function levelHeight(levels, naturalLevel, minLevel, ratio, reserve = 0) {
-    const maxStage = Math.min(window.innerHeight * 0.78, 860);
+    const maxStage = Math.min(window.innerHeight * 0.52, 1000);
     const budget = Math.max(240, maxStage - 56 - reserve);
     return Math.round(Math.max(minLevel, Math.min(naturalLevel * Math.max(ratio, 0.72), (budget - 60) / Math.max(1, levels))));
 }
@@ -2503,10 +2526,10 @@ function renderTree(root, includeArray) {
     const {
         slot,
         ratio
-    } = columnMetrics(column, TREE_SLOT, 56);
-    const level = levelHeight(maxDepth + 1, TREE_LEVEL, 78, ratio, includeArray ? 124 : 0);
-    const nodeWidth = Math.round(TREE_NODE_WIDTH * ratio);
-    const nodeHeight = Math.min(Math.round(TREE_NODE_HEIGHT * Math.max(ratio, 0.72)), level - 24);
+    } = columnMetrics(column, TREE_SLOT * stageScale(), 56);
+    const level = levelHeight(maxDepth + 1, TREE_LEVEL * stageScale(), 78, ratio, includeArray ? 150 : 0);
+    const nodeWidth = Math.round(TREE_NODE_WIDTH * stageScale() * ratio);
+    const nodeHeight = Math.min(Math.round(TREE_NODE_HEIGHT * stageScale() * Math.max(ratio, 0.72)), level - 24);
     const width = Math.max(280, Math.round(column * slot) + CANVAS_PAD * 2);
     const height = Math.max(300, 60 + (maxDepth + 1) * level);
     entries.forEach((entry) => {
@@ -2584,7 +2607,7 @@ function graphLayout() {
     const columns = components.map((layers) => Math.max(...layers.map((layer) => layer.length)));
     const depth = Math.max(...components.map((layers) => layers.length));
     const naturalWidth = columns.reduce((sum, count) => sum + count * GRAPH_SLOT, 0) + (components.length - 1) * GRAPH_COMPONENT_GAP + 40;
-    const ratio = Math.min(1, availableStageWidth() / naturalWidth);
+    const ratio = Math.min(stageScale(), availableStageWidth() / naturalWidth);
     if (Math.max(...columns) > 5 || depth > 6 || ratio < 0.6) return null;
     const nodeRadius = Math.round(GRAPH_NODE_RADIUS * Math.max(0.75, ratio));
     const slot = GRAPH_SLOT * ratio;
@@ -2620,7 +2643,7 @@ function renderGraph() {
         
         const naturalRing = Math.max(150, (GRAPH_NODE_RADIUS + 26) / Math.sin(Math.PI / Math.max(3, count)));
         const naturalSize = (naturalRing + GRAPH_NODE_RADIUS + 20) * 2;
-        const ratio = Math.max(0.6, Math.min(1, availableStageWidth() / naturalSize));
+        const ratio = Math.max(0.6, Math.min(stageScale(), availableStageWidth() / naturalSize));
         const nodeRadius = Math.round(GRAPH_NODE_RADIUS * ratio);
         const ringRadius = naturalRing * ratio;
         const size = Math.round((ringRadius + nodeRadius + 20) * 2);
@@ -2714,9 +2737,9 @@ function renderTrie() {
     const {
         slot,
         ratio
-    } = columnMetrics(cursor, TRIE_SLOT, 46);
-    const level = levelHeight(maxDepth + 1, TRIE_LEVEL, 70, ratio);
-    const nodeSize = Math.min(Math.round(TRIE_NODE_SIZE * ratio), level - 22);
+    } = columnMetrics(cursor, TRIE_SLOT * stageScale(), 46);
+    const level = levelHeight(maxDepth + 1, TRIE_LEVEL * stageScale(), 70, ratio);
+    const nodeSize = Math.min(Math.round(TRIE_NODE_SIZE * stageScale() * ratio), level - 22);
     positions.forEach((node) => {
         node.x = CANVAS_PAD + node.column * slot;
         node.y = 22 + node.depth * level;
@@ -3276,7 +3299,6 @@ function dsuShowOutcome(frame) {
     resultDetail.textContent = outcome.detail;
     resultSteps.textContent = String(outcome.steps);
     resultValue.textContent = outcome.returned;
-    dockSummary.textContent = `${outcome.steps} parent ${outcome.steps === 1 ? "read" : "reads"}`;
     if (!dsuReplaying) addTrace(outcome.trace);
     const args = ((frame.opText.match(/\(([^)]*)\)/) || [])[1] || "").split(", ");
     setMetrics(frame.operation, {
@@ -3634,14 +3656,16 @@ function renderDisjointSet() {
     dsuDepthLevels = Math.max(dsuDepthLevels, layout.maxDepth);
     const hasQueue = state.queue.length > 0;
     const forestWidth = Math.max(260, Math.round(availableStageWidth() - (hasQueue ? DSU_QUEUE_WIDTH + 20 : 0)));
-    const slot = Math.max(46, Math.min(DSU_SLOT, (forestWidth - 36) / layout.columns));
-    const radius = Math.round(Math.max(17, Math.min(DSU_RADIUS, slot * 0.3)));
+    const scale = stageScale();
+    const levelGap = DSU_LEVEL * scale;
+    const slot = Math.max(46, Math.min(DSU_SLOT * scale, (forestWidth - 36) / layout.columns));
+    const radius = Math.round(Math.max(17, Math.min(DSU_RADIUS * scale, slot * 0.3)));
     const top = radius + 36;
-    const height = Math.round(top + Math.max(1, dsuDepthLevels) * DSU_LEVEL + radius + 26);
+    const height = Math.round(top + Math.max(1, dsuDepthLevels) * levelGap + radius + 26);
     const offset = (forestWidth - layout.columns * slot) / 2;
     const pos = state.elements.map((unused, index) => ({
         x: offset + ((layout.col[index] ?? layout.columns) + 0.5) * slot,
-        y: top + (layout.depth[index] ?? 0) * DSU_LEVEL
+        y: top + (layout.depth[index] ?? 0) * levelGap
     }));
 
     const path = focus.path || [];
@@ -3986,7 +4010,7 @@ structureSelect.addEventListener("change", () => {
 });
 
 operationButtons.forEach((button) => {
-    button.addEventListener("click", () => setOperation(button.dataset.operation));
+    button.addEventListener("click", () => chooseOperation(button.dataset.operation));
 });
 
 executeOperationButton.addEventListener("click", () => performOperation(activeOperation || "search"));

@@ -655,7 +655,7 @@ function configureChart(width, showResiduals, showSpearman) {
     const right = narrow ? 18 : 34;
     const top = narrow ? 38 : 42;
     const plotHeight = narrow ? 300 : 390;
-    const residualTop = top + plotHeight + (narrow ? 72 : 82);
+    const residualTop = top + plotHeight + (narrow ? 88 : 96);
     const residualHeight = showResiduals ? (narrow ? 92 : 120) : 0;
     const contentBottom = showResiduals ? residualTop + residualHeight : top + plotHeight;
     const rankTop = contentBottom + (narrow ? 68 : 82);
@@ -684,17 +684,19 @@ function configureChart(width, showResiduals, showSpearman) {
 function resizeCanvas(showResiduals, showSpearman) {
     const canvas = document.getElementById("canvas");
     const container = canvas.parentElement;
-    const width = Math.max(320, Math.min(container.clientWidth, 920));
+    // The drawing is laid out about 1000 px wide and grows with the panel, text included.
+    const zoom = Math.max(1, Math.min(1.6, container.clientWidth / 1060));
+    const width = Math.max(320, container.clientWidth) / zoom;
     const height = configureChart(width, showResiduals, showSpearman);
     const dpr = window.devicePixelRatio || 1;
 
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    canvas.width = Math.floor(width * zoom * dpr);
+    canvas.height = Math.floor(height * zoom * dpr);
+    canvas.style.width = `${width * zoom}px`;
+    canvas.style.height = `${height * zoom}px`;
 
     const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
     return {
         width,
         height
@@ -773,7 +775,7 @@ function drawVisualization(ctx, dimensions, summary, measures) {
     drawScatterAxes(ctx, dimensions, summary, xScale, yScale);
     drawSectionLabel(
         ctx,
-        CHART.narrow ? "Original values (Pearson)" : "Original-value scatter — Pearson uses these axes",
+        !CHART.rankHeight ? "Scatter plot" : CHART.narrow ? "Original values (Pearson)" : "Original values: Pearson uses these axes",
         CHART.left,
         CHART.top - 16
     );
@@ -881,11 +883,11 @@ function drawScatterAxes(ctx, dimensions, summary, xScale, yScale) {
         ctx.translate(18, CHART.top + CHART.plotHeight / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = "center";
-        ctx.fillText("Original y", 0, 0);
+        ctx.fillText(CHART.rankHeight ? "Original y" : "y", 0, 0);
         ctx.restore();
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("Original x", CHART.left + (plotRight - CHART.left) / 2, plotBottom + 38);
+        ctx.fillText(CHART.rankHeight ? "Original x" : "x", CHART.left + (plotRight - CHART.left) / 2, plotBottom + 38);
     }
 }
 
@@ -895,13 +897,15 @@ function drawCovarianceQuadrants(ctx, dimensions, summary, x, y) {
     const plotRight = dimensions.width - CHART.right;
     const plotBottom = CHART.top + CHART.plotHeight;
 
+    /* A point adds to the covariance when both values are above their means, or both below:
+       the upper right and the lower left. The other two quadrants take away from it. */
     ctx.save();
     ctx.fillStyle = COLORS.positive;
-    ctx.fillRect(CHART.left, CHART.top, meanX - CHART.left, meanY - CHART.top);
-    ctx.fillRect(meanX, meanY, plotRight - meanX, plotBottom - meanY);
-    ctx.fillStyle = COLORS.negative;
     ctx.fillRect(meanX, CHART.top, plotRight - meanX, meanY - CHART.top);
     ctx.fillRect(CHART.left, meanY, meanX - CHART.left, plotBottom - meanY);
+    ctx.fillStyle = COLORS.negative;
+    ctx.fillRect(CHART.left, CHART.top, meanX - CHART.left, meanY - CHART.top);
+    ctx.fillRect(meanX, meanY, plotRight - meanX, plotBottom - meanY);
     ctx.restore();
 }
 
@@ -923,7 +927,7 @@ function drawMeanLines(ctx, dimensions, summary, x, y) {
     ctx.lineTo(plotRight, meanY);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
+    ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "bottom";
     ctx.fillText("mean x", meanX + 6, CHART.top + 18);
@@ -1011,13 +1015,27 @@ function drawPoints(ctx, summary, x, y, highlightRankExample = false) {
         }
 
         if (document.getElementById("show-labels").checked || (highlightRankExample && index === 0)) {
-            ctx.fillStyle = THEME.label;
-            ctx.font = `10px ${CHART_FONT_MONO}`;
-            ctx.textAlign = "left";
+            // The label goes on the side the fitted line does not run through.
+            const side = summary.slope >= 0 ? -1 : 1;
+            ctx.textAlign = side < 0 ? "right" : "left";
             ctx.textBaseline = "bottom";
-            ctx.fillText(index === 0 && highlightRankExample ? "point 1" : String(index + 1), x(point.x) + 7, y(point.y) - 5);
+            pointLabel(ctx, index === 0 && highlightRankExample ? "point 1" : String(index + 1), x(point.x) + side * 7, y(point.y) - 5, THEME.label);
         }
     });
+    ctx.restore();
+}
+
+/* A small number beside a point, with a background edge so that lines do not cut through it. */
+function pointLabel(ctx, text, x, y, colour) {
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.font = `12px ${CHART_FONT_MONO}`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = THEME.canvas;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, x, y);
     ctx.restore();
 }
 
@@ -1070,7 +1088,7 @@ function drawResidualPlot(ctx, dimensions, summary, xScale) {
     });
 
     ctx.fillStyle = textColor;
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
+    ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.fillText("0", CHART.left - 8, zeroY);
@@ -1180,17 +1198,15 @@ function drawSpearmanRankPlot(ctx, dimensions, summary) {
         }
 
         if (document.getElementById("show-labels").checked || index === 0) {
-            ctx.fillStyle = textColor;
-            ctx.font = `10px ${CHART_FONT_MONO}`;
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            ctx.fillText(index === 0 ? "point 1" : String(index + 1), px + 6, py + 5 + (index % 2) * 9);
+            pointLabel(ctx, index === 0 ? "point 1" : String(index + 1), px + 6, py + 5, textColor);
         }
     });
     ctx.restore();
 
     ctx.fillStyle = textColor;
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
+    ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     xTicks.forEach(value => ctx.fillText(formatTick(value), xScale(value), bottom + 8));
@@ -1671,8 +1687,8 @@ function renderLegend(measures = selectedCorrelationMeasures()) {
         <span class="legend-item"><span class="legend-line regression-line"></span>Least-squares line</span>
         <span class="legend-item"><span class="legend-line mean-line"></span>Mean x and mean y</span>
         <span class="legend-item"><span class="legend-line ellipse-line"></span>Covariance ellipse</span>
-        <span class="legend-item"><span class="legend-swatch positive-swatch"></span>Positive covariance quadrant</span>
-        <span class="legend-item"><span class="legend-swatch negative-swatch"></span>Negative covariance quadrant</span>
+        <span class="legend-item"><span class="legend-swatch positive-swatch"></span>Positive quadrant</span>
+        <span class="legend-item"><span class="legend-swatch negative-swatch"></span>Negative quadrant</span>
         ${spearmanItem}
     `;
 }
@@ -1699,7 +1715,7 @@ function niceStep(rawStep) {
 function formatTick(value) {
     if (Math.abs(value) >= 100) return value.toFixed(0);
     if (Math.abs(value) >= 10) return value.toFixed(0);
-    return value.toFixed(1);
+    return value === 0 ? "0" : value.toFixed(1);
 }
 
 function currentPresetNote() {

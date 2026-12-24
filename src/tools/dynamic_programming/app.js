@@ -54,34 +54,34 @@
             case "row/lis":
                 return `nums ${list(v.nums)}`;
             case "row/coins":
-                return `coins ${list(v.coins)} · amount ${v.amount}`;
+                return `coins ${list(v.coins)}; amount ${v.amount}`;
             case "row/wordbreak":
-                return `"${v.s}" · words ${list(v.words)}`;
+                return `"${v.s}"; words ${list(v.words)}`;
             case "row/partition": {
                 const total = v.nums.reduce((sum, x) => sum + x, 0);
-                return `nums ${list(v.nums)} · ${total % 2 ? `total ${total}` : `target ${total / 2}`}`;
+                return `nums ${list(v.nums)}; ${total % 2 ? `total ${total}` : `target ${total / 2}`}`;
             }
             case "row/direction":
-                return `number 2 · target 4 · ${o.split ? "both orders" : `loop ${o.order}`}`;
+                return `number 2; target 4; ${o.split ? "both orders" : `loop ${o.order}`}`;
             case "row/count":
-                return `nums ${list(v.nums)} · target ${v.target} · ${o.split ? "both loop orders" : o.loop === "items" ? "items outside (Coin Change II)" : "target outside (Combination Sum IV)"}`;
+                return `nums ${list(v.nums)}; target ${v.target}; ${o.split ? "both loop orders" : o.loop === "items" ? "items outside (Coin Change II)" : "target outside (Combination Sum IV)"}`;
             case "table/paths":
                 return `${v.rows} × ${v.cols} grid`;
             case "table/obstacles": {
                 const blocks = v.grid.flatMap((row, r) => row.map((cell, c) => (cell ? `(${r}, ${c})` : "")).filter(Boolean));
                 const size = `${v.grid.length} × ${v.grid[0].length} grid`;
-                if (!blocks.length) return `${size} · no blocks`;
-                if (blocks.length > 4) return `${size} · ${blocks.length} blocks`;
-                return `${size} · ${blocks.length === 1 ? `block at ${blocks[0]}` : `blocks at ${list(blocks.slice(0, -1))} and ${blocks[blocks.length - 1]}`}`;
+                if (!blocks.length) return `${size}; no blocks`;
+                if (blocks.length > 4) return `${size}; ${blocks.length} blocks`;
+                return `${size}; ${blocks.length === 1 ? `block at ${blocks[0]}` : `blocks at ${list(blocks.slice(0, -1))} and ${blocks[blocks.length - 1]}`}`;
             }
             case "table/minpath":
                 return `costs [${list(v.grid.map((row) => `[${list(row)}]`))}]`;
             case "table/knapsack":
-                return `${v.weights.length} item${v.weights.length === 1 ? "" : "s"} · capacity ${v.capacity}`;
+                return `${v.weights.length} item${v.weights.length === 1 ? "" : "s"}; capacity ${v.capacity}`;
             case "table/lcs":
                 return `"${v.a}" and "${v.b}"`;
             case "table/edit":
-                return `"${v.a}" → "${v.b}"${o.trace ? " · with traceback" : ""}`;
+                return `"${v.a}" → "${v.b}"${o.trace ? "; with traceback" : ""}`;
             case "table/lps":
                 return `"${v.s}"`;
             default:
@@ -238,7 +238,7 @@
             });
             container.dataset.mode = run.mode;
             titleEl.textContent = run.title;
-            subEl.innerHTML = D.rich(`${run.problem} · ${describe(run)}`);
+            subEl.innerHTML = D.rich(`${run.problem}; ${describe(run)}`);
             legendEl.innerHTML = legendFor(run).map(([kind, label]) =>
                 `<div class="legend-item"><span class="dp-key ${kind}"></span><span class="legend-label">${D.rich(label)}</span></div>`).join("");
         }
@@ -373,6 +373,10 @@
                 width: side ? natural.width : room,
                 ghosts: true
             });
+            // The drawing grows into the width and height a larger screen has to spare.
+            const wide = (side ? room - 356 : room) / st.geo.width;
+            const high = window.innerHeight * 0.56 / st.geo.height;
+            st.geo.zoom = st.geo.compact ? 1 : Math.max(1, Math.min(1.8, wide, high));
             reserve();
         }
 

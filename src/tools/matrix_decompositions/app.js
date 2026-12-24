@@ -308,10 +308,13 @@
         });
     }
 
+    // The page's root font size grows on large monitors, and the drawing follows it.
+    const textScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+
     function clearCanvas() {
         const width = canvasContainer.clientWidth || 280;
         const minHeight = parseFloat(getComputedStyle(canvas).minHeight) || 340;
-        const height = Math.max(minHeight, Math.min(620, Math.round(width * 0.68)));
+        const height = Math.max(minHeight, Math.min(Math.round(620 * textScale()), Math.round(width * 0.68)));
         const dpr = window.devicePixelRatio || 1;
         canvas.width = Math.floor(width * dpr);
         canvas.height = Math.floor(height * dpr);
@@ -346,7 +349,8 @@
         ctx.lineWidth = 1;
 
 
-        const target = 44 / scale;
+        const text = textScale();
+        const target = 44 * text / scale;
         const magnitude = 10 ** Math.floor(Math.log10(target));
         const step = [1, 2, 5, 10].find(factor => factor * magnitude >= target) * magnitude;
         const spacing = step * scale;
@@ -378,7 +382,7 @@
 
         const tickLabel = i => Number((i * step).toPrecision(4)).toString();
         ctx.fillStyle = textColor;
-        ctx.font = "11px 'IBM Plex Mono', ui-monospace, monospace";
+        ctx.font = `${12 * text}px 'IBM Plex Mono', ui-monospace, monospace`;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         for (let value = -maxX; value <= maxX; value++) {
@@ -401,7 +405,7 @@
             ctx.stroke();
             ctx.fillText(tickLabel(value), cx - 8, y);
         }
-        ctx.font = "italic 15px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif";
+        ctx.font = `italic ${15 * text}px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif`;
         ctx.textAlign = "right";
         ctx.textBaseline = "bottom";
         ctx.fillText(axisNames[0], width - 10, cy - 8);
@@ -439,13 +443,15 @@
         ctx.closePath();
         ctx.fill();
         if (label) {
-            ctx.font = "500 13px 'IBM Plex Mono', ui-monospace, monospace";
+            ctx.font = `500 ${14 * textScale()}px 'IBM Plex Mono', ui-monospace, monospace`;
             const metrics = ctx.measureText(label);
             const labelX = Math.min(x + 9, width - metrics.width - 6);
             const labelY = Math.max(y - 10, 16);
-            ctx.fillStyle = plotColors.canvas;
-            ctx.fillRect(labelX - 4, labelY - 14, metrics.width + 8, 20);
-            ctx.fillStyle = color;
+            // An outline in the page colour keeps the label readable without cutting the curves.
+            ctx.strokeStyle = plotColors.canvas;
+            ctx.lineWidth = 5;
+            ctx.lineJoin = "round";
+            ctx.strokeText(label, labelX, labelY);
             ctx.fillText(label, labelX, labelY);
         }
         ctx.restore();
@@ -574,7 +580,7 @@
 
     function runSvd() {
         const A = readMatrix();
-        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}) — the copper arrow — and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}) — the grey arrow.`;
+        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}), the orange arrow, and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}), the grey arrow.`;
         const result = svd2x2(A);
         drawSvd(A, result);
         renderResults([
@@ -611,7 +617,7 @@
 
     function runEvd() {
         const A = readMatrix();
-        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}) — the copper arrow — and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}) — the grey arrow.`;
+        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}), the orange arrow, and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}), the grey arrow.`;
         const result = eigen2x2(A);
         drawEvd(A, result);
         if (!result.real) {

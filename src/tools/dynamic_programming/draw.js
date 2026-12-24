@@ -674,8 +674,8 @@
     function render(svg, run, geo, frame) {
         const body = run.scene.kind === "tree" ? drawTree(run, geo, frame) : run.scene.kind === "row" ? drawRow(run, geo, frame) : drawTable(run, geo, frame);
         svg.setAttribute("viewBox", `0 0 ${geo.width} ${geo.height}`);
-        svg.setAttribute("width", geo.width);
-        svg.setAttribute("height", geo.height);
+        svg.setAttribute("width", Math.round(geo.width * (geo.zoom || 1)));
+        svg.setAttribute("height", Math.round(geo.height * (geo.zoom || 1)));
         svg.style.minWidth = geo.compact ? `${geo.width}px` : "";
         svg.innerHTML = body;
     }

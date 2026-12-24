@@ -130,7 +130,9 @@
         return {
             ctx,
             w,
-            h
+            h,
+            /* Text and margins follow the page's font size, which grows on large monitors. */
+            u: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
         };
     }
 
@@ -185,17 +187,18 @@
             {
                 ctx,
                 w,
-                h
+                h,
+                u
             } = fit(canvas);
         if (!w || !h) return;
         const c = window.ToolShared.palette(),
             [x0, x1] = trace.view,
             [y0, y1] = trace.bounds,
             box = {
-                l: 52,
+                l: 52 * u,
                 r: w - 10,
                 t: 8,
-                b: h - 26
+                b: h - 28 * u
             },
             X = (x) => box.l + (x - x0) / (x1 - x0) * (box.r - box.l),
             Y = (y) => Math.max(-4000, Math.min(4000, box.b - (y - y0) / (y1 - y0) * (box.b - box.t))),
@@ -207,7 +210,7 @@
             y0,
             y1
         };
-        ctx.font = '400 11px "IBM Plex Sans", system-ui, sans-serif';
+        ctx.font = `400 ${12.5 * u}px "IBM Plex Sans", system-ui, sans-serif`;
         ctx.lineWidth = 1;
         ctx.textBaseline = "middle";
         for (const v of ticks(y0, y1, 6)) {
@@ -219,7 +222,8 @@
             ctx.stroke();
             ctx.fillStyle = c.ink3;
             ctx.textAlign = "right";
-            ctx.fillText(format(v, 4), box.l - 7, y);
+            ctx.fillStyle = c.ink2;
+            ctx.fillText(format(v, 4), box.l - 7 * u, y);
         }
         for (const v of ticks(x0, x1, w < 500 ? 4 : 8)) {
             const x = Math.round(X(v)) + 0.5;
@@ -230,7 +234,8 @@
             ctx.stroke();
             ctx.fillStyle = c.ink3;
             ctx.textAlign = "center";
-            ctx.fillText(format(v, 4), x, box.b + 14);
+            ctx.fillStyle = c.ink2;
+            ctx.fillText(format(v, 4), x, box.b + 15 * u);
         }
         ctx.save();
         ctx.beginPath();
@@ -249,7 +254,7 @@
                 }
             }
         };
-        const dot = (x, y, r = 4.5) => {
+        const dot = (x, y, r = 5.5 * u) => {
             ctx.beginPath();
             ctx.arc(X(x), Y(y), r, 0, 7);
             ctx.fill();
@@ -257,8 +262,9 @@
 
         if (trace.field) {
             ctx.strokeStyle = c.ink3;
-            ctx.globalAlpha = 0.45;
-            const gap = w < 500 ? 26 : 34;
+            ctx.globalAlpha = 0.8;
+            ctx.lineWidth = 1.25 * u;
+            const gap = (w < 500 ? 26 : 34) * u;
             ctx.beginPath();
             for (let px = box.l + gap / 2; px < box.r; px += gap)
                 for (let py = box.t + gap / 2; py < box.b; py += gap) {
@@ -284,11 +290,11 @@
             ]);
             ctx.closePath();
             ctx.fillStyle = c.gold;
-            ctx.globalAlpha = s.from === at ? 0.34 : 0.18;
+            ctx.globalAlpha = s.from === at ? 0.42 : 0.26;
             ctx.fill();
             ctx.globalAlpha = 1;
             ctx.strokeStyle = c.gold;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.5 * u;
             ctx.stroke();
         }
         if (trace.curve) {
@@ -300,7 +306,7 @@
                 return [x, trace.curve(x)];
             }));
             ctx.strokeStyle = c.ink2;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5 * u;
             ctx.stroke();
         }
         if (trace.truth || trace.tangent) {
@@ -311,7 +317,7 @@
                 [x1, g.y + g.slope * (x1 - g.x)]
             ] : trace.truth.ys.map((y, i) => [trace.start[0] + (problem.b - problem.a) * i / n, y]).filter((_, i) => i % 10 === 0));
             ctx.strokeStyle = c.verdigris;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5 * u;
             ctx.setLineDash([6, 5]);
             ctx.stroke();
             ctx.setLineDash([]);
@@ -325,7 +331,7 @@
         for (const s of visible.filter((k) => k.type !== "area").sort((a, b) => (layer[a.type] - layer[b.type]) || (b.still ? 1 : 0) - (a.still ? 1 : 0))) {
             const g = s.still ? 1 : grow(s);
             ctx.strokeStyle = ctx.fillStyle = color(c, s.color);
-            ctx.lineWidth = s.color === "gold" ? 2.5 : 2;
+            ctx.lineWidth = (s.color === "gold" ? 3 : 2.5) * u;
             if (s.type === "line") {
                 if (s.morph) path(s.points.map(([x, y], i) => [x, s.morph[i][1] + (y - s.morph[i][1]) * g]));
                 else if (s.points.length === 2) {
@@ -338,7 +344,7 @@
                         [ax + (bx - ax) * g, ay + (by - ay) * g]
                     ]);
                 } else path(s.points);
-                if (s.color === "faint") ctx.lineWidth = 1.5;
+                if (s.color === "faint") ctx.lineWidth = 1.5 * u;
                 if (s.dash) ctx.setLineDash([5, 4]);
                 ctx.stroke();
                 ctx.setLineDash([]);
@@ -354,7 +360,7 @@
                     [s.x - half, s.y - s.slope * half],
                     [s.x + half, s.y + s.slope * half]
                 ]);
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 3.5 * u;
                 ctx.stroke();
             } else {
                 if (s.stem) {
@@ -373,7 +379,7 @@
         const f = trace.frames[at];
         if (at === trace.frames.length - 1 && trace.truth && f.result !== null && !trace.stopped) {
             ctx.strokeStyle = c.ember;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5 * u;
             path([
                 [problem.b, f.result],
                 [problem.b, trace.exact]
@@ -568,7 +574,8 @@
         const {
             ctx,
             w,
-            h
+            h,
+            u
         } = fit($("error-chart"));
         if (!w) return;
         const c = window.ToolShared.palette(),
@@ -576,7 +583,7 @@
             clean = study.map((s) => s.points.filter(([, e]) => Number.isFinite(e) && e !== null).map(([x, e]) => [picard ? x : Math.log10(x), Math.log10(Math.max(e, 1e-16))])),
             all = clean.flat();
         ctx.textBaseline = "middle";
-        ctx.font = '400 11px "IBM Plex Sans", system-ui, sans-serif';
+        ctx.font = `400 ${12.5 * u}px "IBM Plex Sans", system-ui, sans-serif`;
         if (!all.length) {
             ctx.fillStyle = c.ink3;
             ctx.textAlign = "center";
@@ -588,10 +595,10 @@
             left = Math.min(...all.map((p) => p[0])),
             right = Math.max(left + 1e-9, Math.max(...all.map((p) => p[0]))),
             box = {
-                l: 52,
+                l: 52 * u,
                 r: w - 14,
-                t: 22,
-                b: h - 36
+                t: 22 * u,
+                b: h - 40 * u
             },
             X = (v) => box.l + 8 + (v - left) / (right - left) * (box.r - box.l - 16),
             Y = (v) => box.b - (v - low) / (high - low) * (box.b - box.t),
@@ -606,24 +613,24 @@
             ctx.stroke();
             ctx.fillStyle = c.ink3;
             ctx.textAlign = "right";
-            ctx.fillText(power(v), box.l - 7, Y(v));
+            ctx.fillText(power(v), box.l - 7 * u, Y(v));
         }
         ctx.textAlign = "center";
         const skip = picard ? 1 : Math.max(1, Math.ceil((right - left) / (w < 500 ? 4 : 8)));
-        for (let v = Math.ceil(left - 1e-9); v <= right + 1e-9; v += skip) ctx.fillText(picard ? v : power(v), X(v), box.b + 13);
-        ctx.fillText(picard ? "Pass" : "Step size h", (box.l + box.r) / 2, h - 8);
+        for (let v = Math.ceil(left - 1e-9); v <= right + 1e-9; v += skip) ctx.fillText(picard ? v : power(v), X(v), box.b + 14 * u);
+        ctx.fillText(picard ? "Pass" : "Step size h", (box.l + box.r) / 2, h - 10 * u);
         ctx.textAlign = "left";
-        ctx.fillText("Error", 4, 8);
+        ctx.fillText("Error", 4, 9 * u);
         clean.forEach((points, i) => {
             const mine = study[i].key === method();
             ctx.strokeStyle = ctx.fillStyle = c[tone(study[i].key)];
-            ctx.lineWidth = mine ? 3 : 1.5;
+            ctx.lineWidth = (mine ? 3 : 1.5) * u;
             ctx.beginPath();
             points.forEach(([x, y], j) => ctx[j ? "lineTo" : "moveTo"](X(x), Y(y)));
             ctx.stroke();
             points.forEach(([x, y]) => {
                 ctx.beginPath();
-                ctx.arc(X(x), Y(y), mine ? 3.5 : 2, 0, 7);
+                ctx.arc(X(x), Y(y), (mine ? 3.5 : 2) * u, 0, 7);
                 ctx.fill();
             });
         });

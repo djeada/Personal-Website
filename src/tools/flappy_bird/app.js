@@ -48,7 +48,6 @@
         overlay: $('#game-overlay'),
         title: $('#overlay-title'),
         copy: $('#overlay-copy'),
-        kicker: $('#overlay-kicker'),
         start: $('#start-btn'),
         score: $('#score-label'),
         best: $('#hs-badge'),
@@ -215,7 +214,8 @@
 
     function resize() {
         const rect = canvas.getBoundingClientRect();
-        const dpr = Math.min(devicePixelRatio || 1, innerWidth < 700 ? 1 : 1.25);
+        // Sharp on phones and laptops, without redrawing more than 2000 pixels across on a large monitor.
+        const dpr = Math.min(devicePixelRatio || 1, 2, Math.max(1, 2000 / Math.max(1, rect.width)));
         const width = Math.max(1, Math.round(rect.width * dpr));
         const height = Math.max(1, Math.round(rect.height * dpr));
         if (canvas.width === width && canvas.height === height && backgroundLayer.width === width && backgroundLayer.height === height) return;
@@ -273,7 +273,7 @@
             state.bird.vy = flight.flap;
             sound('flap');
         } else {
-            showOverlay('The woods are listening', 'Ready to fly?', 'Glide between ancient gates and collect their light.', 'Begin flight');
+            showOverlay('Ready to fly?', 'Each tap lifts the moonwing a little. Glide through the gaps between the gates.', 'Begin flight');
         }
         requestFrame();
     }
@@ -442,9 +442,10 @@
         endTimer = setTimeout(() => {
             endTimer = 0;
             if (state.mode !== 'over') return;
-            showOverlay(state.score > state.runBest ? 'A NEW LEGEND' : 'THE FOREST REMEMBERS',
-                state.score ? `${state.score} gate${state.score === 1 ? '' : 's'} crossed` : 'The first gate awaits',
-                `Best flight: ${state.best} gates. The moonwing is ready to try again.`, 'Fly again');
+            const record = state.score > state.runBest;
+            const gates = `You crossed ${state.score} ${state.score === 1 ? 'gate' : 'gates'}.`;
+            showOverlay(record ? 'New best flight' : 'Flight over',
+                record ? gates : `${gates} Your best is ${state.best}.`, 'Fly again');
         }, 180);
     }
 
@@ -453,7 +454,7 @@
             state.mode = 'paused';
             persistBest();
             stopAnimation();
-            showOverlay('A QUIET MOMENT', 'Flight paused', 'The forest will wait for you.', 'Continue');
+            showOverlay('Flight paused', 'The forest will wait for you.', 'Continue');
             ui.pause.textContent = 'Resume';
             ui.pause.setAttribute('aria-label', 'Resume game');
         } else if (state.mode === 'paused') {
@@ -466,8 +467,7 @@
         requestFrame();
     }
 
-    function showOverlay(kicker, title, copy, button) {
-        ui.kicker.textContent = kicker;
+    function showOverlay(title, copy, button) {
         ui.title.textContent = title;
         ui.copy.textContent = copy;
         startLabel.textContent = button;

@@ -1078,9 +1078,9 @@
         const move = (e) => {
             const map = getMap();
             if (!map || !cfg) return;
-            const r = c.getBoundingClientRect(),
-                px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, c),
+                px = r.x,
+                py = r.y;
             if (!map.contains(px, py) && !down) return;
             const zp = core.clamp(map.pxToX(px) * 1e-6 / cfg.lambda1, Z_MIN, Z_MAX);
             $("zpSlider").value = (Math.round(zp * 200) / 200).toFixed(3);

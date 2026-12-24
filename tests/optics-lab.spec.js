@@ -195,3 +195,100 @@ test("the reel recorder gets the plots without the tour in them", async ({ page 
   await expect(page.locator("[data-optics-guide]")).toBeVisible();
   await expect(page.locator(".optics-panel [data-optics-guide]")).toHaveCount(0);
 });
+
+const textSizes = (page) => page.evaluate(() => {
+  const canvas = document.querySelector(".canvas-area canvas"), ctx = canvas.getContext("2d");
+  return { width: canvas.clientWidth, scale: canvas.__opticsScale, unit: ctx.getTransform().a / (window.devicePixelRatio || 1) };
+});
+
+test("text in the drawings grows with the screen, and the pointer still hits what it points at", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page, "fresnel");
+  const small = await textSizes(page);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.reload();
+  await page.clock.runFor(300);
+  const large = await textSizes(page);
+  expect(large.width).toBeGreaterThan(small.width);
+  expect(large.scale).toBeGreaterThan(small.scale * 1.15);
+  // The middle of the plot of R against the angle is close to 45 degrees at any size.
+  const plot = page.locator("#plotCanvas");
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.53, box.y + box.height / 2);
+  const angle = await page.evaluate(() => OpticsUI.pageState().query());
+  expect(Number(new URLSearchParams(angle).get("th") ?? 45)).toBeGreaterThan(38);
+  expect(Number(new URLSearchParams(angle).get("th") ?? 45)).toBeLessThan(52);
+});
+
+test("closed groups open for a tour step, a shared link and a worksheet", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page, "double_slit");
+  const closed = () => page.locator("details.option-card:not([open])").count();
+  expect(await closed()).toBeGreaterThan(0);
+  const query = await page.evaluate(() => {
+    const slider = document.querySelector("details.option-card:not([open]) input[type=range]");
+    slider.value = slider.min;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    window.__slider = slider.id;
+    return { id: slider.id, search: OpticsUI.pageState().query() };
+  });
+  await page.goto(`/tools/double_slit/?${query.search}`);
+  await page.clock.runFor(300);
+  await expect(page.locator(`#${query.id}`)).toBeVisible();
+  await page.goto("/tools/optics/worksheets/double_slit.html");
+  await page.locator("a[data-setup]").first().evaluate((a) => { a.target = ""; });
+  await page.locator("a[data-setup]").first().click();
+  await page.waitForURL(/tools\/double_slit\//);
+  await expect.poll(closed).toBe(0);
+});
+
+test("a long caption shows its first sentence and opens on request", async ({ page }) => {
+  await open(page, "fresnel");
+  const caption = page.locator("#canvasCaption");
+  const rest = caption.locator(".caption-rest");
+  await expect(rest).toBeHidden();
+  await caption.locator(".caption-more").click();
+  await expect(rest).toBeVisible();
+  await expect(caption.locator(".caption-more")).toHaveText("Less");
+});
+
+test("experiments are a list with one line each", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const tool of TOOLS) {
+    await open(page, tool);
+    const heights = await page.locator(".preset-buttons .preset-option").evaluateAll((all) => all.filter((b) => b.offsetParent).map((b) => b.offsetHeight));
+    expect(Math.max(...heights) - Math.min(...heights), tool).toBeLessThanOrEqual(6);
+    expect(Math.max(...heights), tool).toBeLessThan(42);
+  }
+});
+
+test("a label in a plot stays in place while the curve under it moves", async ({ page }) => {
+  await open(page, "interference");
+  const places = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d"), seen = [];
+    let now = 0;
+    performance.now = () => now;
+    ctx.fillText = (text, x, y) => { if (text === "here") seen.push(`${Math.round(x)},${Math.round(y)}`); };
+    const xs = Array.from({ length: 200 }, (_, i) => i / 20);
+    for (let frame = 0; frame < 200; frame++, now += 16) {
+      OpticsUI.plot(ctx, { x: 0, y: 0, w: 300, h: 150 }, {
+        x: { min: 0, max: 10 }, y: { min: -1, max: 1 },
+        series: [{ xs, ys: xs.map((x) => Math.sin(3 * x - frame / 5)) }],
+        markers: [{ x: 5, label: "here" }],
+      });
+    }
+    return seen;
+  });
+  expect(places).toHaveLength(200);
+  expect(new Set(places).size).toBeLessThanOrEqual(3);
+  expect(new Set(places.slice(80)).size).toBe(1);
+});
+
+test("phone: the text of the tour uses the width of its box", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "geometric_optics");
+  const share = await page.locator("[data-optics-guide]").evaluate((box) => box.querySelector("li.is-current > p").clientWidth / box.clientWidth);
+  expect(share).toBeGreaterThan(0.88);
+});

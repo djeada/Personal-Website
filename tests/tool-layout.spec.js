@@ -64,7 +64,7 @@ for (const viewport of [
     const originalBounds = await workspaceBounds();
 
     await editor.fill(String.raw`$$\frac{a}{`);
-    await expect(page.locator("#diagnostics-count")).toHaveText("1 error · 1 warning");
+    await expect(page.locator("#diagnostics-count")).toHaveText("1 error, 1 warning");
     await expect(diagnostics).not.toHaveAttribute("open");
     await expect(page.locator("#diagnostics li").first()).not.toBeVisible();
     await expect(editor).toBeFocused();

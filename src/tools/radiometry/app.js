@@ -927,7 +927,7 @@
         drawPhotons(ctx, geom);
 
         if (P.source !== "laser") {
-            const rArc = Math.min(60, X(zL) - X(0) - 10) * 0.7;
+            const rArc = Math.max(0, Math.min(60, X(zL) - X(0) - 10)) * 0.7;
             const ang = Math.atan2(E.R * sy, P.so * sx);
             ctx.strokeStyle = PAL.text;
             ctx.lineWidth = 1;
@@ -1093,8 +1093,8 @@
 
     function setNAFromPointer(e) {
         if (!naMap) return;
-        const r = naCv.canvas.getBoundingClientRect();
-        const px = e.clientX - r.left;
+        const r = UI.pointer(e, naCv.canvas);
+        const px = r.x;
         let NA = naMap.pxToX(px);
         setNA(NA);
     }

@@ -65,7 +65,7 @@
                 k2: 0,
                 th: THETA_B_GLASS
             },
-            note: "Expect Rp = 0 at θB = 56.31°, Rs = 0.148 and θ₁ + θ₂ = 90°: the reflected light is purely s-polarized."
+            note: "Expect R_p = 0 at θ_B = 56.31°, R_s = 0.148 and θ₁ + θ₂ = 90°: the reflected light is purely s-polarized."
         },
         critical: {
             state: {
@@ -74,7 +74,7 @@
                 k2: 0,
                 th: THETA_C_GLASS
             },
-            note: "θc = 41.81°: the transmitted wave grazes the surface (θ₂ → 90°). Add 0.1° with the number box: R jumps to 1 and the evanescent depth becomes finite."
+            note: "θ_c = 41.81°: the transmitted wave grazes the surface (θ₂ → 90°). Add 0.1° with the number box: R jumps to 1 and the evanescent depth becomes finite."
         },
         tir: {
             state: {
@@ -83,7 +83,7 @@
                 k2: 0,
                 th: 60
             },
-            note: "Expect R = 1 and T = 0 for s and p, phases φs = −95.7° and φp = −136.2°, and a 1/e field depth of 121.5 nm at 633 nm, with |ts| = 1.34."
+            note: "Expect R = 1 and T = 0 for s and p, phases φ_s = −95.7° and φ_p = −136.2°, and a 1/e field depth of 121.5 nm at 633 nm, with |t_s| = 1.34."
         },
         metal: {
             state: {
@@ -93,7 +93,7 @@
                 th: 0,
                 lam: 633
             },
-            note: "Gold-like metal at 633 nm: expect R = 0.927 at normal incidence and a 1/e field depth of 32.6 nm. Sweep θ₁: Rp dips to ≈ 0.87 near 70.6° but never reaches 0."
+            note: "Gold-like metal at 633 nm: expect R = 0.927 at normal incidence and a 1/e field depth of 32.6 nm. Sweep θ₁: R_p dips to ≈ 0.87 near 70.6° but never reaches 0."
         },
         atr: {
             state: {
@@ -102,7 +102,7 @@
                 k2: 0.02,
                 th: 60
             },
-            note: "A weak absorber (κ₂ = 0.02) behind the glass frustrates TIR: expect Rs = 0.944 and Rp = 0.909 instead of 1, with R + T = 1. ATR spectroscopy works this way."
+            note: "A weak absorber (κ₂ = 0.02) behind the glass frustrates TIR: expect R_s = 0.944 and R_p = 0.909 instead of 1, with R + T = 1. ATR spectroscopy works this way."
         }
     };
     const ZERO_POWER = 1e-3;
@@ -286,7 +286,7 @@
         out.R.textContent = f3(Pw.R);
         out.RLabel.textContent = "Reflectance (" + (st.pol === "both" ? "unpol." : st.pol) + ")";
         out.brewster.textContent = deg(aux.thB).toFixed(2) + "°";
-        out.brewsterLabel.textContent = aux.absorbing ? "Min-Rp angle" : "Brewster angle";
+        out.brewsterLabel.textContent = aux.absorbing ? "Angle of least R_p" : "Brewster angle";
         out.critical.textContent = aux.thC === null ? "none" : deg(aux.thC).toFixed(2) + "°" + (aux.absorbing ? "*" : "");
         out.critical.title = aux.absorbing && aux.thC !== null ? "Critical angle of the real part n₂; with absorption there is no strict TIR" : "";
         out.pol.textContent = st.pol === "both" ? "Unpolarized" : st.pol === "s" ? "s (TE)" : "p (TM)";
@@ -318,15 +318,15 @@
             out.lambda2.textContent = formatLength(lam0 / kPhase) + (aux.absorbing ? " (λ₀/|Re k|)" : "");
         }
         out.kz2.textContent = s.kz2.re.toFixed(4) + (s.kz2.im >= 0 ? " + " : " − ") + Math.abs(s.kz2.im).toFixed(4) + "i";
-        out.decay.textContent = s.fieldDecayLength === Infinity ? "∞ (grazing, at θc)" :
+        out.decay.textContent = s.fieldDecayLength === Infinity ? "∞ (grazing, at θ_c)" :
             s.fieldDecayLength ? formatLength(s.fieldDecayLength) + " (intensity: " + formatLength(s.intensityDecayLength) + ")" :
-            s.atCritical ? "∞ (at θc)" : "— (lossless, propagating)";
+            s.atCritical ? "∞ (at θ_c)" : "— (lossless, propagating)";
 
         const atB = Math.abs(st.th * DEG - aux.thB) < 0.003;
         out.brewsterInd.classList.toggle("active", atB);
         out.brewsterText.textContent = aux.absorbing ?
-            "At the minimum-Rp (pseudo-Brewster) angle: Rp = " + f3(s.Rp) + " is small but not zero because ñ₂ is complex" :
-            "At the Brewster angle: Rp = 0, so the reflected light is purely s-polarized";
+            "At the minimum-R_p (pseudo-Brewster) angle: R_p = " + f3(s.Rp) + " is small but not zero because ñ₂ is complex" :
+            "At the Brewster angle: R_p = 0, so the reflected light is purely s-polarized";
         out.tirInd.classList.toggle("active", s.tir);
         out.tirText.textContent = s.tir ?
             "Total internal reflection: R = 1 and T = 0, but |ts| = " + f3(C.abs(s.ts)) + ": an evanescent field decays into medium 2 over " + formatLength(s.fieldDecayLength) : "";
@@ -810,7 +810,7 @@
         label(ctx, s.tir ? "evanescent: T = 0, |E| ≠ 0" : "λ₂ = " + formatLength(lam0 / kTn) + (aux.absorbing ? " (phase)" : ""), 8, h - 8, PAL.textMuted, "left", w, fs);
         if (Math.abs(st.th * DEG - aux.thB) < 0.003) {
 
-            label(ctx, aux.absorbing ? "min Rp = " + f3(s.Rp) : "Brewster: Rp = 0", 8, oy - 8, COL.brewster, "left", w, fs);
+            label(ctx, aux.absorbing ? "min R_p = " + f3(s.Rp) : "Brewster: R_p = 0", 8, oy - 8, COL.brewster, "left", w, fs);
         }
         if (bandMode && !s.tir) {
 
@@ -868,27 +868,27 @@
                 xs: sw.th,
                 ys: sw.Rs,
                 color: cs,
-                label: "Rs"
+                label: "R_s"
             },
             {
                 xs: sw.th,
                 ys: sw.Ts,
                 color: cs,
                 dash: [7, 4],
-                label: "Ts"
+                label: "T_s"
             },
             {
                 xs: sw.th,
                 ys: sw.Rp,
                 color: cp,
-                label: "Rp"
+                label: "R_p"
             },
             {
                 xs: sw.th,
                 ys: sw.Tp,
                 color: cp,
                 dash: [7, 4],
-                label: "Tp"
+                label: "T_p"
             }
         ];
         if (st.pol === "both") series.push({
@@ -897,10 +897,10 @@
             color: COL.unpol,
             dash: [2, 3],
             width: 1.6,
-            label: "R unpol."
+            label: "R unpolarized"
         });
         const Pw = selectedPower();
-        rtMap = plotWithMarkerLabels(ctx, {
+        rtMap = UI.plot(ctx, {
             x: 0,
             y: 0,
             w,
@@ -921,12 +921,11 @@
                 label: "power fraction"
             },
             series,
-            legend: false,
             margin: ANGLE_MARGIN,
             markers: markerList(),
             cursor: {
                 x: st.th,
-                label: "θ₁ " + st.th.toFixed(1) + "°  R " + f3(Pw.R) + "  T " + f3(Pw.T)
+                label: "R " + f3(Pw.R) + "  T " + f3(Pw.T)
             }
         });
     }
@@ -939,45 +938,15 @@
 
 
 
-    function plotWithMarkerLabels(ctx, rect, opts, yFrac = 0) {
-        const marks = opts.markers || [];
-        const map = UI.plot(ctx, rect, Object.assign({}, opts, {
-            markers: marks.map((m) => Object.assign({}, m, {
-                label: ""
-            }))
-        }));
-        const P = map.plot,
-            fs = 12;
-        ctx.save();
-        ctx.font = fs + "px " + PAL.font;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        let row = 0;
-        marks.forEach((m) => {
-            const px = map.xToPx(m.x);
-            if (!m.label || !(px >= P.x && px <= P.x + P.w)) return;
-            const tw = ctx.measureText(m.label).width;
-            let lx = px + 6 + tw > P.x + P.w - 3 ? px - 6 - tw : px + 6;
-            lx = Math.max(P.x + 3, Math.min(P.x + P.w - tw - 3, lx));
-            const ly = P.y + 4 + yFrac * P.h + row++ * (fs + 8);
-            ctx.fillStyle = tint(PAL.background, 0.85);
-            ctx.fillRect(lx - 3, ly - 2, tw + 6, fs + 6);
-            ctx.fillStyle = m.color || PAL.marker;
-            ctx.fillText(m.label, lx, ly + 1);
-        });
-        ctx.restore();
-        return map;
-    }
-
     function markerList() {
         const m = [{
             x: deg(aux.thB),
-            label: (aux.absorbing ? "min Rp " : "θB ") + deg(aux.thB).toFixed(2) + "°",
+            label: (aux.absorbing ? "min R_p " : "θ_B ") + deg(aux.thB).toFixed(2) + "°",
             color: COL.brewster
         }];
         if (aux.thC !== null) m.push({
             x: deg(aux.thC),
-            label: "θc " + deg(aux.thC).toFixed(2) + "°",
+            label: "θ_c " + deg(aux.thC).toFixed(2) + "°",
             color: COL.critical
         });
         return m;
@@ -991,17 +960,17 @@
                 xs: sweepThetaWithGaps(sw.phs),
                 ys: sw.phs,
                 color: dimS ? COL.sDim : COL.s,
-                label: "arg rs"
+                label: "arg r_s"
             },
             {
                 xs: sweepThetaWithGaps(sw.php),
                 ys: sw.php,
                 color: dimP ? COL.pDim : COL.p,
                 dash: [7, 4],
-                label: "arg rp"
+                label: "arg r_p"
             }
         ];
-        phMap = plotWithMarkerLabels(ctx, {
+        phMap = UI.plot(ctx, {
             x: 0,
             y: 0,
             w,
@@ -1026,12 +995,11 @@
                 })
             },
             series,
-            legend: false,
             margin: ANGLE_MARGIN,
             markers: markerList(),
             cursor: {
                 x: st.th,
-                label: "φs " + phaseText(sol.rs) + "  φp " + phaseText(sol.rp)
+                label: "φ_s " + phaseText(sol.rs) + "  φ_p " + phaseText(sol.rp)
             }
         });
     }
@@ -1081,7 +1049,7 @@
             label: "1/e field depth d = " + formatLength(d),
             color: PAL.marker
         }] : [];
-        depthMap = plotWithMarkerLabels(ctx, {
+        depthMap = UI.plot(ctx, {
             x: 0,
             y: 0,
             w,
@@ -1106,7 +1074,7 @@
                 color: PAL.gridStrong
             }],
             markers
-        }, 0.4);
+        });
     }
 
 
@@ -1241,8 +1209,8 @@
         const setFrom = (e) => {
             const map = getMap();
             if (!map) return;
-            const r = cv.getBoundingClientRect();
-            const px = e.clientX - r.left;
+            const r = UI.pointer(e, cv);
+            const px = r.x;
             const v = Math.min(89.9, Math.max(0, map.pxToX(px)));
             const slider = $("thetaSlider");
             slider.value = v.toFixed(2);
@@ -1252,8 +1220,8 @@
         };
         cv.addEventListener("pointerdown", (e) => {
             const map = getMap();
-            const r = cv.getBoundingClientRect();
-            if (!map || !map.contains(e.clientX - r.left, e.clientY - r.top)) return;
+            const r = UI.pointer(e, cv);
+            if (!map || !map.contains(r.x, r.y)) return;
             dragging = true;
             if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId);
             setFrom(e);

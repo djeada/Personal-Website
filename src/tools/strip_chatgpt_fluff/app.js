@@ -153,24 +153,45 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     function computeSimpleDiff(original, modified) {
-        const origLines = original.split('\n');
-        const modLines = modified.split('\n');
+        const before = original.split('\n');
+        const after = modified.split('\n');
+        const line = (kind, mark, text) =>
+            `<div class="diff-line diff-${kind}"><span class="diff-prefix">${mark}</span><span class="diff-text">${escapeHtml(text)}</span></div>`;
+
+        // Lines match when they hold the same words, so a line that only lost its asterisks stays opposite itself.
+        const key = text => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ');
+        const beforeKeys = before.map(key);
+        const afterKeys = after.map(key);
+        const byPosition = before.length * after.length > 4000000;
+        const common = byPosition ? null : Array.from({
+            length: before.length + 1
+        }, () => new Uint32Array(after.length + 1));
+
+        if (common) {
+            for (let i = before.length - 1; i >= 0; i--) {
+                for (let j = after.length - 1; j >= 0; j--) {
+                    common[i][j] = beforeKeys[i] === afterKeys[j] ?
+                        common[i + 1][j + 1] + 1 :
+                        Math.max(common[i + 1][j], common[i][j + 1]);
+                }
+            }
+        }
+
         let html = '';
-        const maxLen = Math.max(origLines.length, modLines.length);
-
-        for (let i = 0; i < maxLen; i++) {
-            const origLine = i < origLines.length ? origLines[i] : undefined;
-            const modLine = i < modLines.length ? modLines[i] : undefined;
-
-            if (origLine === modLine) {
-                html += `<div class="diff-line diff-same"><span class="diff-prefix">&nbsp;</span><span class="diff-text">${escapeHtml(origLine)}</span></div>`;
+        let i = 0;
+        let j = 0;
+        while (i < before.length || j < after.length) {
+            const both = i < before.length && j < after.length;
+            if (both && (byPosition || beforeKeys[i] === afterKeys[j])) {
+                html += before[i] === after[j] ?
+                    line('same', '&nbsp;', before[i]) :
+                    line('removed', '−', before[i]) + line('added', '+', after[j]);
+                i++;
+                j++;
+            } else if (j >= after.length || (both && common[i + 1][j] >= common[i][j + 1])) {
+                html += line('removed', '−', before[i++]);
             } else {
-                if (origLine !== undefined) {
-                    html += `<div class="diff-line diff-removed"><span class="diff-prefix">−</span><span class="diff-text">${escapeHtml(origLine)}</span></div>`;
-                }
-                if (modLine !== undefined) {
-                    html += `<div class="diff-line diff-added"><span class="diff-prefix">+</span><span class="diff-text">${escapeHtml(modLine)}</span></div>`;
-                }
+                html += line('added', '+', after[j++]);
             }
         }
         return html;
@@ -186,8 +207,6 @@ document.addEventListener("DOMContentLoaded", function() {
         const diffEl = document.getElementById("diff-preview");
         const contentEl = document.getElementById("diff-content");
         contentEl.innerHTML = computeSimpleDiff(original, modified);
-        diffEl.classList.add("collapsed");
-        document.getElementById("close-diff").textContent = "Show";
         diffEl.style.display = "block";
     }
 
@@ -217,7 +236,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
     function updateHistoryPanel() {
         if (history.length <= 1) {
-            historyContent.innerHTML = '<div class="history-empty"><p>No history yet. Make some changes!</p></div>';
+            historyContent.innerHTML = '<div class="history-empty"><p>Every cleaned version is kept here.</p></div>';
             return;
         }
 
@@ -376,7 +395,7 @@ document.addEventListener("DOMContentLoaded", function() {
             btn.classList.toggle("active", btn.dataset.preset === presetName);
         });
 
-        showToast(`${presetName.charAt(0).toUpperCase() + presetName.slice(1)} preset applied`, "success");
+        refreshResult();
     }
 
 
@@ -1131,7 +1150,7 @@ document.addEventListener("DOMContentLoaded", function() {
         const beforeText = editorText.value;
         editorText.value = normalizeDisplayMathBlockText(editorText.value);
 
-        if (editorText.value !== beforeText) {
+        if (editorText.value !== beforeText && /\$\$|\\\[/.test(beforeText)) {
             trackChange("math block spacing normalized", 1);
         }
     }
@@ -1312,7 +1331,9 @@ document.addEventListener("DOMContentLoaded", function() {
             .replace(/[“”]/g, '"')
             .replace(/[‘’]/g, "'")
             .replace(/\s+([,.;:!?])/g, "$1")
-            .replace(/([,.;:!?])([^\s\n)\]}])/g, "$1 $2")
+            // Only between words, so 10:00, 3.14, 1,000, e.g. and example.com stay as they are.
+            .replace(/([,;!?])(\p{L})/gu, "$1 $2")
+            .replace(/(\p{Ll}[.:])(\p{Lu})/gu, "$1 $2")
             .replace(/[ \t]+$/gm, "")
             .replace(/[ \t]{2,}/g, " ")
         );
@@ -1432,10 +1453,13 @@ document.addEventListener("DOMContentLoaded", function() {
         updateStats();
     }
 
-    processButton.addEventListener("click", () => {
+    // The result of the last cleaning. An option may only redo it while nobody has changed it since.
+    let lastCleaned = null;
+
+    function cleanText(quiet) {
         const originalText = editorText.value;
         if (!originalText.trim()) {
-            showToast("Paste text before processing", "warning");
+            if (!quiet) showToast("Paste text before processing", "warning");
             return;
         }
 
@@ -1457,23 +1481,45 @@ document.addEventListener("DOMContentLoaded", function() {
 
         const processedText = normalizeDisplayMathBlockText(editorText.value);
         editorText.value = originalText;
+        const changed = outputText.value !== processedText;
         outputText.value = processedText;
+        lastCleaned = processedText;
         updateStats();
+        if (changed && processedText !== originalText) saveState();
+        showChangeReport();
+        if (processedText !== originalText) showDiffPreview(originalText, processedText);
+        else document.getElementById("diff-preview").style.display = "none";
+        if (quiet) return;
 
         if (processedText !== originalText) {
-            saveState();
-            outputText.focus();
-            outputText.scrollIntoView({
-                behavior: "smooth",
-                block: "center"
+            outputText.focus({
+                preventScroll: true
             });
-            showToast("Cleaned text written to Output", "success");
-            showChangeReport();
-            showDiffPreview(originalText, processedText);
+            outputText.scrollIntoView({
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                block: "nearest"
+            });
+            showToast("The clean text is ready", "success");
         } else {
-            showToast("No changes were made", "info");
+            showToast("There was nothing to clean", "info");
         }
+    }
+
+    function refreshResult() {
+        if (!confirmStep.checked && lastCleaned !== null && outputText.value === lastCleaned) cleanText(true);
+    }
+
+    processButton.addEventListener("click", () => cleanText(false));
+    document.querySelectorAll(".option-item input").forEach(input => input.addEventListener("change", refreshResult));
+
+    // The first click into the untouched example selects it, so pasting replaces it.
+    let offered = false;
+    editorText.addEventListener("click", () => {
+        if (offered || editorText.value !== editorText.defaultValue) return;
+        offered = true;
+        if (editorText.selectionStart === editorText.selectionEnd) editorText.select();
     });
+
     replaceButton.addEventListener("click", replaceTextFunction);
     undoButton.addEventListener("click", undo);
     redoButton.addEventListener("click", redo);
@@ -1543,4 +1589,6 @@ document.addEventListener("DOMContentLoaded", function() {
             showToast("All changes reverted", "success");
         }
     });
+
+    if (!confirmStep.checked) cleanText(true);
 });

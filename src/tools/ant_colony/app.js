@@ -54,6 +54,7 @@
     let canvas, ctx, colors, drawing = false,
         lastPoint = null,
         frame = 0,
+        steps = 0,
         delivered = 0;
 
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -207,9 +208,10 @@
             ctx.save();
             ctx.translate(this.x, this.y);
             ctx.rotate(this.angle);
+            ctx.scale(1.7, 1.7);
             const leg = Math.sin(frame * .18 + this.seed) * 1.8;
-            ctx.strokeStyle = this.carrying ? colors.gold : colors.ink2;
-            ctx.lineWidth = 1.05;
+            ctx.strokeStyle = this.carrying ? colors.gold : colors.ink;
+            ctx.lineWidth = .8;
             [
                 [-1, -1],
                 [0, 1],
@@ -220,9 +222,9 @@
                 ctx.lineTo(px - 1 + leg * (i % 2 ? -1 : 1), side * 4);
                 ctx.stroke();
             });
-            ctx.fillStyle = this.carrying ? colors.gold : colors.ink2;
+            ctx.fillStyle = this.carrying ? colors.gold : colors.ink;
             ctx.strokeStyle = colors.canvas;
-            ctx.lineWidth = .6;
+            ctx.lineWidth = .4;
             ctx.beginPath();
             ctx.ellipse(-2.5, 0, 2.6, 1.9, 0, 0, TAU);
             ctx.ellipse(1, 0, 1.9, 1.55, 0, 0, TAU);
@@ -238,8 +240,8 @@
             ctx.restore();
             if (settings.sensors) {
                 ctx.strokeStyle = colors.moon;
-                ctx.globalAlpha = .25;
-                ctx.lineWidth = .6;
+                ctx.globalAlpha = .55;
+                ctx.lineWidth = 1;
                 [-.62, 0, .62].forEach(o => {
                     ctx.beginPath();
                     ctx.moveTo(this.x, this.y);
@@ -290,18 +292,18 @@
                 const i = r * cols + c,
                     a = nectar[i],
                     b = home[i];
-                if (b > 12) {
-                    ctx.globalAlpha = Math.min(.28, b / 420);
+                if (b > 2) {
+                    ctx.globalAlpha = Math.min(.5, b / 24);
                     ctx.fillStyle = colors.moon;
                     ctx.beginPath();
-                    ctx.arc(c * GRID + 4, r * GRID + 4, 1.6, 0, TAU);
+                    ctx.arc(c * GRID + 4, r * GRID + 4, 2, 0, TAU);
                     ctx.fill();
                 }
                 if (a > 8) {
-                    ctx.globalAlpha = Math.min(.7, a / 30);
+                    ctx.globalAlpha = Math.min(.8, .15 + a / 40);
                     ctx.fillStyle = colors.gold;
                     ctx.beginPath();
-                    ctx.arc(c * GRID + 4, r * GRID + 4, 2.8, 0, TAU);
+                    ctx.arc(c * GRID + 4, r * GRID + 4, 3.4, 0, TAU);
                     ctx.fill();
                 }
             }
@@ -346,9 +348,12 @@
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = colors.ink2;
-        ctx.font = "500 8px 'IBM Plex Mono', monospace";
+        // At least 12 screen pixels, however small the world is drawn.
+        const label = Math.max(15, 12 * W / (canvas.clientWidth || W));
+        ctx.font = `600 ${label}px 'IBM Plex Sans', sans-serif`;
         ctx.textAlign = "center";
-        ctx.fillText("GLOAMROOT", 0, 3);
+        ctx.textBaseline = "middle";
+        ctx.fillText("Nest", 0, 53 + label / 2);
         ctx.restore();
     }
 
@@ -361,12 +366,12 @@
             const shardCount = Math.max(1, Math.ceil(7 * remaining));
             ctx.save();
             ctx.translate(f.x, f.y);
-            ctx.scale(scale * pulse, scale * pulse);
+            ctx.scale(1.35 * scale * pulse, 1.35 * scale * pulse);
             ctx.fillStyle = colors.verdigris;
             for (let i = 0; i < shardCount; i++) {
                 const a = i / shardCount * TAU + fi,
                     h = 12 + (i % 3) * 6;
-                ctx.globalAlpha = .55 + (i % 3) * .15;
+                ctx.globalAlpha = .7 + (i % 3) * .15;
                 ctx.beginPath();
                 ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
                 ctx.lineTo(Math.cos(a - .2) * h, Math.sin(a - .2) * h);
@@ -411,13 +416,29 @@
         document.getElementById("stat-ants").textContent = ants.length;
         document.getElementById("stat-carrying").textContent = ants.filter(a => a.carrying).length;
         document.getElementById("stat-food").textContent = food.reduce((s, f) => s + f.amount, 0);
-        document.getElementById("stat-pheromones").textContent = settings.trails ? "Glowing" : "Veiled";
+        document.getElementById("stat-delivered").textContent = delivered;
+    }
+
+    // A slow or uneven speed is spread over frames: 0.5x moves the ants every second frame.
+    function walk() {
+        for (steps += settings.speed; steps >= 1; steps--) ants.forEach(a => a.update());
+    }
+
+    // The world is always 800 by 600; the drawing uses the pixels the screen really has.
+    function fitCanvas() {
+        const width = Math.round(canvas.clientWidth * Math.min(devicePixelRatio || 1, 2)) || W;
+        if (canvas.width !== width) {
+            canvas.width = width;
+            canvas.height = Math.round(width * H / W);
+        }
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
     }
 
     function loop() {
         frame++;
-        for (let s = 0; s < Math.max(1, Math.round(settings.speed)); s++) ants.forEach(a => a.update());
+        walk();
         updateTrails();
+        fitCanvas();
         drawGround();
         drawTrails();
         drawMotes();
@@ -478,6 +499,7 @@
         document.getElementById("reset-simulation").onclick = () => {
             obstacles.length = 0;
             delivered = 0;
+            steps = 0;
             food.forEach(f => f.amount = f.max);
             home.fill(0);
             nectar.fill(0);
@@ -512,10 +534,18 @@
         colors = window.ToolShared.palette();
         window.ToolShared.onThemeChange(p => colors = p);
         settings.antCount = +document.getElementById("ant-count").value;
+        settings.strength = +document.getElementById("pheromone-strength").value;
         makeMotes();
         seedHomeTrail();
         resizeAnts();
         bind();
+        // Open with a colony at work, so the first look already shows trails.
+        for (let i = 0; i < 900; i++) {
+            frame++;
+            walk();
+            updateTrails();
+        }
+        drawStats();
         loop();
     }
     window.addEventListener("DOMContentLoaded", init);

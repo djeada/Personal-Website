@@ -15,6 +15,8 @@ document.addEventListener("DOMContentLoaded", () => {
             jump: "ember",
             interpolation: "moon"
         };
+    /* Room for the numbers on the left of the cost chart. */
+    const AXIS = 34;
     let target = 0,
         lab = null,
         wanted = null,
@@ -74,31 +76,32 @@ document.addEventListener("DOMContentLoaded", () => {
         const {
             ctx,
             w,
-            h
+            h,
+            u
         } = window.ArrayLab.fit($("cost-chart")), c = window.ArrayLab.palette(),
             n = data.length,
-            left = 34,
-            bottom = h - 34,
-            top = 10,
+            left = AXIS * u,
+            bottom = h - 40 * u,
+            top = 10 * u,
             max = Math.max(...table.map((r) => r.worst)),
             slot = (w - left - 8) / n,
             y = (v) => bottom - (bottom - top) * v / max;
         ctx.clearRect(0, 0, w, h);
-        ctx.font = '400 11px "IBM Plex Mono", monospace';
+        ctx.font = `400 ${12 * u}px "IBM Plex Mono", monospace`;
         ctx.textAlign = "right";
         const step = Math.max(1, Math.ceil(max / 5));
         for (let v = 0; v <= max; v += step) {
             ctx.fillStyle = c.rule;
             ctx.fillRect(left, Math.round(y(v)), w - left - 8, 1);
             ctx.fillStyle = c.ink3;
-            ctx.fillText(v, left - 7, y(v) + 4);
+            ctx.fillText(v, left - 7 * u, y(v) + 4 * u);
         }
         ctx.textAlign = "center";
-        ctx.fillText("Target, from smallest to largest value", left + (w - left) / 2, h - 4);
+        ctx.fillText("Target, from smallest to largest value", left + (w - left) / 2, h - 5 * u);
         const order = sorted(data),
-            every = Math.ceil(26 / slot);
+            every = Math.ceil(28 * u / slot);
         order.forEach((v, i) => {
-            if (i % every === 0) ctx.fillText(v, left + slot * (i + .5), bottom + 15);
+            if (i % every === 0) ctx.fillText(v, left + slot * (i + .5), bottom + 17 * u);
         });
         const at = order.indexOf(target);
         if (at >= 0) {
@@ -180,8 +183,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     $("cost-chart").addEventListener("click", (e) => {
         const box = e.currentTarget.getBoundingClientRect(),
-            slot = (box.width - 42) / data.length,
-            i = Math.floor((e.clientX - box.left - 34) / slot);
+            left = AXIS * parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+            slot = (box.width - left - 8) / data.length,
+            i = Math.floor((e.clientX - box.left - left) / slot);
         if (i < 0 || i >= data.length) return;
         setTarget(sorted(data)[i]);
         lab.load();

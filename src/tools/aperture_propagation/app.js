@@ -1222,9 +1222,9 @@
 
     function apPoint(e) {
         if (!apMap) return null;
-        const r = $("apCanvas").getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, $("apCanvas")),
+            px = r.x,
+            py = r.y;
         if (!apMap.map.contains(px, py)) return null;
         const p = apMap.map.fromPx(px, py);
         return {
@@ -1345,9 +1345,9 @@
     });
 
     function moveCursorTo(map, e) {
-        const r = e.target.getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, e.target),
+            px = r.x,
+            py = r.y;
         if (!map || !map.map.contains(px, py)) return;
         const p = map.map.fromPx(px, py);
         cursor = {

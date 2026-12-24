@@ -36,7 +36,7 @@
                 sweep: "lambda"
             },
             mode: "LP01",
-            note: "Step-index SMF: V ≈ 2.04 < 2.405, so only LP01 (two polarizations) is guided. Γ ≈ 0.75: a quarter of the power travels in the cladding. Cut-off wavelength λc ≈ 1314 nm."
+            note: "Step-index SMF: V ≈ 2.04 < 2.405, so only LP01 (two polarizations) is guided. Γ ≈ 0.75: a quarter of the power travels in the cladding. Cut-off wavelength λ_c ≈ 1314 nm."
         },
         smf1000: {
             s: {
@@ -228,7 +228,7 @@
         readState();
         if (S.geo === "slab") sol = W.solveSlab(input, S.pol);
         else sol = W.solveFibre(input);
-        const optionText = (m) => m.label + (m.vectorModes ? " (" + m.vectorModes + ")" : "") + " · n_eff " + m.neff.toFixed(5);
+        const optionText = (m) => m.label + (m.vectorModes ? " (" + m.vectorModes + ")" : "") + " · index " + m.neff.toFixed(5);
         const listed = sol.modes.slice(0, 200);
         if (Array.from(modeSel.options).map((o) => o.value).join("|") !== listed.map((m) => m.label).join("|")) {
             modeSel.innerHTML = "";
@@ -646,9 +646,9 @@
             ctx.restore();
 
             ctx.save();
-            labelBox(ctx, narrow ? `θ = ${(sel.theta * DEG).toFixed(2)}°, wall ${(sel.incidence * DEG).toFixed(2)}° > θc ${(Math.asin(sel.n2 / sel.n1) * DEG).toFixed(2)}°` :
-                `θ = ${(sel.theta * DEG).toFixed(2)}° (incidence on wall ${(sel.incidence * DEG).toFixed(2)}° > θc ${(Math.asin(sel.n2 / sel.n1) * DEG).toFixed(2)}°)`, P.x + 6, P.y + 6, fs);
-            labelBox(ctx, `dashed: θmax = ${(tMax * DEG).toFixed(2)}°`, P.x + 6, P.y + fs + 14, fs, PAL.marker);
+            labelBox(ctx, narrow ? `θ = ${(sel.theta * DEG).toFixed(2)}°, wall ${(sel.incidence * DEG).toFixed(2)}° > θ_c ${(Math.asin(sel.n2 / sel.n1) * DEG).toFixed(2)}°` :
+                `θ = ${(sel.theta * DEG).toFixed(2)}° (incidence on wall ${(sel.incidence * DEG).toFixed(2)}° > θ_c ${(Math.asin(sel.n2 / sel.n1) * DEG).toFixed(2)}°)`, P.x + 6, P.y + 6, fs);
+            labelBox(ctx, `dashed: θ_max = ${(tMax * DEG).toFixed(2)}°`, P.x + 6, P.y + fs + 14, fs, PAL.marker);
             labelBox(ctx, "air", map.xToPx(zMin * U.s) + 4, P.y + P.h - fs - 10, fs, PAL.textMuted);
             ctx.restore();
 
@@ -754,9 +754,9 @@
 
     let profMap = null;
     const profCv = UI.setupCanvas($("profileCanvas"), {
-        aspect: 1.6,
-        minHeight: 230,
-        maxHeight: 400,
+        aspect: 1.25,
+        minHeight: 260,
+        maxHeight: 440,
         draw(ctx, w, h) {
             if (!sel || !profile) {
                 noData(ctx, w, h, "No guided mode");
@@ -826,9 +826,9 @@
     });
     $("profileCanvas").addEventListener("pointermove", (e) => {
         if (!profMap) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, e.currentTarget);
+        const px = r.x,
+            py = r.y;
         if (profMap.contains(px, py)) {
             profCursor = profMap.pxToX(px);
             profCv.redraw();
@@ -1148,9 +1148,9 @@
     });
     $("bvCanvas").addEventListener("click", (e) => {
         if (!bvMap || !sol) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, e.currentTarget);
+        const px = r.x,
+            py = r.y;
         if (!bvMap.contains(px, py)) return;
         const V = Math.max(0.02, bvMap.pxToX(px));
         const d = 2 * V / (sol.k0 * sol.NA) * 1e6;
@@ -1226,12 +1226,11 @@
     let sweepMap = null,
         gammaMap = null;
 
-    function endLabels(ctx, map, values, fs) {
-        if (!map) return;
+    // Where the name of each curve goes: at its last point, without covering another name.
+    function endLabelBoxes(ctx, map, values, fs) {
         ctx.save();
         ctx.font = fs + "px " + PAL.font;
-        ctx.textBaseline = "middle";
-        const used = [];
+        const boxes = [];
         sweep.labels.forEach((lab, i) => {
             const ys = values[i];
             let k = ys.length - 1;
@@ -1242,13 +1241,33 @@
             let x = p.x + 4,
                 y = p.y - 7;
             if (x + tw > map.plot.x + map.plot.w - 2) x = p.x - tw - 4;
-            if (used.some((q) => Math.abs(q[0] - x) < tw && Math.abs(q[1] - y) < fs)) return;
-            used.push([x, y]);
-            ctx.fillStyle = tint(PAL.background, 0.75);
-            ctx.fillRect(x - 2, y - fs / 2 - 1, tw + 4, fs + 2);
-            ctx.fillStyle = colorOf(i);
-            ctx.fillText(lab, x, y);
+            y -= fs / 2;
+            if (boxes.some((q) => Math.abs(q.x - x) < tw && Math.abs(q.y - y) < fs)) return;
+            boxes.push({
+                x,
+                y,
+                w: tw,
+                h: fs,
+                lab,
+                i
+            });
         });
+        ctx.restore();
+        return boxes;
+    }
+
+    function endLabels(ctx, map, values, fs) {
+        if (!map) return;
+        ctx.save();
+        ctx.font = fs + "px " + PAL.font;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        for (const box of endLabelBoxes(ctx, map, values, fs)) {
+            ctx.fillStyle = tint(PAL.background, 0.75);
+            ctx.fillRect(box.x - 2, box.y - 1, box.w + 4, fs + 2);
+            ctx.fillStyle = colorOf(box.i);
+            ctx.fillText(box.lab, box.x, box.y + fs / 2);
+        }
         ctx.restore();
     }
 
@@ -1307,6 +1326,10 @@
                     x: sweepCurrent(),
                     label: `${sweep.name} = ${fmt(sweepCurrent(), 4)} ${sweep.unit}`
                 },
+                keepClear: (map) => endLabelBoxes(ctx, map, sweep.neff, fs),
+                margin: {
+                    l: fs * 5
+                },
                 legend: false,
                 fontSize: fs
             });
@@ -1346,6 +1369,7 @@
                     x: sweepCurrent(),
                     label: sel ? `${sel.label}: Γ = ${sel.confinement.toFixed(3)}` : ""
                 },
+                keepClear: (map) => endLabelBoxes(ctx, map, sweep.gam, fs),
                 legend: false,
                 fontSize: fs
             });
@@ -1357,9 +1381,9 @@
         return (e) => {
             const map = getMap();
             if (!map) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            const px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, e.currentTarget);
+            const px = r.x,
+                py = r.y;
             if (!map.contains(px, py)) return;
             const v = map.pxToX(px);
             if (S.sweep === "lambda") setSlider("lambdaSlider", Math.round(v));
@@ -1460,9 +1484,9 @@
     });
     $("groupCanvas").addEventListener("click", (e) => {
         if (!groupMap) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, e.currentTarget);
+        const px = r.x,
+            py = r.y;
         if (groupMap.contains(px, py)) setSlider("lambdaSlider", Math.round(groupMap.pxToX(px)));
     });
 

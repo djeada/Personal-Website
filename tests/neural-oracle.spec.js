@@ -81,7 +81,7 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#round')).toHaveText('1 / 30');
         await expect(page.locator('#lesson')).toContainText('Only the biases');
         await expect(page.locator('#loss-values')).toContainText('1.099');
-        await expect(page.locator('#verdict')).toHaveText(/ESCAPED|PREDICTED/);
+        await expect(page.locator('#verdict')).toHaveText(/^(Escaped|Predicted)$/);
         await expect(page.locator('#memory li').first()).toHaveText('◯');
         await expect(page.locator('#accuracy')).toHaveText(/^\d+%$/);
         await expect(page.locator('#gradient-equation')).toContainText('New weight');

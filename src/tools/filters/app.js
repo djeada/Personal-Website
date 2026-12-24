@@ -81,6 +81,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     function resizeAllCanvases() {
+        readUnit();
         [inputCanvas, filteredCanvas, spectrumCanvas, responseCanvas].forEach(resizeCanvas);
     }
 
@@ -192,10 +193,10 @@ document.addEventListener("DOMContentLoaded", function() {
         var metrics = {
             width: width,
             height: height,
-            left: padding.left,
-            right: width - padding.right,
-            top: padding.top,
-            bottom: height - padding.bottom
+            left: padding.left * unit,
+            right: width - padding.right * unit,
+            top: padding.top * unit,
+            bottom: height - padding.bottom * unit
         };
         metrics.plotWidth = Math.max(1, metrics.right - metrics.left);
         metrics.plotHeight = Math.max(1, metrics.bottom - metrics.top);
@@ -207,11 +208,18 @@ document.addEventListener("DOMContentLoaded", function() {
         return Math.min(Math.max(value, min), max);
     }
 
-    function getChartFontSizes(width) {
+    /* Chart text and margins follow the page's type size, which grows on large monitors. */
+    var unit;
+
+    function readUnit() {
+        unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+    }
+
+    function getChartFontSizes() {
         return {
-            axis: Math.max(13, Math.min(15, width / 36)),
-            tick: Math.max(11, Math.min(13, width / 44)),
-            marker: Math.max(11, Math.min(13, width / 42))
+            axis: 14 * unit,
+            tick: 13 * unit,
+            marker: 13 * unit
         };
     }
 
@@ -222,14 +230,14 @@ document.addEventListener("DOMContentLoaded", function() {
 
     function drawAxes(ctx, canvas) {
         var metrics = getChartMetrics(canvas, {
-            left: 52,
+            left: 40,
             right: 18,
-            top: 18,
-            bottom: 28
+            top: 16,
+            bottom: 30
         });
         var axisColor = pal.ruleStrong;
         var labelColor = pal.ink3;
-        var fonts = getChartFontSizes(metrics.width);
+        var fonts = getChartFontSizes();
 
         ctx.save();
         ctx.strokeStyle = axisColor;
@@ -247,9 +255,9 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.font = fonts.axis + 'px ' + SANS;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText('Time', metrics.right, metrics.height - 8);
+        ctx.fillText('Time', metrics.right, metrics.height - 10 * unit);
         ctx.save();
-        ctx.translate(18, metrics.top + metrics.plotHeight / 2);
+        ctx.translate(20 * unit, metrics.top + metrics.plotHeight / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -260,14 +268,14 @@ document.addEventListener("DOMContentLoaded", function() {
 
     function drawSpectrumAxes(ctx, canvas) {
         var metrics = getChartMetrics(canvas, {
-            left: 52,
+            left: 40,
             right: 18,
-            top: 18,
+            top: 16,
             bottom: 34
         });
         var axisColor = pal.ruleStrong;
         var labelColor = pal.ink3;
-        var fonts = getChartFontSizes(metrics.width);
+        var fonts = getChartFontSizes();
 
         ctx.save();
         ctx.strokeStyle = axisColor;
@@ -286,7 +294,7 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
         ctx.save();
-        ctx.translate(18, metrics.top + metrics.plotHeight / 2);
+        ctx.translate(20 * unit, metrics.top + metrics.plotHeight / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -302,10 +310,10 @@ document.addEventListener("DOMContentLoaded", function() {
 
     function drawTimeDomain(ctx, canvas, buf, color) {
         var metrics = getChartMetrics(canvas, {
-            left: 52,
+            left: 40,
             right: 18,
-            top: 18,
-            bottom: 28
+            top: 16,
+            bottom: 30
         });
         var midY = metrics.midY;
         var yScale = Math.max(1, metrics.plotHeight / 2 - 12) / amplitudeMax();
@@ -319,7 +327,7 @@ document.addEventListener("DOMContentLoaded", function() {
             else ctx.lineTo(px, py);
         }
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.25 * unit;
         ctx.stroke();
         ctx.restore();
     }
@@ -327,12 +335,12 @@ document.addEventListener("DOMContentLoaded", function() {
     /* The exact size of each harmonic, before and after the filter. */
     function drawSpectrum(ctx, canvas) {
         var metrics = getChartMetrics(canvas, {
-            left: 52,
+            left: 40,
             right: 18,
-            top: 18,
+            top: 16,
             bottom: 34
         });
-        var fonts = getChartFontSizes(metrics.width);
+        var fonts = getChartFontSizes();
         var maxFreq = 6;
         var parts = [];
         var largest = 0.001;
@@ -342,7 +350,7 @@ document.addEventListener("DOMContentLoaded", function() {
             largest = Math.max(largest, size, out);
             parts.push([n * frequency, size, out]);
         }
-        var barWidth = Math.max(2, Math.min(7, frequency / maxFreq * metrics.plotWidth * 0.3));
+        var barWidth = Math.max(2, Math.min(11 * unit, frequency / maxFreq * metrics.plotWidth * 0.3));
 
         ctx.save();
         parts.forEach(function(part) {
@@ -361,7 +369,7 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         for (var f = 1; f <= 5; f++) {
-            ctx.fillText(f + ' Hz', metrics.left + f / maxFreq * metrics.plotWidth, metrics.bottom + 14);
+            ctx.fillText(f + ' Hz', metrics.left + f / maxFreq * metrics.plotWidth, metrics.bottom + 17 * unit);
         }
         ctx.restore();
     }
@@ -373,7 +381,7 @@ document.addEventListener("DOMContentLoaded", function() {
             top: 28,
             bottom: 36
         });
-        var fonts = getChartFontSizes(metrics.width);
+        var fonts = getChartFontSizes();
         var fs = 1 / timeScale;
         var maxFreq = 6;
         var numPoints = Math.round(metrics.plotWidth);
@@ -402,7 +410,7 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.font = fonts.axis + 'px ' + SANS;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Gain (dB)', metrics.left, 14);
+        ctx.fillText('Gain', metrics.left, 14 * unit);
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
 
@@ -412,7 +420,7 @@ document.addEventListener("DOMContentLoaded", function() {
         ctx.textBaseline = 'middle';
         for (var f = 1; f <= 5; f++) {
             var lx = metrics.left + (f / maxFreq) * metrics.plotWidth;
-            ctx.fillText(f + ' Hz', lx, metrics.bottom + 14);
+            ctx.fillText(f + ' Hz', lx, metrics.bottom + 17 * unit);
         }
 
 
@@ -431,7 +439,7 @@ document.addEventListener("DOMContentLoaded", function() {
             ctx.stroke();
             ctx.textAlign = 'right';
             ctx.textBaseline = 'middle';
-            ctx.fillText(db + ' dB', metrics.left - 8, gy);
+            ctx.fillText(db + ' dB', metrics.left - 8 * unit, gy);
         }
 
 
@@ -451,7 +459,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 else ctx.lineTo(px, py);
             }
             ctx.strokeStyle = responseColor;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.25 * unit;
             ctx.stroke();
             ctx.restore();
 
@@ -487,30 +495,14 @@ document.addEventListener("DOMContentLoaded", function() {
 
             ctx.fillStyle = labelColor;
             ctx.font = '500 ' + fonts.marker + 'px ' + MONO;
-            var labelLine1 = 'fc=' + markerFreq.toFixed(1) + ' Hz';
-            var labelLine2 = markerDb < -100 ? 'removed' : formatDbLabel(markerDb);
-            var lineGap = 14;
-            var labelWidth = Math.max(ctx.measureText(labelLine1).width, ctx.measureText(labelLine2).width);
-            var labelPaddingX = 6;
-            var labelPaddingY = 5;
-            var labelBoxWidth = labelWidth + labelPaddingX * 2;
-            var labelBoxHeight = lineGap * 2 + labelPaddingY * 2 - 2;
-            var preferRight = mx < metrics.left + metrics.plotWidth * 0.62;
-            var markerLabelX = preferRight ? mx + 10 : mx - 10 - labelBoxWidth;
-            markerLabelX = clamp(markerLabelX, metrics.left + 6, metrics.right - labelBoxWidth - 4);
-            var markerLabelY = clamp(my - labelBoxHeight - 8, metrics.top + 6, metrics.bottom - labelBoxHeight - 4);
+            var label = 'fc = ' + markerFreq.toFixed(1) + ' Hz, ' + (markerDb < -100 ? 'removed' : formatDbLabel(markerDb));
+            var half = ctx.measureText(label).width / 2;
 
-            ctx.fillStyle = pal.panel;
-            ctx.fillRect(markerLabelX, markerLabelY, labelBoxWidth, labelBoxHeight);
-            ctx.strokeStyle = pal.rule;
-            ctx.lineWidth = 1;
-            ctx.strokeRect(markerLabelX, markerLabelY, labelBoxWidth, labelBoxHeight);
-
+            /* The label stands above the plot, so it never covers the curve. */
             ctx.fillStyle = pal.ink2;
-            ctx.textAlign = 'left';
+            ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(labelLine1, markerLabelX + labelPaddingX, markerLabelY + labelPaddingY + 5);
-            ctx.fillText(labelLine2, markerLabelX + labelPaddingX, markerLabelY + labelPaddingY + 5 + lineGap);
+            ctx.fillText(label, clamp(mx, metrics.left + 52 * unit + half, metrics.right - half), 14 * unit);
         } else {
 
             var py0 = metrics.top + (1 - (0 - dbMin) / dbRange) * metrics.plotHeight;
@@ -518,14 +510,14 @@ document.addEventListener("DOMContentLoaded", function() {
             ctx.moveTo(metrics.left, py0);
             ctx.lineTo(metrics.right, py0);
             ctx.strokeStyle = responseColor;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.25 * unit;
             ctx.stroke();
 
             ctx.fillStyle = labelColor;
             ctx.font = fonts.tick + 'px ' + MONO;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('No filter active (flat 0 dB)', metrics.left + metrics.plotWidth / 2, py0 - 12);
+            ctx.fillText('No filter active (flat 0 dB)', metrics.left + metrics.plotWidth / 2, py0 - 13 * unit);
         }
         ctx.restore();
     }
@@ -647,8 +639,8 @@ document.addEventListener("DOMContentLoaded", function() {
 
         var ft = filterSelect.value;
         if (ft === 'none') {
-            cutoffDisplay.textContent = '—';
-            qDisplay.textContent = '—';
+            cutoffDisplay.textContent = 'none';
+            qDisplay.textContent = 'none';
         } else if (ft === 'lowpass' || ft === 'highpass') {
             cutoffDisplay.textContent = cutoffFrequency.toFixed(2) + ' Hz';
             qDisplay.textContent = filterQ.toFixed(2);
@@ -853,7 +845,7 @@ document.addEventListener("DOMContentLoaded", function() {
     });
 
     resetDefaults.addEventListener('click', function() {
-        applyPreset('sine');
+        applyPreset('lowpass_demo');
     });
 
     pauseBtn.addEventListener('click', function() {

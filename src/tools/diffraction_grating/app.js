@@ -650,7 +650,7 @@
         const sim = M.sim;
         if (!sim.ok) {
             detMap = null;
-            noData(ctx, w, h, "Order " + M.st.m + " of λc = " + M.st.lc + " nm does not propagate (|sin θ| ≥ 1): no detector image.");
+            noData(ctx, w, h, "Order " + M.st.m + " of λ_c = " + M.st.lc + " nm does not propagate (|sin θ| ≥ 1): no detector image.");
             return;
         }
         const geo = sim.geo,
@@ -893,9 +893,9 @@
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = pal.textMuted;
-        ctx.textAlign = "left";
+        ctx.textAlign = "right";
         ctx.textBaseline = "top";
-        ctx.fillText("normal", gx + 0.08 * L, gy + 3);
+        ctx.fillText("normal", gx - 6, gy + 3);
 
         const Lin = 0.4 * L,
             hb = Math.min(0.1 * h, 0.065 * L);
@@ -1047,16 +1047,16 @@
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText("slit " + st.sw + " µm", Math.max(2, slit[0] - 20), Math.min(h - fs - 2, slit[1] + 16));
-        ctx.textAlign = "center";
-        ctx.fillText(st.lpm + " /mm, N = " + st.N, gx, Math.max(2, gy - gh - fs - 4));
+        ctx.textAlign = "right";
+        ctx.fillText(st.lpm + " /mm, N = " + st.N, gx + 4, Math.max(2, gy - gh - fs - 4));
         ctx.textAlign = "left";
         ctx.fillStyle = pal.textMuted;
         ctx.fillText("f_col " + st.fco + " mm · f_cam " + st.fca + " mm", 6, 6);
-        ctx.fillText("λc = " + st.lc + " nm, order m = " + st.m, 6, 6 + fs + 4);
+        ctx.fillText("λ_c = " + st.lc + " nm, order m = " + st.m, 6, 6 + fs + 4);
         ctx.fillStyle = pal.series[2];
         ctx.fillText("θᵢ = " + st.ti.toFixed(1) + "°", 6, h - 2 * fs - 10);
         ctx.fillStyle = pal.series[0];
-        ctx.fillText("θm = " + (Number.isFinite(thC) ? (thC / DEG).toFixed(2) + "°" : "none"), 6, h - fs - 6);
+        ctx.fillText("θ_m = " + (Number.isFinite(thC) ? (thC / DEG).toFixed(2) + "°" : "none"), 6, h - fs - 6);
     }
 
 
@@ -1340,9 +1340,9 @@
         c.addEventListener("pointermove", (e) => {
             const map = getMap();
             if (!map) return;
-            const r = c.getBoundingClientRect(),
-                px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, c),
+                px = r.x,
+                py = r.y;
             if (map.contains(px, py)) {
                 set(map.pxToX(px));
                 handle.redraw();
@@ -1374,9 +1374,9 @@
     });
     detH.canvas.addEventListener("click", (e) => {
         if (!detMap || !M.sim.ok) return;
-        const r = detH.canvas.getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, detH.canvas),
+            px = r.x,
+            py = r.y;
         if (!detMap.contains(px, py)) return;
         const lam = M.sim.geo.lambdaAt(detMap.pxToX(px) * MM) / NM;
         ctl.set({
@@ -1423,7 +1423,7 @@
         setText("afValue", "a = " + fmt(g.a, 3, "m"));
         setText("swValue", sim.ok ? "w′ = " + fmt(sim.geo.slitImage, 3, "m") : "");
         setText("pxValue", "width " + (NPIX * st.px / 1000).toFixed(2) + " mm");
-        setText("mValue", sim.ok ? "θm = " + (sim.geo.thetaC / DEG).toFixed(2) + "°" : "not propagating");
+        setText("mValue", sim.ok ? "θ_m = " + (sim.geo.thetaC / DEG).toFixed(2) + "°" : "not propagating");
         setText("gratingNote", "d = " + fmt(d, 4, "m") + ", a = " + fmt(g.a, 3, "m") + ", illuminated width Nd = " + fmt(st.N * d, 3, "m") + ".");
         $("detBadge").textContent = "order " + st.m;
 
@@ -1503,7 +1503,7 @@
 
 
         const warn = [];
-        if (!sim.ok) warn.push("Order " + st.m + " of λc = " + st.lc + " nm does not propagate: |sin θ| = " + Math.abs(G.orderSin(st.m, lamC, d, M.thetaI)).toFixed(3) + " ≥ 1. Lower m, reduce the groove density or change θᵢ.");
+        if (!sim.ok) warn.push("Order " + st.m + " of λ_c = " + st.lc + " nm does not propagate: |sin θ| = " + Math.abs(G.orderSin(st.m, lamC, d, M.thetaI)).toFixed(3) + " ≥ 1. Lower m, reduce the groove density or change θᵢ.");
         if (M.spec.continuum && st.N < 10) warn.push("White light with N < 10: orders overlap their neighbours' side lobes and the order-integrated continuum model is only qualitative.");
         if (sim.ok && sim.underResolved) warn.push("The detector grid cannot resolve the diffraction-limited line width (N·d = " + fmt(st.N * d, 3, "m") + "); the grating-only curve is under-sampled. Readouts use a separate fine profile.");
         if (sim.ok && Math.abs(sim.geo.thetaC) > 70 * DEG) warn.push("Diffraction angle above 70°: without an obliquity factor and polarization the scalar order heights are approximate.");

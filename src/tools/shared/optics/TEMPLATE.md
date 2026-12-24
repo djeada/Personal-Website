@@ -8,7 +8,7 @@ Copy `src/tools/fresnel/index.html` into `src/tools/<tool>/index.html` and keep 
 
 - `<head>`: `<script src="../shared/optics/early.js"></script>` (first line, before the ads), the adsbygoogle `<script async>`, `<title>`, meta description and keywords, icon, font preconnects, the stylesheets **in this order**: `../../resources/style.css`, `../shared/base.css`, `../shared/simulation.css`, `style.css`, `../shared/array-visualizer-theme.css`, `../shared/optics-lab-theme.css`, `../shared/grimoire.css` (always last), then the viewport meta, the canonical link `https://adamdjellouli.com/tools/<tool>/` and the JSON-LD `structured-data` block.
 - `<body class="tool-page tool-simulation tool-array-visualizer tool-optics-lab">`, the whole `<nav>` (including `#dark-mode-button` and the Google CSE), and the whole `<footer>`, which contains the copyright script and `<script src="/app.js">`. `/app.js` adds `body.dark-mode` from the cookie and runs the theme toggle.
-- Do not use a `<nav>` element inside `<main>` (e.g. for related-tool links): the site-wide `nav` styles apply to it and break layout. Use `<section class="optics-related">` or `<div role="navigation">`.
+- Do not use a `<nav>` element inside `<main>` (e.g. for related-tool links): the site-wide `nav` styles apply to it and break layout. The related tools are the last child of `<main>`: `<section aria-labelledby="related-h" class="optics-related">` with an `h2` and a list of `<li><a>Name</a><span>what it adds</span></li>`. `lab.css` styles it; do not add rules for it in the tool.
 - `<main class="tool-main">` → `header.tool-header`, `.stats-bar`, then `section.tool-content` with `aside.options-sidebar` (controls) and `div.canvas-area` (plots), then `.help-box` and the teaching and explanation sections.
 - Scripts at the end of `<body>`, after the footer, in this order:
 
@@ -48,9 +48,14 @@ const cut = UI.setupCanvas(document.getElementById("cutCanvas"), { aspect: 2.2, 
   map = UI.plot(ctx, { x: 0, y: 0, w, h }, { x: { min: -15, max: 15, label: "y", unit: "mm" }, y: { min: 0, max: 1.05, label: "I/I₀" },
     series: [{ xs, ys, label: "model" }, { xs, ys: ref, label: "reference", dash: [7, 4] }], cursor: { x: cx, label: "…" }, markers: [{ x: y1, label: "1st zero" }] });
 }});
-canvas.addEventListener("pointermove", e => { const r = canvas.getBoundingClientRect(); const px = e.clientX - r.left;
-  if (map.contains(px, e.clientY - r.top)) { cx = map.pxToX(px); cut.redraw(); } });
+canvas.addEventListener("pointermove", e => { const p = UI.pointer(e, canvas);   // never getBoundingClientRect: the drawing may be enlarged
+  if (map.contains(p.x, p.y)) { cx = map.pxToX(p.x); cut.redraw(); } });
 ```
+
+- **Size**: `setupCanvas` enlarges the whole drawing on large screens, so 12px text in `draw` grows with the plot. Read positions with `UI.pointer(event, canvas)`, which returns drawing coordinates.
+- **Text**: `ctx.fillText` keeps labels inside the canvas, gives light text a dark outline, and writes `n_eff` with a real subscript. `lab.js` does the same subscripts in notes, readouts and tables, so write `n_eff` in both.
+- **Key and labels**: `UI.plot` puts the key above the frame. Marker and cursor labels move to a spot that covers no curve. A tool that writes its own names on the curves passes their boxes in `keepClear(map)`, and `avoid` lists x values of its own vertical lines. While a drawing moves, a label stays in place. Bars or bands behind the curves go into `under(map)`; do not call `plot` twice for one frame.
+- Plots next to each other need the same `aspect`, `minHeight` and `maxHeight`.
 
 Keep the plot data in the units of the axis labels (for example mm). Convert from SI at that boundary.
 
@@ -135,6 +140,9 @@ Every optics tool has `optics-lab` in its body class, loads `../shared/optics/la
 - **The lab is on the first screen.** The header is a title and one plain sentence (`.subtitle`, no formulas, no bold). There is no `.keyboard-hint`; put such tips in the "How to use this tool" `<details class="help-box">`.
 - `.canvas-area` starts with the guided tour, then the `.action-bar` with the play button when the main plot is animated, then the main plot. On a 1440 x 900 screen the first canvas starts above 620 px.
 - The play button carries `data-play`. Add `data-autoplay` when the animation only moves time. Never autoplay something that changes a setting. Autoplay respects reduced motion.
+- **The sidebar is short.** Each group is a `<details class="option-card">` with `<summary><h3>Name</h3><span class="group-hint">what is inside</span></summary>`. Leave open only the experiments and the one or two groups a beginner needs. The hint of a closed group must name every control that a worksheet names. `lab.js` opens a closed group when a tour step uses it, when a shared link changed something in it, and when the visitor comes from a worksheet.
+- Experiments are one list with one line each. Units stand in the number box, not in the label too.
+- **Captions**: the first sentence says what the plot shows. The rest folds behind "More" when the caption is long. A second caption for the same plot has `data-continues` and opens with the first.
 - Every slider with a number box gets a sweep button by itself. `data-no-sweep` on the range opts out (random seeds, sample counts, animation speed).
 
 ### Tour markup
@@ -148,7 +156,7 @@ Copy it from `interference/index.html`. Four to six `<li>` steps, each with an `
 | `data-sweep="id:from:to:seconds"` | then glide this slider once, 3 to 7 seconds |
 | `data-view="#canvasId"` | the plot to watch; it is scrolled into view when it is off screen |
 
-`.guide-ask` sets up one change and asks for a prediction, without giving the answer away. `.guide-see` says what happened, with the number the reader can find on the page, and why. Both are two or three short sentences for a curious reader who has not met the symbols yet: say what a thing is before you name it. Every number must match a readout in that state. All steps share one grid cell, so the panel keeps the height of its longest step.
+`.guide-ask` sets up one change and asks for a prediction, without giving the answer away. `.guide-see` says what happened, with the number the reader can find on the page, and why. Both are two or three short sentences for a curious reader who has not met the symbols yet: say what a thing is before you name it. Every number must match a readout in that state. The answer replaces the question when the reader presses "Show me". All steps share one grid cell, so the panel keeps the height of its longest step.
 
 ### `.optics-idea`
 

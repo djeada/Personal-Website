@@ -1253,8 +1253,8 @@
         draw: drawCavity
     });
     const levelsPlot = UI.setupCanvas($("levelsCanvas"), {
-        aspect: 2.1,
-        minHeight: 230,
+        aspect: 1.7,
+        minHeight: 210,
         maxHeight: 300,
         draw: drawLevels
     });
@@ -1302,9 +1302,9 @@
         const move = (e) => {
             const m = maps[timeKeys[i]];
             if (!m) return;
-            const r = cv.getBoundingClientRect();
-            const px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, cv);
+            const px = r.x,
+                py = r.y;
             if (m.contains(px, py)) {
                 cursorT = m.pxToX(px) * 1e-6;
                 if (!loop.isRunning()) drawTimePlots();

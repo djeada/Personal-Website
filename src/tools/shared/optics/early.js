@@ -45,9 +45,12 @@
     // The plots get their height from the tool's script. lab.css doesn't draw that part of the
     // page before then, because everything below the plots would jump.
     if (phone.matches) root.classList.add("optics-pending");
+    // On a small screen the settings open from the bar that lab.js adds at the bottom. Until then they
+    // stay hidden, or they would show for a moment and take the page with them when they go.
+    root.classList.add("optics-dock-pending");
     document.addEventListener("DOMContentLoaded", () => {
         place();
-        root.classList.remove("optics-pending");
+        root.classList.remove("optics-pending", "optics-dock-pending");
         phone.addEventListener("change", place);
         // Some tools swap their whole set of plots. The tour then moves to the first plot of the new set.
         const guide = document.querySelector("[data-optics-guide]");

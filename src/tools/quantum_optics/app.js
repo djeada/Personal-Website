@@ -300,7 +300,22 @@
 
 
     const sidebar = document.querySelector(".options-sidebar");
+    const degrees = {
+            unit: "°"
+        },
+        percent = {
+            unit: "%"
+        };
     UI.enhanceAllSliders(sidebar, {
+        phiS: degrees,
+        thS: degrees,
+        chiS: degrees,
+        r1S: percent,
+        gamS: percent,
+        etaMS: percent,
+        pdS: percent,
+        etaSS: percent,
+        etaHS: percent,
         spdS: {
             format: pow10,
             parse: (v) => L10(Math.max(1, v)),
@@ -846,9 +861,9 @@
 
     $("buildCanvas").addEventListener("pointerdown", (e) => {
         if (!buildMap) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, e.currentTarget);
+        const px = r.x,
+            py = r.y;
         if (buildMap.contains(px, py)) {
             const el = $("phiS");
             el.value = String(Math.round(Math.min(360, Math.max(0, buildMap.pxToX(px)))));
@@ -1322,7 +1337,10 @@
         ctx.textAlign = "left";
 
         ctx.textBaseline = "top";
-        ctx.fillText(lab, Math.max(m.plot.x + 4, Math.min(px + 9, m.plot.x + m.plot.w - tw - 4)), Math.min(py + 9, m.plot.y + m.plot.h - FS - 4));
+        // Near the right edge the label goes to the left of the point, inside the circle.
+        const low = py + 9 + FS > m.plot.y + m.plot.h - 4,
+            wide = px + 9 + tw > m.plot.x + m.plot.w - 4;
+        ctx.fillText(lab, Math.max(m.plot.x + 4, wide ? px - 12 - tw : px + 9), low ? py - FS - (wide ? 4 : 12) : py + 9);
 
         const fit = MZ.fit;
         if (fit && MZ.polDeg == null && MZ.det.eta === 1 && MZ.det.pDark === 0) {
@@ -1604,35 +1622,28 @@
                 label: "probability"
             }
         };
+        const under = (m) => {
+            const bw = Math.max(1, (m.xToPx(1) - m.xToPx(0)) * 0.72);
+            ctx.fillStyle = tint(PAL.series[0], 0.42);
+            ctx.strokeStyle = PAL.series[0];
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= mMax; i++) {
+                const f = (sample.hist[i] || 0) / shots;
+                if (!f) continue;
+                const x0 = m.xToPx(i) - bw / 2,
+                    y0 = Math.max(m.plot.y, m.yToPx(f)),
+                    y1 = m.yToPx(0);
+                ctx.fillRect(x0, y0, bw, y1 - y0);
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, bw - 1, y1 - y0 - 1);
+            }
+        };
         const m = UI.plot(ctx, {
             x: 0,
             y: 0,
             w,
             h
-        }, Object.assign({
-            series: []
-        }, axes));
-
-        const bw = Math.max(1, (m.xToPx(1) - m.xToPx(0)) * 0.72);
-        ctx.fillStyle = tint(PAL.series[0], 0.42);
-        ctx.strokeStyle = PAL.series[0];
-        ctx.lineWidth = 1;
-        for (let i = 0; i <= mMax; i++) {
-            const f = (sample.hist[i] || 0) / shots;
-            if (!f) continue;
-            const x0 = m.xToPx(i) - bw / 2,
-                y0 = Math.max(m.plot.y, m.yToPx(f)),
-                y1 = m.yToPx(0);
-            ctx.fillRect(x0, y0, bw, y1 - y0);
-            ctx.strokeRect(x0 + 0.5, y0 + 0.5, bw - 1, y1 - y0 - 1);
-        }
-        UI.plot(ctx, {
-            x: 0,
-            y: 0,
-            w,
-            h
         }, Object.assign({}, axes, {
-            background: false,
+            under,
             series: [{
                     xs: [],
                     ys: [],
@@ -1969,7 +1980,7 @@
     function hbtRefresh(S) {
         setDisabled("lineGroup", S.src !== "thermal");
         setDisabled("etaHGroup", S.src !== "emitter");
-        $("t0Label").textContent = S.src === "thermal" ? "Coherence time τc (ns, log)" : S.src === "emitter" ? "Antibunching time τ₀ (ns, log)" : "Plot time scale τ₀ (ns, log; no correlation)";
+        $("t0Label").textContent = S.src === "thermal" ? "Coherence time τ_c" : S.src === "emitter" ? "Antibunching time τ₀" : "Plot time scale τ₀ (no correlation)";
         $("g2Badge").textContent = {
             coherent: "coherent",
             thermal: "thermal, " + (S.line === "gauss" ? "Gaussian" : "Lorentzian"),

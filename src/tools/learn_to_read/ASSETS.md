@@ -3,7 +3,7 @@
 | Path | What it is | Source and licence |
 | --- | --- | --- |
 | `assets/finn.webp` | Finn the fox, the guide | Original artwork made for this project. |
-| `pics/*.webp` | Every picture card, sticker and map mark | [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT licence. Recentred on equal square canvases by `scripts/phonics/fetch_pictures.py`. |
+| `pics/*.webp` | Every picture card, sticker and map mark | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, colour vector version, MIT licence. Drawn at 512 px and recentred on equal square canvases by `scripts/phonics/fetch_pictures.py`. |
 | `audio/en/*.mp3` | English words, letter names, instructions, sentences and stories | Recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), voice `af_heart`, Apache-2.0. |
 | `audio/de/*.mp3` | German words, letter names, instructions, sentences and stories | Recorded with [kikiri-tts/kikiri-german-victoria](https://huggingface.co/kikiri-tts/kikiri-german-victoria), a Kokoro fine-tune, Apache-2.0. |
 | `audio/ar/*.mp3` | Arabic words, letter names, instructions, sentences and stories | Recorded with [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) by Resemble AI, MIT licence. Lone words and letter names are recorded before a short carrier sentence, cut at the pause, and checked letter by letter with [wav2vec2-large-xlsr-53-arabic](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-arabic) (Apache-2.0, used only while recording). |

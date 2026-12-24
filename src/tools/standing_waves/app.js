@@ -1304,9 +1304,9 @@
 
     function setProbeFromMap(map, e, canvas) {
         if (!map) return false;
-        const rect = canvas.getBoundingClientRect();
-        const px = e.clientX - rect.left,
-            py = e.clientY - rect.top;
+        const rect = UI.pointer(e, canvas);
+        const px = rect.x,
+            py = rect.y;
         if (!map.contains(px, py)) return false;
         const xUm = map.pxToX(px);
         probeFrac = Math.min(1, Math.max(0, xUm * 1e-6 / state.L));
@@ -1358,9 +1358,9 @@
 
     spectrumCanvas.addEventListener("pointermove", (e) => {
         if (!specMap) return;
-        const rect = spectrumCanvas.getBoundingClientRect();
-        const px = e.clientX - rect.left,
-            py = e.clientY - rect.top;
+        const rect = UI.pointer(e, spectrumCanvas);
+        const px = rect.x,
+            py = rect.y;
         if (specMap.contains(px, py)) {
             specCursorTHz = specMap.pxToX(px);
             spectrumView.redraw();

@@ -1195,56 +1195,43 @@
                     label: "|E|² / |E_inc|²"
                 }
             };
-            fieldMap = UI.plot(ctx, {
-                x: 0,
-                y: 0,
-                w,
-                h
-            }, Object.assign({
-                series: [],
-                legend: false
-            }, axes));
-
-            const P = fieldMap.plot;
-            const maxN = Math.max(stack.n0, stack.ns, ...stack.layers.map((l) => l.n));
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(P.x, P.y, P.w, P.h);
-            ctx.clip();
-            const band = (z0, z1, n, k, label) => {
-                const x0 = fieldMap.xToPx(z0),
-                    x1 = fieldMap.xToPx(z1);
-                const frac = Math.min(1, Math.max(0.12, (n - 0.9) / Math.max(0.2, maxN - 0.9)));
-                const top = P.y + P.h * (1 - 0.9 * frac);
-                ctx.fillStyle = tint(PAL.series[2], 0.1 + 0.18 * frac);
-                ctx.fillRect(x0, top, x1 - x0, P.y + P.h - top);
-                if (k > 0) {
-                    ctx.strokeStyle = tint(PAL.series[4], 0.45);
-                    ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    for (let x = x0 - P.h; x < x1; x += 7) {
-                        ctx.moveTo(Math.max(x, x0), P.y + P.h - Math.max(0, x0 - x));
-                        ctx.lineTo(Math.min(x + P.h, x1), P.y + P.h - Math.min(P.h, x1 - x));
+            const under = (map) => {
+                const P = map.plot;
+                const maxN = Math.max(stack.n0, stack.ns, ...stack.layers.map((l) => l.n));
+                const band = (z0, z1, n, k, label) => {
+                    const x0 = map.xToPx(z0),
+                        x1 = map.xToPx(z1);
+                    const frac = Math.min(1, Math.max(0.12, (n - 0.9) / Math.max(0.2, maxN - 0.9)));
+                    const top = P.y + P.h * (1 - 0.9 * frac);
+                    ctx.fillStyle = tint(PAL.series[2], 0.1 + 0.18 * frac);
+                    ctx.fillRect(x0, top, x1 - x0, P.y + P.h - top);
+                    if (k > 0) {
+                        ctx.strokeStyle = tint(PAL.series[4], 0.45);
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        for (let x = x0 - P.h; x < x1; x += 7) {
+                            ctx.moveTo(Math.max(x, x0), P.y + P.h - Math.max(0, x0 - x));
+                            ctx.lineTo(Math.min(x + P.h, x1), P.y + P.h - Math.min(P.h, x1 - x));
+                        }
+                        ctx.stroke();
                     }
-                    ctx.stroke();
-                }
-                if (label && x1 - x0 > 26) {
-                    ctx.fillStyle = PAL.textMuted;
-                    ctx.font = "11px " + PAL.font;
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "top";
-                    const t = label.length * 6.5 > x1 - x0 ? label.slice(0, Math.max(1, Math.floor((x1 - x0) / 6.5))) : label;
-                    ctx.fillText(t, (x0 + x1) / 2, P.y + 4);
-                }
+                    if (label && x1 - x0 > 26) {
+                        ctx.fillStyle = PAL.textMuted;
+                        ctx.font = "11px " + PAL.font;
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "top";
+                        const t = label.length * 6.5 > x1 - x0 ? label.slice(0, Math.max(1, Math.floor((x1 - x0) / 6.5))) : label;
+                        ctx.fillText(t, (x0 + x1) / 2, P.y + 4);
+                    }
+                };
+                band(zs[0], 0, stack.n0, 0, "n₀ " + stack.n0);
+                let z = 0;
+                stack.layers.forEach((L) => {
+                    band(z, z + L.d, L.n, L.k, L.name || "");
+                    z += L.d;
+                });
+                band(z, zs[zs.length - 1], stack.ns, stack.ks, "substrate");
             };
-            band(zs[0], 0, stack.n0, 0, "n₀ " + stack.n0);
-            let z = 0;
-            stack.layers.forEach((L) => {
-                band(z, z + L.d, L.n, L.k, L.name || "");
-                z += L.d;
-            });
-            band(z, zs[zs.length - 1], stack.ns, stack.ks, "substrate");
-            ctx.restore();
             const series = [];
             if (fs.s) series.push({
                 xs: zs.length === fs.s.z.length ? zs : fs.s.z.map((v) => v / NM),
@@ -1266,7 +1253,7 @@
                 h
             }, Object.assign({
                 series,
-                background: false,
+                under,
                 hlines: [{
                     y: 1,
                     label: "incident"
@@ -1360,7 +1347,7 @@
     });
 
 
-    const fmtC = (z) => (Number.isFinite(z.re) ? Math.hypot(z.re, z.im).toFixed(4) + " ∠ " + (Math.atan2(z.im, z.re) / DEG).toFixed(1) + "°" : "NaN");
+    const fmtC = (z) => (Number.isFinite(z.re) ? Math.hypot(z.re, z.im).toFixed(4) + " ∠ " + (Math.atan2(z.im, z.re) / DEG).toFixed(1).replace("-0.0", "0.0") + "°" : "NaN");
 
     function updateReadouts() {
         const {
@@ -1559,16 +1546,16 @@
         const at = (e) => {
             const m = getMap();
             if (!m) return;
-            const r = canvas.getBoundingClientRect();
-            const px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, canvas);
+            const px = r.x,
+                py = r.y;
             if (m.contains(px, py) || down) onX(m.pxToX(Math.min(m.plot.x + m.plot.w, Math.max(m.plot.x, px))));
         };
         canvas.addEventListener("pointerdown", (e) => {
             const m = getMap();
             if (!m) return;
-            const r = canvas.getBoundingClientRect();
-            if (!m.contains(e.clientX - r.left, e.clientY - r.top)) return;
+            const r = UI.pointer(e, canvas);
+            if (!m.contains(r.x, r.y)) return;
             down = true;
             at(e);
         });

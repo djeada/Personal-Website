@@ -11,6 +11,28 @@
     const RESTART_GUARD_MS = 450;
     const FLASH_MS = 170;
 
+    // Drawn behind the start card, so the page shows the game before the first round.
+    const DEMO = {
+        rows: [
+            "....L.....",
+            ".JLLLZZ...",
+            ".JJJSSZZ.I",
+            "OOTSSJJJ.I",
+            "OOTTIIIJ.I",
+            "ZZTLLLSS.I",
+            "JZZLOOSSS."
+        ],
+        piece: {
+            type: "T",
+            cells: [
+                [4, 1],
+                [3, 2],
+                [4, 2],
+                [5, 2]
+            ]
+        }
+    };
+
     const $ = id => document.getElementById(id);
     const canvas = $("canvas");
     const ctx = canvas.getContext("2d");
@@ -26,7 +48,6 @@
         best: $("best"),
         pause: $("pause-btn"),
         play: $("play-btn"),
-        kicker: $("overlay-kicker"),
         title: $("overlay-title"),
         copy: $("overlay-copy"),
         hint: $("overlay-hint"),
@@ -138,9 +159,8 @@
         });
     });
 
-    function showOverlay(kicker, title, copy, button, hint, choosePace) {
+    function showOverlay(title, copy, button, hint, choosePace) {
         el.paceBox.hidden = !choosePace;
-        el.kicker.textContent = kicker;
         el.title.textContent = title;
         el.copy.textContent = copy;
         el.play.textContent = button;
@@ -203,6 +223,13 @@
             ctx.lineTo(canvas.width, Math.round(y * cell) + 0.5);
         }
         ctx.stroke();
+
+        if (mode === "ready") {
+            DEMO.rows.forEach((row, i) => [...row].forEach((t, x) => {
+                if (t !== ".") block(ctx, x * cell, (H - DEMO.rows.length + i) * cell, cell, colors[t]);
+            }));
+            DEMO.piece.cells.forEach(([x, y]) => block(ctx, x * cell, y * cell, cell, colors[DEMO.piece.type]));
+        }
 
         for (let y = 0; y < H; y++) {
             for (let x = 0; x < W; x++) {
@@ -268,7 +295,7 @@
     }
 
     function nextCount() {
-        return window.matchMedia("(max-width: 899px)").matches ? 1 : 4;
+        return window.matchMedia("(max-width: 699px)").matches ? 1 : 4;
     }
 
     function drawSide() {
@@ -363,11 +390,10 @@
         const record = state.score > 0 && state.score > bestAtStart;
         if (navigator.vibrate) navigator.vibrate(60);
         showOverlay(
-            record ? "New best" : "Game over",
-            `Score ${state.score}`,
-            `${state.lines} lines, level ${state.level}. Best ${best}.`,
+            record ? "New best score" : "Game over",
+            `You scored ${state.score} and cleared ${state.lines} ${state.lines === 1 ? "row" : "rows"}.${record ? "" : ` Your best is ${best}.`}`,
             "Play again",
-            "Enter or tap to restart",
+            "Enter also starts the next round",
             true
         );
         el.status.textContent = `Game over. Score ${state.score}`;
@@ -397,7 +423,7 @@
         drawAll();
         startLoop();
         fullscreen.autoEnter();
-        if (!fullscreen.active && window.matchMedia("(pointer: coarse), (max-width: 899px)").matches) {
+        if (!fullscreen.active && window.matchMedia("(pointer: coarse), (max-width: 699px)").matches) {
             const top = frame.getBoundingClientRect().top;
             if (top < 0 || top > 80) frame.scrollIntoView({
                 block: "start",
@@ -412,7 +438,7 @@
         stopLoop();
         clearHeld();
         el.pause.textContent = "Resume";
-        showOverlay("Paused", "Paused", "Your board is safe. Take a breath.", "Resume", "P or Esc to resume", false);
+        showOverlay("Paused", "Your board is safe. Take a breath.", "Resume", "P or Esc to resume", false);
     }
 
     function resumeGame() {

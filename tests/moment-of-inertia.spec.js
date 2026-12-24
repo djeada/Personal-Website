@@ -363,7 +363,7 @@ test.describe('inertia lab in the browser', () => {
         await slider(page, 'offset', -0.45);
         await expect(page.locator('#reference-mode')).toHaveValue('auto');
         await expect(page.locator('#reference-name')).toContainText('Solid cylinder');
-        await expect(page.locator('#reference-name')).toContainText('β 0° · d 0.00 m');
+        await expect(page.locator('#reference-name')).toContainText('β 0°, d 0.00 m');
         await slider(page, 'mass', 4);
         await slider(page, 'radius', 1.5);
         await slider(page, 'height', 3);

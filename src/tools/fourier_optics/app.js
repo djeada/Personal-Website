@@ -651,7 +651,7 @@
                     tag(cx, "+π/2", q.x + 4, q.y - FS - 4, TH.marker);
                 }
                 const q = map.toPx(-R.fc * 1e-6 * 1.08, R.fc * 1e-6 * 1.1);
-                tag(cx, "pupil ⌀ " + fmt(2 * R.fourierPlaneRadius * 1e3, 3) + " mm (f = " + p.fLens * 1e3 + " mm)", Math.max(map.plot.x + 4, q.x), map.plot.y + 4, TH.textMuted);
+                tag(cx, "⌀ " + fmt(2 * R.fourierPlaneRadius * 1e3, 3) + " mm, f = " + p.fLens * 1e3 + " mm", Math.max(map.plot.x + 4, Math.min(q.x, map.plot.x + map.plot.w - 170)), map.plot.y + 4, TH.textMuted);
             }
         });
     }
@@ -1090,7 +1090,7 @@
         setText("statStrehl", R.strehl.toFixed(3));
         setText("statDof", um(R.dof));
         const badge = $("modeBadge");
-        badge.textContent = coh ? "coherent · I = |F⁻¹{T·P}|²" : "incoherent · I = I_obj ⊛ |h|²";
+        badge.textContent = coh ? "|F⁻¹{T·P}|²" : "I_obj ⊛ |h|²";
         badge.dataset.mode = p.mode;
         setText("tfBadge", coh ? "|CTF| active" : "MTF active");
         $("modeHint").innerHTML = coh ?
@@ -1163,7 +1163,7 @@
     setup("psfCanvas", "psf", 1.2, drawPsf);
     setup("mtfCanvas", "mtf", 1.2, drawMtf);
     setup("cutCanvas", "cut", 3.2, drawCut, 220);
-    setup("focusCanvas", "focus", 1.5, drawFocus, 260);
+    setup("focusCanvas", "focus", 1.2, drawFocus, 340);
     setup("tradeCanvas", "trade", 1.2, drawTrade, 340);
 
     descs = {
@@ -1202,9 +1202,9 @@
         el.addEventListener("pointermove", (e) => {
             const m = maps[mapKey];
             if (!m) return;
-            const r = el.getBoundingClientRect(),
-                px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, el),
+                px = r.x,
+                py = r.y;
             const m2 = mapKey === "trade" ? maps.trade2 : null;
             if (m.contains(px, py) || (m2 && m2.contains(px, py))) {
                 cursors[cursorKey] = m.pxToX(px);
