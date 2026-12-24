@@ -141,6 +141,7 @@ test.describe("Snake turn feel", () => {
         let t0 = performance.now();
         let pressed = 0;
         let turned = 0;
+        let stepped = 0;
         let cornerX;
         let prev = null;
         let maxJump = 0;
@@ -164,11 +165,14 @@ test.describe("Snake turn feel", () => {
               window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
               pressed = now;
             }
-          } else if (!turned && s.snake[0].y !== startY) turned = now;
-          if (pressed && turned && now - pressed > 700) {
-            return resolve({ lag: turned - pressed, maxJump, maxRewind, cornerDrift, modelX: s.snake[0].x, cornerX });
+          } else {
+            if (!turned && h.y < startY) turned = now;
+            if (!stepped && s.snake[0].y !== startY) stepped = now;
           }
-          if (now - t0 > 8000) return resolve({ lag: Infinity, maxJump });
+          if (stepped) {
+            return resolve({ wait: turned - pressed, square: stepped - turned, maxJump, maxRewind, cornerDrift, modelX: s.snake[0].x, cornerX });
+          }
+          if (now - t0 > 8000) return resolve({ wait: Infinity, maxJump });
           requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
@@ -176,8 +180,38 @@ test.describe("Snake turn feel", () => {
       expect(result.maxRewind, "the rendered head should keep moving forward").toBeLessThan(1e-6);
       expect(result.cornerDrift, "the rendered head should turn on the grid corner").toBeLessThan(1e-6);
       expect(result.modelX).toBe(result.cornerX);
-      expect(result.lag, "the model head should turn within 200 ms").toBeLessThan(200);
+      expect(result.wait, "the head should turn at the next corner").toBeLessThan(320 - pressAt + 80);
+      expect(result.square, "the square after the turn should not be rushed").toBeGreaterThan(240);
       expect(result.maxJump, "the rendered head should move smoothly").toBeLessThan(0.6);
+    });
+  }
+
+  for (const pace of ["relaxed", "classic", "fast"]) {
+    test(`turning never speeds the snake up at the ${pace} pace`, async ({ page }) => {
+      await page.clock.install({ time: new Date(0) });
+      await page.clock.pauseAt(1000);
+      await page.goto("/tools/snake/");
+      const interval = await page.evaluate((pace) => {
+        document.querySelector(`#pace input[value="${pace}"]`).click();
+        document.getElementById("play-btn").click();
+        const s = SnakeGame.engine.state;
+        s.obstacles = [];
+        s.food = { x: 0, y: 0 };
+        return SnakeGame.engine.speed();
+      }, pace);
+      const moves = () => page.evaluate(() => SnakeGame.engine.state.moves);
+      const before = await moves();
+      // A staircase: one turn on every square, pressed early in the square.
+      const squares = 8;
+      await page.clock.runFor(Math.round(interval / 4));
+      for (let i = 0; i < squares; i++) {
+        await page.keyboard.press(i % 2 ? "ArrowRight" : "ArrowUp");
+        await page.clock.runFor(interval);
+      }
+      expect(await page.evaluate(() => SnakeGame.mode)).toBe("playing");
+      const made = (await moves()) - before;
+      expect(made).toBeGreaterThanOrEqual(squares - 1);
+      expect(made, "as many squares as the pace allows, and no more").toBeLessThanOrEqual(squares);
     });
   }
 
@@ -204,7 +238,7 @@ test.describe("Snake turn feel", () => {
     expect(first.y).toBeLessThan(start.y);
     expect(first.y).toBeGreaterThan(start.y - 0.3);
 
-    await page.clock.runFor(80);
+    await page.clock.runFor(320);
     expect(await page.evaluate(() => SnakeGame.engine.state.snake[0])).toEqual({ x: start.x, y: start.y - 1 });
   });
 });
