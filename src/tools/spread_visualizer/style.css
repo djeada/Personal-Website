@@ -1,534 +1,776 @@
-body {
-    line-height: 1.6;
+/* The chart is on the right with everything that explains it on the left. On narrow screens the
+   order is result, chart, data. Heights are set here, so nothing moves when the script starts. */
+
+body.tool-statistics {
+    --plot-height: clamp(23rem, 100vh - 25rem, 50rem);
 }
 
 .bell-curve-visualizer {
-    box-sizing: border-box;
-    max-width: 1220px;
-    margin: auto;
-    padding: 24px;
-    background: transparent;
-    width: 100%;
-}
-
-.main-header {
-    margin-bottom: 32px;
-}
-
-.main-header h1 {
-    margin: 0 0 12px;
-}
-
-.main-header p {
-    color: var(--g-ink-2);
-    font-size: var(--type-base);
-    line-height: 1.6;
-    max-width: 860px;
-    margin: 0 auto;
+    min-width: 0;
 }
 
 .lab-layout {
     display: grid;
-    grid-template-columns: clamp(280px, 20rem, 26vw) minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
+    grid-template-areas:
+        "result visual"
+        "controls visual";
+    grid-template-columns: clamp(18.5rem, 25vw, 21rem) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
 }
 
-.controls-panel,
-.visual-panel,
-.teaching-panel {
-    border: 1px solid var(--g-rule);
-    background: var(--g-clasp), var(--g-panel);
-}
-
-.controls-panel {
-    padding: 20px;
-}
-
-.control-group {
-    display: grid;
-    gap: 7px;
-    margin-bottom: 16px;
-}
-
-.control-group label,
-.checkbox-control {
-    color: var(--g-ink-2);
-    font-size: var(--type-sm);
-    font-weight: 500;
-}
-
-.control-group>label {
-    font-size: var(--type-xs);
-    font-weight: 600;
-}
-
-.control-group select,
-.control-group textarea,
-.generator-grid select,
-.generator-grid input {
-    width: 100%;
-    font: inherit;
-    padding: 8px 10px;
-}
-
-.control-group textarea {
-    min-height: 82px;
-    resize: vertical;
-    font-size: var(--type-sm);
-    line-height: 1.55;
-}
-
-.control-grid {
-    display: grid;
-    gap: 8px 12px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 4px 0 18px;
-}
-
-.checkbox-control {
-    align-items: center;
-    display: flex;
-    gap: 8px;
-}
-
-.checkbox-control input {
-    flex: 0 0 auto;
-    height: 14px;
-    width: 14px;
-}
-
-.generator-panel {
-    border: 1px solid var(--g-rule);
-    margin: 0 0 16px;
-    padding: 10px 14px 14px;
-}
-
-.generator-panel legend {
-    color: var(--g-ink-2);
-    font-size: var(--type-xs);
-    font-weight: 600;
-    padding: 0 6px;
-}
-
-.generator-grid {
-    align-items: center;
-    display: grid;
-    gap: 8px 10px;
-    grid-template-columns: 72px minmax(0, 1fr);
-}
-
-.generator-grid label {
-    color: var(--g-ink-3);
-    font-size: var(--type-sm);
-    font-weight: 500;
-}
-
-.generator-grid input,
-.generator-grid select {
-    font-size: var(--type-sm);
-    padding: 6px 8px;
-}
-
-.secondary-button {
-    cursor: pointer;
-    margin-top: 12px;
-    width: 100%;
-}
-
-.draw-button {
-    cursor: pointer;
-    width: 100%;
-}
-
-.teaching-panel p,
-.input-hint {
-    padding-left: 0;
-}
-
-.input-hint {
-    color: var(--g-ink-3);
-    font-size: var(--type-sm);
-    margin: 12px 0 0;
-}
-
-.input-hint.error {
-    color: var(--g-rose);
-    font-weight: 600;
+.result-panel {
+    grid-area: result;
 }
 
 .visual-panel {
-    overflow: hidden;
+    grid-area: visual;
+    align-self: start;
 }
 
-.plot-legend {
-    align-items: center;
-    background: transparent;
-    border-bottom: 1px solid var(--g-rule);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
+/* The chart stays in view while a long list of options is open beside it. */
+@media (min-width: 1000px) and (min-height: 700px) {
+    .visual-panel {
+        position: sticky;
+        top: calc(var(--nav-height) + 12px);
+    }
+}
+
+.controls-panel {
+    grid-area: controls;
+}
+
+.result-panel,
+.visual-panel,
+.controls-panel,
+.teaching-panel {
+    border: 1px solid var(--g-rule);
+    background: var(--g-panel);
+}
+
+:is(.swatch-a, .swatch-b) {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    background: var(--g-accent);
+}
+
+.swatch-b {
+    background: var(--g-verdigris);
+}
+
+/* The result */
+
+.result-panel {
     padding: 14px 18px;
 }
 
-.legend-item {
-    align-items: center;
-    color: var(--g-ink-2);
-    display: inline-flex;
-    font-size: var(--type-xs);
-    font-weight: 500;
-    gap: 8px;
+.result-panel p,
+.visual-panel p,
+.controls-panel p,
+.stat-card p {
+    margin: 0;
+    padding: 0;
+}
+
+.result-panel h2 {
+    margin: 0;
+    font-size: var(--type-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+}
+
+body.tool-math .result-table {
+    display: table;
+    width: 100%;
+    margin: 4px 0 8px;
+    border: 0;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+body.tool-math .result-table :is(th, td) {
+    padding: 6px 0;
+    border: 0;
+    border-bottom: 1px solid var(--g-rule);
+    color: var(--g-ink) !important;
+    background: transparent !important;
+    text-align: right;
+    vertical-align: top;
+}
+
+body.tool-math .result-table tr>:first-child {
+    width: 2.9rem;
+    text-align: left;
+}
+
+body.tool-math .result-table thead th {
+    color: var(--g-ink-2) !important;
+    font: 400 var(--type-sm)/1.4 var(--g-font-sans);
+}
+
+body.tool-math .result-table tbody th {
+    padding-top: 13px;
+    font: 600 var(--type-base)/1.4 var(--g-font-sans);
     white-space: nowrap;
 }
 
-.legend-swatch {
-    display: inline-block;
-    height: 10px;
-    width: 16px;
+.result-table b {
+    display: block;
+    font: 500 var(--type-xl)/1.25 var(--g-font-mono);
+    letter-spacing: -0.02em;
+}
+
+.result-table.has-long b {
+    font-size: calc(0.8 * var(--type-xl));
+    line-height: calc(1.25 * var(--type-xl));
+}
+
+.result-table.has-longest b {
+    font-size: var(--type-base);
+    line-height: calc(1.25 * var(--type-xl));
+}
+
+.result-table small {
+    display: block;
+    min-height: 1.4em;
+    color: var(--g-ink-3);
+    font: 400 var(--type-sm)/1.4 var(--g-font-mono);
+}
+
+.result-table small.is-change {
+    color: var(--g-ink);
+}
+
+.result-table .is-hidden :is(b, small) {
+    visibility: hidden;
+}
+
+body.tool-statistics .result-panel .result-reading {
+    min-height: 2.8em;
+    color: var(--g-ink);
+    font-size: var(--type-base);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.result-meaning {
+    min-height: 3em;
+    margin-top: 4px;
+    color: var(--g-ink-2);
+    font-size: var(--type-sm);
+    line-height: 1.5;
+}
+
+/* The chart */
+
+.visual-panel {
+    min-width: 0;
+}
+
+body.tool-statistics .visual-panel .plot-pick {
+    min-height: 62px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+}
+
+body.tool-statistics .visual-panel .plot-pick select {
+    flex: 0 0 17rem;
+}
+
+.plot-pick p {
+    color: var(--g-ink-2);
+    font-size: var(--type-sm);
+    line-height: 1.4;
+}
+
+body.tool-statistics .visual-panel .canvas-container {
+    padding: 0 !important;
+    border: 0 !important;
+}
+
+.visual-panel canvas {
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+.visual-panel #canvas {
+    height: var(--plot-height);
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.tool-statistics .visual-panel #canvas:focus-visible {
+    outline-offset: -2px !important;
+}
+
+.point-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    min-height: 56px;
+    padding: 6px 16px;
+    box-sizing: border-box;
+    border-top: 1px solid var(--g-rule);
+}
+
+#point-info {
+    color: var(--g-ink);
+    font-size: var(--type-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+}
+
+.point-help {
+    color: var(--g-ink-3);
+    font-size: var(--type-xs);
+    line-height: 1.4;
+}
+
+.point-help-touch {
+    display: none;
+}
+
+.point-actions {
+    display: flex;
+    flex: none;
+    gap: 8px;
+}
+
+body.tool-page .point-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+/* Each entry of the legend is the switch for what it names. */
+
+.plot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+    padding: 4px 10px;
+    border-top: 1px solid var(--g-rule);
+    font-size: var(--type-sm);
+}
+
+.legend-title {
+    padding: 0 6px;
+    color: var(--g-ink-3);
+}
+
+body.tool-statistics .legend-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 9px;
+    color: var(--g-ink);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.legend-toggle input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.legend-toggle i {
+    flex: none;
+    box-sizing: border-box;
+}
+
+body.tool-statistics .legend-toggle:hover {
+    color: var(--g-accent);
+}
+
+body.tool-statistics .legend-toggle:has(input:not(:checked)) {
+    color: var(--g-ink-3);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+}
+
+body.tool-statistics .legend-toggle:has(input:not(:checked)):hover {
+    color: var(--g-ink);
+}
+
+body.tool-statistics .legend-toggle:has(input:not(:checked)) i {
+    filter: grayscale(1);
+    opacity: 0.45;
+}
+
+.legend-toggle:has(:focus-visible) {
+    outline: 2px solid var(--g-accent);
+    outline-offset: -3px;
 }
 
 .legend-line {
-    display: inline-block;
-    height: 0;
-    width: 22px;
+    width: 20px;
+    border-top: 2px solid currentColor;
 }
 
-.mean-line {
-    border-top: 2px solid var(--g-ink-2);
+.legend-swatch {
+    width: 14px;
+    height: 14px;
+}
+
+.legend-toggle :is(.swatch-a, .swatch-b) {
+    margin: 0;
+}
+
+.legend-mean {
+    width: 0;
+    border: 7px solid transparent;
+    border-top: 0;
+    border-bottom: 12px solid var(--g-ink-2);
+}
+
+.legend-dot {
+    width: 11px;
+    height: 11px;
+    background: var(--g-ink-2);
+    border-radius: 50% !important;
 }
 
 .median-line {
-    border-top: 2px dashed var(--g-ink);
-}
-
-.std-line {
-    border-top: 2px dotted var(--g-ink-2);
-}
-
-.iqr-line {
-    border-top: 1px solid var(--g-ink-2);
+    width: 0;
+    height: 16px;
+    margin-inline: 4px;
+    border: 0;
+    border-left: 3px solid var(--g-ink);
 }
 
 .normal-line {
-    border-top: 2px solid var(--g-ink-3);
+    width: 20px;
+    height: 11px;
+    border: 2px solid var(--g-ink-2);
+    border-bottom: 0;
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0 !important;
 }
 
-body.tool-page .visual-panel .canvas-container {
-    background: var(--g-canvas) !important;
+.sigma-swatch {
+    border: 1px solid var(--g-ink-2);
+    border-block: 0;
+    background: color-mix(in srgb, var(--g-ink-2) 25%, transparent);
+}
+
+.iqr-line {
+    border-top-color: var(--g-ink-2);
+}
+
+/* Data and options */
+
+body.tool-statistics .controls-panel {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 18px 0;
+}
+
+.data-group {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 12px;
+}
+
+.data-group label {
+    font-size: var(--type-sm);
+    font-weight: 600;
+}
+
+body.tool-statistics .controls-panel .data-group textarea {
+    box-sizing: border-box;
+    flex: 1 1 3.6rem;
+    width: 100%;
+    min-height: 3.6rem;
+    padding: 8px 12px;
+    font-size: var(--type-sm);
+    line-height: 1.55;
+    resize: vertical;
+}
+
+body.tool-statistics .input-hint {
+    min-height: 0;
+    color: var(--g-ink-3);
+    font-size: var(--type-sm);
+    line-height: 1.4;
+}
+
+/* The number of values stands beside the name of the dataset. A mistake is explained under the box. */
+.data-group .input-hint:not(.error) {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+body.tool-statistics .input-hint.error {
+    color: var(--g-rose);
+}
+
+body.tool-statistics .controls-panel details.fold {
+    margin: 0 -18px;
+    padding: 0 18px;
     border: 0 !important;
-    border-bottom: 1px solid var(--g-rule) !important;
-    padding: 0 !important;
-    min-height: 520px;
-    width: 100%;
+    border-top: 1px solid var(--g-rule) !important;
 }
 
-#canvas {
-    border: 0;
-    display: block;
-    height: auto;
-    max-width: 100%;
-    touch-action: manipulation;
+body.tool-statistics .controls-panel details.fold summary {
+    padding: 11px 0;
+    color: var(--g-ink);
+    font: 600 var(--type-sm)/1.4 var(--g-font-sans);
+    cursor: pointer;
+}
+
+body.tool-statistics .controls-panel details.fold summary:hover {
+    color: var(--g-accent);
+}
+
+.generator-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 14px;
+    align-items: center;
+    padding-top: 2px;
+}
+
+.generator-grid label {
+    font-size: var(--type-sm);
+}
+
+.generator-grid :is(input, select) {
+    box-sizing: border-box;
     width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: var(--type-sm);
+}
+
+body.tool-statistics .generator-panel button {
+    width: 100%;
+    margin: 12px 0 16px;
+}
+
+.quiet-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Tables */
+
+body.tool-math .stat-table {
+    display: table;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-collapse: collapse;
+}
+
+body.tool-math .stat-table :is(th, td) {
+    padding: 7px 0;
+    border: 0;
+    border-bottom: 1px solid var(--g-rule);
+    color: var(--g-ink) !important;
+    background: transparent !important;
+    font: 500 var(--type-sm)/1.4 var(--g-font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    vertical-align: top;
+}
+
+body.tool-math .stat-table thead th {
+    width: 24%;
+    font: 600 var(--type-sm)/1.4 var(--g-font-sans);
+}
+
+body.tool-math .stat-table tbody th {
+    color: var(--g-ink-2) !important;
+    font-family: var(--g-font-sans);
+    font-weight: 400;
+    text-align: left;
+}
+
+body.tool-math .stat-table tbody tr:last-child :is(th, td) {
+    border-bottom: 0;
+}
+
+/* A whole row lights up, not only its numbers. */
+body.tool-math .stat-table tbody tr:hover :is(th, td) {
+    background: var(--g-panel-2) !important;
+}
+
+body.tool-math .result-table tr:hover td {
+    background: transparent !important;
 }
 
 .stats-grid {
     display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 16px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    min-height: 16.5rem;
+    margin-top: 16px;
 }
 
 .stat-card {
-    border: 1px solid var(--g-rule);
-    background: var(--g-panel);
-    overflow: hidden;
-    padding: 14px;
+    padding: 14px 18px 10px;
 }
 
 .stat-card h3 {
-    align-items: center;
-    color: var(--g-ink);
-    display: flex;
-    font-family: var(--g-font-display);
-    font-size: var(--type-md);
+    margin: 0 0 4px;
+    font-size: var(--type-base);
     font-weight: 600;
-    gap: 10px;
-    margin: 0 0 10px;
     text-align: left;
 }
 
-.stat-swatch {
-    display: inline-block;
-    flex: 0 0 auto;
-    height: 10px;
-    width: 10px;
-}
-
-.stat-table {
-    display: table;
-    border-collapse: collapse;
-    border-top: 1px solid var(--g-rule-strong);
-    margin: 0;
-    font-size: var(--type-sm);
-    table-layout: fixed;
-    width: 100%;
-}
-
-body.tool-page .stat-table th,
-body.tool-page .stat-table td {
-    background: transparent !important;
-    border: 0;
-    border-bottom: 1px solid var(--g-rule);
-    color: var(--g-ink);
-    padding: 6px 4px;
-    text-align: right;
-}
-
-body.tool-page .stat-table th {
+.stat-card p {
+    margin-top: 8px;
     color: var(--g-ink-3);
-    font-family: var(--g-font-sans);
     font-size: var(--type-sm);
-    font-weight: 500;
-    letter-spacing: 0;
-    text-transform: none;
+    line-height: 1.45;
 }
 
-body.tool-page .stat-table th:first-child,
-body.tool-page .stat-table td:first-child {
-    text-align: left;
-}
-
-body.tool-page .stat-table th:nth-child(3) {
-    padding-left: 12px;
-}
-
-.stat-table td {
-    font-family: var(--g-font-mono);
-    font-variant-numeric: tabular-nums;
-    font-weight: 500;
-}
-
-body.tool-page .stat-table .outlier-cell {
-    text-align: left;
-    white-space: normal;
-    word-break: break-word;
-}
+/* What to compare */
 
 .teaching-panel {
     display: grid;
-    gap: 24px;
     grid-template-columns: minmax(0, 1.1fr) minmax(260px, 0.9fr);
-    margin-top: 24px;
+    gap: 24px;
+    margin-top: 16px;
     padding: 24px;
 }
 
 .teaching-panel h2 {
+    margin: 0 0 8px;
     color: var(--g-ink);
-    font-family: var(--g-font-display);
     font-size: var(--type-xl);
     font-weight: 600;
-    margin: 0 0 8px;
+    line-height: 1.2;
     text-align: left;
 }
 
 .teaching-panel p {
-    color: var(--g-ink-2);
     margin: 0;
+    color: var(--g-ink-2);
 }
 
 .concept-list {
-    align-content: start;
     display: grid;
-    gap: 0 16px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+    align-content: start;
 }
 
 .concept-list span {
-    background: transparent;
+    padding: 8px 0;
     border: 0;
     border-bottom: 1px solid var(--g-rule);
-    color: var(--g-ink-2);
     font-size: var(--type-sm);
     font-weight: 500;
-    padding: 8px 0;
-}
-
-.explanation-card h4 {
-    color: var(--g-ink);
-    font-size: var(--type-base);
-    font-weight: 600;
-    margin: 0 0 10px;
-    text-align: left;
-}
-
-.explanation-card ul {
-    list-style: none;
-    margin: 12px 0;
-    padding-left: 0;
-}
-
-.explanation-card li {
-    color: var(--g-ink-2);
-    line-height: 1.6;
-    padding: 6px 0 6px 22px;
-    position: relative;
-}
-
-.explanation-card li::before {
-    left: 2px;
-    position: absolute;
-}
-
-.formula-box {
-    margin: 16px 0;
-    max-width: 100%;
-    overflow-x: auto;
-    padding: 14px 20px;
-}
-
-.formula-box p {
-    color: var(--g-ink);
-    font-size: var(--type-base);
-    margin: 4px 0;
-    text-align: left;
 }
 
 .parameter-explanation {
-    border-top: 1px solid var(--g-rule);
     margin: 16px 0 0;
     padding: 16px 0 0;
+    border-top: 1px solid var(--g-rule);
+    border-left: 0;
 }
 
-@media (max-width: 900px) {
-
-    .lab-layout,
-    .teaching-panel {
-        grid-template-columns: 1fr;
-    }
-
-    /* The picture comes first; the data and the switches follow it. */
-    .visual-panel {
-        order: -1;
-    }
-
-    body.tool-page .visual-panel .canvas-container {
-        min-height: 500px;
-    }
+.explanation-card h3+.parameter-explanation {
+    padding-top: 0;
+    border-top: 0;
 }
 
-@media (max-width: 680px) {
-    .bell-curve-visualizer {
-        padding: 10px;
-    }
+.explanation-card h4 {
+    margin: 0 0 10px;
+}
 
-    .main-header {
-        margin-bottom: 20px;
-    }
+/* The height of a finished formula, so the text below stays put when the formulas arrive. */
+.explanation-card .formula-box {
+    display: grid;
+    align-content: center;
+    min-height: 7.75rem;
+    box-sizing: border-box;
+}
 
-    .main-header p {
-        font-size: var(--type-base);
+.formula-box p {
+    margin: 4px 0;
+}
+
+@media (max-width: 999px) {
+    body.tool-statistics {
+        --plot-height: clamp(23rem, 58vw, 30rem);
     }
 
     .lab-layout {
-        gap: 14px;
+        grid-template-areas: "result" "visual" "controls";
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
     }
 
-    .controls-panel {
-        padding: 14px;
+    .result-panel h2 {
+        display: none;
     }
 
-    .control-grid,
     .stats-grid,
-    .concept-list {
-        grid-template-columns: 1fr;
-    }
-
-    .control-group textarea {
-        min-height: 68px;
-    }
-
-    .generator-grid {
-        grid-template-columns: 64px minmax(0, 1fr);
-    }
-
-    .plot-legend {
-        gap: 7px 12px;
-        padding: 10px 12px;
-    }
-
-    .legend-item {
-        font-size: var(--type-xs);
-        white-space: normal;
-    }
-
-    .legend-line {
-        width: 18px;
-    }
-
-    body.tool-page .visual-panel .canvas-container {
-        min-height: 460px;
+    .teaching-panel {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .stats-grid {
-        gap: 10px;
-        padding: 10px;
+        gap: 12px;
     }
 
-    .stat-card {
-        padding: 10px;
+    body.tool-statistics .controls-panel .data-group textarea {
+        min-height: 4.6rem;
     }
 
-    .stat-table {
-        font-size: var(--type-xs);
+    body.tool-statistics .result-panel .result-reading,
+    .result-meaning {
+        min-height: 1.5em;
     }
 
-    body.tool-page .stat-table th,
-    body.tool-page .stat-table td {
-        padding: 5px 3px;
-    }
-
-    .teaching-panel {
-        margin-top: 14px;
-        padding: 14px;
-    }
-
-
-}
-
-/* Final size before the script has filled it, so that nothing below moves. */
-
-.plot-legend:empty {
-    min-height: 48px;
-}
-
-#canvas:not([style]) {
-    height: 660px;
-}
-
-@media (min-width: 1700px) {
-    #canvas:not([style]) {
-        height: 776px;
+    body.tool-statistics .legend-toggle,
+    body.tool-page .point-actions button,
+    body.tool-statistics .controls-panel details.fold summary {
+        min-height: 44px;
+        box-sizing: border-box;
     }
 }
 
-@media (min-width: 2200px) {
-    #canvas:not([style]) {
-        height: 980px;
+@media (hover: none) and (pointer: coarse) {
+    .point-help-mouse {
+        display: none;
+    }
+
+    .point-help-touch {
+        display: block;
+    }
+
+    body.tool-statistics .legend-toggle,
+    body.tool-page .point-actions button {
+        min-height: 44px;
     }
 }
 
 @media (max-width: 680px) {
-    .plot-legend:empty {
-        min-height: 40px;
+    body.tool-statistics .bell-curve-visualizer {
+        padding-bottom: 24px;
+    }
+
+    .result-panel {
+        padding: 6px 14px 10px;
+    }
+
+    body.tool-math .result-table :is(th, td) {
+        padding-block: 4px;
+    }
+
+    body.tool-math .result-table tbody th {
+        padding-top: 8px;
+    }
+
+    .result-table b {
+        font-size: var(--type-lg);
+    }
+
+    .result-table:is(.has-long, .has-longest) b {
+        line-height: calc(1.25 * var(--type-lg));
+    }
+
+    .result-table.has-long b {
+        font-size: var(--type-md);
+    }
+
+    body.tool-statistics .result-panel .result-reading {
+        min-height: 2.8em;
+        font-size: var(--type-sm);
+    }
+
+    .result-meaning {
+        display: none;
+    }
+
+    body.tool-statistics .visual-panel .plot-pick {
+        gap: 6px;
+        padding: 10px 14px;
+    }
+
+    .plot-pick label {
+        display: none;
+    }
+
+    .plot-pick p {
+        min-height: 2.8em;
+    }
+
+    .point-bar {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 10px 14px;
+    }
+
+    .point-actions button {
+        flex: 1 1 auto;
+        padding-inline: 8px;
+    }
+
+    .plot-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 4px 6px;
+    }
+
+    .legend-title {
+        display: none;
+    }
+
+    .teaching-panel {
+        padding: 16px 14px;
+    }
+
+    .teaching-panel h2 {
+        font-size: var(--type-lg);
+    }
+
+    .concept-list {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
-@media (max-width: 480px) {
-    .plot-legend:empty {
-        min-height: 66px;
+/* All entries of the legend fit on one line. */
+@media (min-width: 681px) and (max-width: 999px) {
+    .plot-legend {
+        gap: 0;
     }
 
-    #canvas:not([style]) {
-        height: 586px;
+    .legend-title {
+        display: none;
+    }
+
+    body.tool-statistics .legend-toggle {
+        padding: 0 7px;
     }
 }

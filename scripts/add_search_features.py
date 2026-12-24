@@ -40,7 +40,7 @@ def links_html(links):
 def tool_block(tool):
     """What the tool shows, what to try, and where to read more."""
     parts = [
-        f"<h2>{html.escape(title)}</h2>\n<p>{html.escape(text)}</p>\n"
+        f"<div>\n<h2>{html.escape(title)}</h2>\n<p>{html.escape(text)}</p>\n</div>\n"
         for title, text in tool.get("about", [])
     ]
     links = [
@@ -51,7 +51,7 @@ def tool_block(tool):
     if any(name.startswith("algorithms_") for name in tool.get("articles", [])):
         links.append((COURSE, "Free video course: 76 LeetCode problems in Python"))
     if links:
-        parts.append(f"<h2>Read more</h2>\n<ul>{links_html(links)}</ul>\n")
+        parts.append(f"<div>\n<h2>Read more</h2>\n<ul>{links_html(links)}</ul>\n</div>\n")
     if not parts:
         return ""
     return (

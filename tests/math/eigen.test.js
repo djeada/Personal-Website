@@ -51,3 +51,11 @@ test("numbers and pasted tables", () => {
     for (const text of ["1\t2\n3\t4", "[[1, 2], [3, 4]]", "[1 2; 3 4]", "1,2\n3,4\n", "array([[1, 2],\n       [3, 4]])"]) assert.deepEqual(parseTable(text), [["1", "2"], ["3", "4"]], text);
     for (const text of ["5", "1 2\n3", "a b\nc d", ""]) assert.equal(parseTable(text), null);
 });
+test("the drawing plane always shows the vector", () => {
+    const { viewPlane } = require("../../src/tools/eigenvalues/eigen-math.js");
+    assert.deepEqual(viewPlane([0.6, 0.8]), [0, 1]);
+    assert.deepEqual(viewPlane([-0.449, 0.293, 0.844]), [0, 1]);
+    assert.deepEqual(viewPlane([0, 0, 1]), [0, 2]);
+    assert.deepEqual(viewPlane([0, 0, 0.7, -0.7]), [2, 3]);
+    assert.deepEqual(viewPlane([0, 0.1, 0.2, 0.97]), [2, 3]);
+});

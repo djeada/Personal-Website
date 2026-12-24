@@ -1,12 +1,14 @@
-// Pictures of the tools for the cards on the home page and the projects page: each tool in use, 960 x 600, dark theme.
-// Needs the site on http://127.0.0.1:8000. Run it after a visible change to one of these tools:
-//   node scripts/make_tool_previews.mjs [file name without .webp ...]
+// Pictures of the tools in use, dark theme:
+//   resources/project-previews  960 x 600, for the cards on the home page and the projects page
+//   resources/tool-thumbs       320 x 200, for every tool on the tools page
+// Needs the site on http://127.0.0.1:8000. Run it after a visible change to a tool:
+//   node scripts/make_tool_previews.mjs [tool ...]
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
-const out = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/resources/project-previews");
+const resources = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/resources");
 const only = process.argv.slice(2);
 const wait = (page, ms) => page.waitForTimeout(ms);
 
@@ -62,10 +64,82 @@ const PREVIEWS = {
     "game-futuristic-city": { tool: "futuristic_city", view: [1300, 1000], area: "#canvas-container canvas", use: page => wait(page, 3500), css: ".city-hud { display: none !important }" }
 };
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
-const work = Object.entries(PREVIEWS).filter(([name]) => !only.length || only.includes(name));
+// The other tools appear on the tools page only. Same settings; a plain string is the area alone.
+const click = selector => page => page.locator(selector).first().click();
+const THUMBS = {
+    aperture_propagation: { area: "#intCanvas", zoom: 0.8 },
+    cache_simulator: { area: "#ramView", corner: true, use: async page => {
+        for (let i = 0; i < 26; i += 1) await page.locator("#step").click();
+    } },
+    correlation_visualizer: { area: "#canvas", zoom: 0.8 },
+    cyrillic_quest: { area: "#quest-stage", zoom: 0.7 },
+    data_structures: { area: "#visual-stage", use: async page => { await page.locator("#structure-select, select").first().selectOption({ label: "Binary Search Tree" }); await page.locator("button:visible", { hasText: /^Run/ }).first().click(); await page.waitForTimeout(3500); } },
+    diff: { area: "#diff-result", corner: true },
+    diffraction: { area: "#schematicCanvas", zoom: 0.9 },
+    diffraction_grating: { area: "#waveCanvas", zoom: 0.95 },
+    dispersion_pulses: { area: "#travelCanvas", zoom: 0.9 },
+    duplicate_words: { area: "#textDisplay", corner: true, zoom: 0.85 },
+    eigenvalues: { area: "#transformation-canvas", zoom: 0.62, use: click("button:text-is('Rotation')") },
+    electro_optics: { area: "#pmSpecCanvas", zoom: 0.95 },
+    em_waves: { area: "#viewCanvas", zoom: 0.95 },
+    fabry_perot: { area: "#specCanvas", zoom: 0.95 },
+    filters: { area: "#waveCanvas", zoom: 0.9 },
+    flash_cards: { view: [620, 900], area: "#card", corner: true, use: click("#startButton") },
+    fourier_optics: { area: "#specCanvas", zoom: 0.8 },
+    gaussian_beams: { area: "#envCanvas", zoom: 0.95 },
+    geometric_optics: { area: "#benchCanvas", zoom: 0.95 },
+    holography: { area: "#recCanvas", zoom: 0.8 },
+    interference: "#canvas",
+    interferometers: { area: "#diagramCanvas", zoom: 0.9 },
+    laser_cavity: "#cavityCanvas",
+    latex_renderer: { area: "#latex-output", zoom: 0.5 },
+    logic_gates: { area: "#gateDiagram", use: click("[data-circuit=half-adder]") },
+    markdown_to_html: { area: "#preview", corner: true, zoom: 0.9 },
+    matrix_decompositions: { area: "#decomposition-canvas", zoom: 0.7 },
+    matrix_multiplication: { area: "#matrix-geometry-canvas", zoom: 0.3 },
+    moment_of_inertia: "#primer-canvas",
+    nonlinear_optics: "#waveCanvas",
+    numerical_methods: { area: "#plot", use: async page => {
+        for (let i = 0; i < 9; i += 1) await page.locator("button:has-text('Step')").first().click();
+    } },
+    polarization: { area: "#benchCanvas", zoom: 0.95 },
+    quantum_optics: "#mzCanvas",
+    quiz_app: { view: [620, 900], area: "#questionView", corner: true, use: click("#startButton") },
+    radiometry: { area: "#benchCanvas", zoom: 0.95 },
+    roots: { area: "#canvas", zoom: 0.8 },
+    searching: { area: "#searching-canvas", use: async page => {
+        for (let i = 0; i < 4; i += 1) await page.locator("button:has-text('Step')").first().click();
+    } },
+    snake: { area: "#canvas", zoom: 0.75, corner: true, use: async page => {
+        // The long snake of the start screen, without the menu over it.
+        await page.addStyleTag({ content: "#overlay { visibility: hidden !important }" });
+    } },
+    spread_visualizer: { area: "#canvas", zoom: 0.8 },
+    standing_waves: { area: "#fieldCanvas", zoom: 0.95 },
+    strip_chatgpt_fluff: { area: "#output-text", corner: true, zoom: 0.55 },
+    strip_formatting: { area: "#input-text", corner: true, zoom: 0.6 },
+    strip_html: { area: "#input-text", corner: true, zoom: 0.6 },
+    tetris: { area: "#canvas", bottom: true, use: async page => {
+        await page.locator("#play-btn").click();
+        for (const [turns, side, steps] of [[1, "ArrowLeft", 5], [0, "ArrowRight", 4], [1, "ArrowLeft", 3], [0, "ArrowRight", 2], [0, "ArrowLeft", 1]]) {
+            for (let i = 0; i < turns; i += 1) await page.keyboard.press("ArrowUp");
+            for (let i = 0; i < steps; i += 1) await page.keyboard.press(side);
+            await page.keyboard.press("Space");
+            await wait(page, 250);
+        }
+    } },
+    thin_films: "#waveCanvas",
+    waveguides: { area: "#fieldCanvas", zoom: 0.95 }
+};
 
-async function picture([name, { tool, view, area, zoom = 1, use, light, css }]) {
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const work = [
+    ...Object.entries(PREVIEWS).map(([name, options]) => ({ name, ...options })),
+    ...Object.entries(THUMBS).map(([tool, options]) => ({ tool, ...(typeof options === "string" ? { area: options } : options) }))
+].filter(({ tool }) => !only.length || only.includes(tool));
+fs.mkdirSync(path.join(resources, "tool-thumbs"), { recursive: true });
+
+async function picture({ name, tool, view = [1366, 1000], area, zoom = 1, corner, bottom, use, light, css }) {
     const context = await browser.newContext({ viewport: { width: view[0], height: view[1] }, deviceScaleFactor: 1.5 });
     if (!light) await context.addCookies([{ name: "darkMode", value: "true", url: "http://127.0.0.1:8000" }]);
     const page = await context.newPage();
@@ -77,33 +151,41 @@ async function picture([name, { tool, view, area, zoom = 1, use, light, css }]) 
         await page.evaluate(() => window.dispatchEvent(new Event("resize")));
         await wait(page, 300);
     }
-    await use(page);
+    if (use) await use(page);
+    if (!name) await wait(page, 900);
     let clip = { x: 0, y: 0, width: view[0], height: view[1] };
     if (area) {
         await page.locator(area).evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
         await wait(page, 150);
         const box = await page.locator(area).boundingBox();
         const width = Math.min(box.width, box.height * 1.6) * zoom;
-        clip = { x: box.x + (box.width - width) / 2, y: box.y + (box.height - width / 1.6) / 2, width, height: width / 1.6 };
+        clip = { x: box.x + (corner ? 0 : (box.width - width) / 2), y: box.y + (corner ? 0 : (box.height - width / 1.6) / (bottom ? 1 : 2)), width, height: width / 1.6 };
     }
     const shot = await page.screenshot({ clip });
     const blank = await context.newPage();
-    const webp = await blank.evaluate(async source => {
-        const image = new Image();
-        image.src = source;
-        await image.decode();
-        const canvas = Object.assign(document.createElement("canvas"), { width: 960, height: 600 });
-        const ctx = canvas.getContext("2d");
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(image, 0, 0, 960, 600);
-        return canvas.toDataURL("image/webp", 0.86).split(",")[1];
-    }, `data:image/png;base64,${shot.toString("base64")}`);
-    fs.writeFileSync(path.join(out, `${name}.webp`), Buffer.from(webp, "base64"));
+    const save = async (file, width, height) => {
+        const webp = await blank.evaluate(async ([source, width, height]) => {
+            const image = new Image();
+            image.src = source;
+            await image.decode();
+            const canvas = Object.assign(document.createElement("canvas"), { width, height });
+            const ctx = canvas.getContext("2d");
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(image, 0, 0, width, height);
+            return canvas.toDataURL("image/webp", 0.86).split(",")[1];
+        }, [`data:image/png;base64,${shot.toString("base64")}`, width, height]);
+        fs.writeFileSync(path.join(resources, file), Buffer.from(webp, "base64"));
+    };
+    if (name) await save(`project-previews/${name}.webp`, 960, 600);
+    await save(`tool-thumbs/${tool}.webp`, 320, 200);
     await context.close();
 }
 
 await Promise.all(Array.from({ length: 4 }, async () => {
-    while (work.length) await picture(work.shift());
+    while (work.length) {
+        const job = work.shift();
+        await picture(job).catch(error => { process.exitCode = 1; console.error(`${job.tool}: ${error.message.split("\n")[0]}`); });
+    }
 }));
 await browser.close();
 console.log("Previews written.");

@@ -1,739 +1,1024 @@
+/* SVD and EVD of a 2×2 matrix and PCA of a few points, in one plot whose arrows and points can be dragged. */
 (function() {
     "use strict";
+    const M = window.DecompMath;
+    const $ = (id) => document.getElementById(id);
+    const SANS = '"IBM Plex Sans", system-ui, sans-serif';
+    const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
-    const modeButtons = Array.from(document.querySelectorAll(".mode-tab"));
-    const matrixEditor = document.getElementById("matrix-editor");
-    const datasetEditor = document.getElementById("dataset-editor");
-    const datasetInput = document.getElementById("dataset-input");
-    const inputDescription = document.getElementById("input-description");
-    const inputHeading = document.getElementById("input-heading");
-    const visualHeading = document.getElementById("visual-heading");
-    const matrixPresets = document.getElementById("matrix-presets");
-    const dataPresets = document.getElementById("data-presets");
-    const visualDescription = document.getElementById("visual-description");
-    const resultSummary = document.getElementById("result-summary");
-    const resultGrid = document.getElementById("result-grid");
-    const legendRow = document.getElementById("legend-row");
-    const statusMessage = document.getElementById("status-message");
-    const decompositionInsight = document.getElementById("decomposition-insight");
-    const decompositionMetrics = document.getElementById("decomposition-metrics");
-    const canvas = document.getElementById("decomposition-canvas");
-    const canvasContainer = document.getElementById("canvas-container");
-    const ctx = canvas.getContext("2d");
-    const readPlotColors = () => {
-        const colors = window.ToolShared ? window.ToolShared.palette() : {};
-        return {
-            canvas: colors.canvas || "#ffffff",
-            grid: colors.rule || "#dce1e8",
-            axis: colors.ink3 || "#5b6676",
-            text: colors.ink3 || "#5b6676",
-            base: colors.moon || "#6d4fd0",
-            transformed: colors.rose || "#c23b3b",
-            column1: colors.ember || "#9c4c08",
-            column2: colors.ink2 || "#3a4452",
-            direction1: colors.verdigris || "#0f6c4b",
-            direction2: colors.gold || "#1f4fd1"
-        };
+    const canvas = $("decomposition-canvas"),
+        ctx = canvas.getContext("2d"),
+        fields = [
+            [$("m00"), $("m01")],
+            [$("m10"), $("m11")]
+        ],
+        dataset = $("dataset-input"),
+        modeButtons = document.querySelectorAll(".mode-tab"),
+        presetButtons = document.querySelectorAll("[data-preset]"),
+        calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const matrices = {
+        stretch: [
+            [2, 1],
+            [1, 3]
+        ],
+        shear: [
+            [1, 1.4],
+            [0.2, 1]
+        ],
+        rotation: [
+            [0, -1],
+            [1, 0]
+        ]
     };
-    let plotColors = readPlotColors();
-    const storyInput = document.getElementById("story-input");
-    const storyAction = document.getElementById("story-action");
-    const storyOutput = document.getElementById("story-output");
-    const plotNote = document.getElementById("plot-note");
+    const clouds = {
+        cloud: "-2, -1\n-1, -0.4\n0, 0.2\n1, 0.8\n2, 1.2\n3, 2.3\n4, 2.8",
+        round: "2, 0.3\n1.2, 1.7\n-0.4, 1.9\n-1.8, 1\n-2, -0.6\n-0.8, -1.8\n0.9, -1.6\n0.3, 0.4",
+        outlier: "-2, -0.9\n-1, -0.6\n0, 0.1\n1, 0.3\n2, 1.1\n3, 1.4\n0, 4"
+    };
 
-    const matrixInputs = [
-        [document.getElementById("m00"), document.getElementById("m01")],
-        [document.getElementById("m10"), document.getElementById("m11")]
-    ];
-
-    const presets = {
-        stretch: {
-            mode: "svd",
-            matrix: [
-                [2, 1],
-                [1, 3]
-            ]
+    const texts = {
+        svd: {
+            visual: "Before and after applying A",
+            hint: "Drag the tip of <i>Ae</i>₁ or <i>Ae</i>₂ to change the matrix.",
+            story: ["Unit circle", "Your matrix A", "Ellipse and its axes"],
+            formula: "A = UΣVᵀ"
         },
-        shear: {
-            mode: "svd",
-            matrix: [
-                [1, 1.4],
-                [0.2, 1]
-            ]
+        pca: {
+            visual: "Points and main directions",
+            hint: window.matchMedia("(pointer: coarse)").matches ? "Drag a point. Tap to add one, double-tap to remove one." :
+                "Drag a point, click to add one, double-click to remove one.",
+            story: ["Your points", "Center, then measure the spread", "Main directions"],
+            formula: "C = XᵀX / (n − 1)"
         },
-        rotation: {
-            mode: "evd",
-            matrix: [
-                [0, -1],
-                [1, 0]
-            ]
-        },
-        cloud: {
-            mode: "pca",
-            dataset: `-2, -1
--1, -0.4
-0, 0.2
-1, 0.8
-2, 1.2
-3, 2.3
-4, 2.8`
+        evd: {
+            visual: "Before and after applying A",
+            hint: "Drag the tip of <i>Ae</i>₁ or <i>Ae</i>₂ to change the matrix.",
+            story: ["Unit square", "Your matrix A", "Its image, and the lines that stay"],
+            formula: "A = VΛV⁻¹"
         }
     };
 
-    let currentMode = "svd";
-    let updateTimer = 0;
+    let mode = "svd";
+    /* What is on screen: the matrix or the points, the result, and the message if there is none. */
+    let state = {};
+    /* The directions found last, so that arrows do not flip while something is dragged. */
+    let steady = [];
+    let view = null;
+    let frame = null;
+    let handles = [];
+    let selected = null;
+    let hovered = null;
+    let drag = null;
+    let press = null;
+    let lastTap = null;
+    let choices = {};
+    let timer = 0;
+    let painting = 0;
+    let gliding = 0;
+    const hidden = new Set();
 
-    function n(value) {
-        const parsed = Number(value);
-        return value !== "" && Number.isFinite(parsed) ? parsed : null;
-    }
+    /* ---------- Input ---------- */
 
-    function fmt(value) {
-        if (!Number.isFinite(value)) return "NaN";
-        if (value && Math.abs(value) < 1e-5) return Number(value.toPrecision(5)).toString();
-        return Number(value.toFixed(5)).toString();
-    }
-
-    function vectorFmt(v) {
-        return `[${v.map(fmt).join(", ")}]`;
-    }
-
-    function matrixFmt(A) {
-        return A.map(row => `[${row.map(fmt).join(", ")}]`).join("\n");
-    }
-
-    function setStatus(message, type = "info") {
-        statusMessage.textContent = message;
-        statusMessage.classList.toggle("is-error", type === "error");
-        statusMessage.classList.toggle("is-success", type === "success");
-    }
-
-    function setTeaching(message, metrics) {
-        decompositionInsight.textContent = message;
-        Array.from(decompositionMetrics.children).forEach((node, index) => node.textContent = metrics[index] || "—");
-    }
+    const number = (string) => string.trim() === "" ? NaN : Number(string.trim().replace(/^−/, "-"));
 
     function readMatrix() {
-        const matrix = matrixInputs.map(row => row.map(input => n(input.value.trim())));
-        if (matrix.flat().some(value => value === null)) {
-            throw new Error("Enter numeric values in all four matrix cells.");
-        }
-        return matrix;
+        const A = fields.map((row) => row.map((field) => number(field.value)));
+        if (!A.flat().every(Number.isFinite)) throw new Error("Enter a number in each of the four cells.");
+        return A;
     }
 
-    function writeMatrix(A) {
-        A.forEach((row, i) => row.forEach((value, j) => {
-            matrixInputs[i][j].value = String(value);
-        }));
-    }
-
-    function parseDataset() {
-        const points = datasetInput.value
-            .split(/\n+/)
-            .map(line => line.trim())
-            .filter(Boolean)
-            .map(line => line.split(/\s*,\s*|\s+/).map(n));
-        if (points.length < 2 || points.some(point => point.length !== 2 || point.some(value => !Number.isFinite(value)))) {
-            throw new Error("Enter at least two valid x,y points.");
+    function readPoints() {
+        const points = dataset.value.split("\n").map((line) => line.trim()).filter(Boolean)
+            .map((line) => line.split(/\s*[,;]\s*|\s+/).map(number));
+        if (points.length < 2 || points.some((point) => point.length !== 2 || !point.every(Number.isFinite))) {
+            throw new Error("Enter at least two points, like 1, 2.");
         }
         return points;
     }
 
-    function transpose(A) {
-        return A[0].map((_, column) => A.map(row => row[column]));
+    function writeMatrix(A) {
+        A.forEach((row, i) => row.forEach((value, j) => {
+            fields[i][j].value = String(value);
+        }));
     }
 
-    function matMul(A, B) {
-        return A.map(row => B[0].map((_, column) =>
-            row.reduce((sum, value, index) => sum + value * B[index][column], 0)
-        ));
+    function writePoints(points) {
+        dataset.value = points.map((point) => point.join(", ")).join("\n");
     }
 
-    function matVec(A, v) {
-        return A.map(row => row.reduce((sum, value, index) => sum + value * v[index], 0));
+    /* ---------- Results ---------- */
+
+    const vector = (v) => `[${M.formatAll(v).join(", ")}]`;
+
+    /* A matrix as text, with its columns lined up. */
+    function matrix(A) {
+        const largest = Math.max(...A.flat().map(Math.abs)),
+            cells = A.map((row) => row.map((value) => M.format(Math.abs(value) < 1e-9 * largest ? 0 : value))),
+            widths = cells[0].map((_, j) => Math.max(...cells.map((row) => row[j].length)));
+        return cells.map((row) => `[${row.map((cell, j) => cell.padStart(widths[j])).join(", ")}]`).join("\n");
     }
 
-    function norm(v) {
-        return Math.hypot(...v);
+    function element(tag, className, ...content) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.append(...content);
+        return node;
     }
 
-    function normalize(v) {
-        const length = norm(v);
-        return length === 0 ? [0, 0] : v.map(value => value / length);
+    const card = (title, tag, text) => element("article", "result-card", element("h3", "", title), element(tag, "", text));
+    const numbers = (title, rows) => element("article", "result-card", element("h3", "", title),
+        element("div", "metric-list", ...rows.map(([label, value]) => element("div", "", element("span", "", label), element("strong", "", value)))));
+
+    function show(summary, cards, insight, metrics, note) {
+        $("result-summary").textContent = summary;
+        $("result-grid").replaceChildren(...cards);
+        $("decomposition-insight").textContent = insight;
+        $("decomposition-metrics").replaceChildren(...metrics.map((text) => element("span", "", text)));
+        $("plot-note").textContent = note;
     }
 
-    function perpendicular(v) {
-        return [-v[1], v[0]];
+    function matrixNote(A) {
+        const image = (j) => `(${M.format(A[0][j])}, ${M.format(A[1][j])})`;
+        return `A sends e₁ = (1, 0) to ${image(0)}, the orange arrow, and e₂ = (0, 1) to ${image(1)}, the grey arrow.`;
     }
 
-    function symmetricEigen2x2(A) {
-        const a = A[0][0];
-        const b = (A[0][1] + A[1][0]) / 2;
-        const d = A[1][1];
-        const trace = a + d;
-        const delta = Math.hypot(a - d, 2 * b);
-        if (!Number.isFinite(trace + delta)) throw new Error("Values are too large. Try smaller numbers.");
-
-
-        const first = (trace + delta) / 2;
-        const values = [first, Math.max(0, (trace - delta) / 2)];
-        const direction = a >= d ? [first - d, b] : [b, first - a];
-        const primary = delta === 0 ? [1, 0] : normalize(direction);
-        return {
-            values,
-            vectors: [primary, perpendicular(primary)]
-        };
+    function showSvd({
+        A,
+        result
+    }) {
+        const [first, second] = result.singularValues,
+            ratio = first / second;
+        show("Each singular value says how far A stretches one input direction.", [
+                numbers("How much A stretches", [
+                    ["σ₁", M.format(first)],
+                    ["σ₂", M.format(second)]
+                ]),
+                card("Output directions (U)", "pre", matrix(M.transpose(result.U))),
+                card("Input directions (V)", "pre", matrix(M.transpose(result.V)))
+            ],
+            first === 0 ? "The zero matrix sends every point to the origin." :
+            second === 0 ? "The second singular value is zero: A presses the whole plane onto a line." :
+            ratio < 1.0005 ? "Both directions are stretched equally, so the circle stays a circle." :
+            `The first direction is stretched ${M.format(ratio)} times as much as the second.`,
+            ["Mode: SVD", `Primary strength: ${M.format(first)}`, `Secondary strength: ${M.format(second)}`,
+                `Condition ratio: ${first === 0 ? "none" : second === 0 ? "infinite" : M.format(ratio)}`
+            ], matrixNote(A));
     }
 
-    function eigen2x2(A) {
-        const a = A[0][0];
-        const b = A[0][1];
-        const c = A[1][0];
-        const d = A[1][1];
-        const trace = a + d;
-        const discriminant = (a - d) ** 2 + 4 * b * c;
-        if (!Number.isFinite(discriminant) || !Number.isFinite(trace)) throw new Error("Values are too large. Try smaller numbers.");
-        if (discriminant < 0) {
-            return {
-                real: false,
-                values: [],
-                vectors: []
-            };
-        }
-        if (a === d && b === 0 && c === 0) {
-            return {
-                real: true,
-                values: [a, a],
-                vectors: [
-                    [1, 0],
-                    [0, 1]
-                ]
-            };
-        }
-        const root = Math.sqrt(discriminant);
-        const values = root === 0 ? [trace / 2] : [(trace + root) / 2, (trace - root) / 2];
-        const vectors = values.map(lambda => {
-            const row1 = [a - lambda, b];
-            const row2 = [c, d - lambda];
-            const row = norm(row1) > norm(row2) ? row1 : row2;
-            return normalize(perpendicular(row));
-        });
-        return {
-            real: true,
+    function showEvd({
+        A,
+        result
+    }) {
+        const {
+            real,
             values,
             vectors
-        };
-    }
-
-    function svd2x2(A) {
-        const ata = matMul(transpose(A), A);
-        const eig = symmetricEigen2x2(ata);
-        const V = eig.vectors;
-        const images = V.map(v => matVec(A, v));
-        const singularValues = images.map(norm);
-        const U = images.map(normalize);
-        if (singularValues[0] === 0) U[0] = [1, 0];
-        if (singularValues[1] <= Number.EPSILON * 8 * singularValues[0]) {
-            singularValues[1] = 0;
-            U[1] = perpendicular(U[0]);
-        }
-        return {
-            singularValues,
-            U,
-            V
-        };
-    }
-
-    function pca2d(points) {
-        const mean = [
-            points.reduce((sum, point) => sum + point[0], 0) / points.length,
-            points.reduce((sum, point) => sum + point[1], 0) / points.length
-        ];
-        const centered = points.map(point => [point[0] - mean[0], point[1] - mean[1]]);
-        const denom = Math.max(points.length - 1, 1);
-        const covariance = [
-            [centered.reduce((sum, point) => sum + point[0] * point[0], 0) / denom, centered.reduce((sum, point) => sum + point[0] * point[1], 0) / denom],
-            [centered.reduce((sum, point) => sum + point[1] * point[0], 0) / denom, centered.reduce((sum, point) => sum + point[1] * point[1], 0) / denom]
-        ];
-        const eig = symmetricEigen2x2(covariance);
-        const total = eig.values[0] + eig.values[1];
-        if (!total) throw new Error("All points coincide. Add a different point to measure variance.");
-        return {
-            mean,
-            covariance,
-            values: eig.values,
-            vectors: eig.vectors,
-            explained: eig.values.map(value => value / total),
-            points
-        };
-    }
-
-    function card(title, content, pre = false) {
-        const node = document.createElement("article");
-        node.className = "result-card";
-        const body = pre ? `<pre>${content}</pre>` : `<p>${content}</p>`;
-        node.innerHTML = `<h3>${title}</h3>${body}`;
-        return node;
-    }
-
-    function metricsCard(title, rows) {
-        const node = document.createElement("article");
-        node.className = "result-card";
-        node.innerHTML = `<h3>${title}</h3><div class="metric-list"></div>`;
-        const list = node.querySelector(".metric-list");
-        rows.forEach(([label, value]) => {
-            const row = document.createElement("div");
-            row.innerHTML = `<span></span><strong></strong>`;
-            row.querySelector("span").textContent = label;
-            row.querySelector("strong").textContent = value;
-            list.appendChild(row);
-        });
-        return node;
-    }
-
-    function renderResults(nodes, summary) {
-        resultGrid.innerHTML = "";
-        nodes.forEach(node => resultGrid.appendChild(node));
-        resultSummary.textContent = summary;
-    }
-
-    function setLegend(items) {
-        legendRow.innerHTML = "";
-        items.forEach(([color, label]) => {
-            const item = document.createElement("span");
-            item.className = "legend-item";
-            item.innerHTML = `<span class="legend-swatch" style="background:${color};color:${color}"></span><span></span>`;
-            item.querySelector("span:last-child").textContent = label;
-            legendRow.appendChild(item);
-        });
-    }
-
-    // The page's root font size grows on large monitors, and the drawing follows it.
-    const textScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-
-    function clearCanvas() {
-        const width = canvasContainer.clientWidth || 280;
-        const minHeight = parseFloat(getComputedStyle(canvas).minHeight) || 340;
-        const height = Math.max(minHeight, Math.min(Math.round(620 * textScale()), Math.round(width * 0.68)));
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = `${width}px`;
-        canvas.style.height = `${height}px`;
-        canvasContainer.style.height = `${height}px`;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, width, height);
-        plotColors = readPlotColors();
-        ctx.fillStyle = plotColors.canvas;
-        ctx.fillRect(0, 0, width, height);
-        return {
-            width,
-            height
-        };
-    }
-
-    function scheduleAnalysis() {
-        window.clearTimeout(updateTimer);
-        setStatus("Updating…");
-        updateTimer = window.setTimeout(runAnalysis, 180);
-    }
-
-    function drawGrid(width, height, scale, axisNames = ["x", "y"]) {
-        const cx = width / 2;
-        const cy = height / 2;
-        const gridColor = plotColors.grid;
-        const textColor = plotColors.text;
-        ctx.save();
-        ctx.globalAlpha = 0.8;
-        ctx.strokeStyle = gridColor;
-        ctx.lineWidth = 1;
-
-
-        const text = textScale();
-        const target = 44 * text / scale;
-        const magnitude = 10 ** Math.floor(Math.log10(target));
-        const step = [1, 2, 5, 10].find(factor => factor * magnitude >= target) * magnitude;
-        const spacing = step * scale;
-        const maxX = Math.floor(cx / spacing);
-        const maxY = Math.floor(cy / spacing);
-        for (let i = -maxX; i <= maxX; i++) {
-            const x = cx + i * spacing;
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, height);
-            ctx.stroke();
-        }
-        for (let i = -maxY; i <= maxY; i++) {
-            const y = cy + i * spacing;
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(width, y);
-            ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = plotColors.axis;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, cy);
-        ctx.lineTo(width, cy);
-        ctx.moveTo(cx, 0);
-        ctx.lineTo(cx, height);
-        ctx.stroke();
-
-        const tickLabel = i => Number((i * step).toPrecision(4)).toString();
-        ctx.fillStyle = textColor;
-        ctx.font = `${12 * text}px 'IBM Plex Mono', ui-monospace, monospace`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        for (let value = -maxX; value <= maxX; value++) {
-            if (value === 0) continue;
-            const x = cx + value * spacing;
-            ctx.beginPath();
-            ctx.moveTo(x, cy - 4);
-            ctx.lineTo(x, cy + 4);
-            ctx.stroke();
-            ctx.fillText(tickLabel(value), x, cy + 7, spacing - 6);
-        }
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        for (let value = -maxY; value <= maxY; value++) {
-            if (value === 0) continue;
-            const y = cy - value * spacing;
-            ctx.beginPath();
-            ctx.moveTo(cx - 4, y);
-            ctx.lineTo(cx + 4, y);
-            ctx.stroke();
-            ctx.fillText(tickLabel(value), cx - 8, y);
-        }
-        ctx.font = `italic ${15 * text}px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "bottom";
-        ctx.fillText(axisNames[0], width - 10, cy - 8);
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText(axisNames[1], cx + 9, 9);
-        ctx.textAlign = "left";
-        ctx.fillText("0", cx + 7, cy + 7);
-        ctx.restore();
-    }
-
-    function toCanvas(point, width, height, scale) {
-        return [width / 2 + point[0] * scale, height / 2 - point[1] * scale];
-    }
-
-    function drawVector(vector, color, width, height, scale, label = "") {
-        const [x, y] = toCanvas(vector, width, height, scale);
-        const [cx, cy] = toCanvas([0, 0], width, height, scale);
-        if (Math.hypot(x - cx, y - cy) < 1) return;
-        ctx.save();
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = "butt";
-        ctx.lineJoin = "miter";
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-        const angle = Math.atan2(y - cy, x - cx);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 11 * Math.cos(angle - Math.PI / 7), y - 11 * Math.sin(angle - Math.PI / 7));
-        ctx.lineTo(x - 11 * Math.cos(angle + Math.PI / 7), y - 11 * Math.sin(angle + Math.PI / 7));
-        ctx.closePath();
-        ctx.fill();
-        if (label) {
-            ctx.font = `500 ${14 * textScale()}px 'IBM Plex Mono', ui-monospace, monospace`;
-            const metrics = ctx.measureText(label);
-            const labelX = Math.min(x + 9, width - metrics.width - 6);
-            const labelY = Math.max(y - 10, 16);
-            // An outline in the page colour keeps the label readable without cutting the curves.
-            ctx.strokeStyle = plotColors.canvas;
-            ctx.lineWidth = 5;
-            ctx.lineJoin = "round";
-            ctx.strokeText(label, labelX, labelY);
-            ctx.fillText(label, labelX, labelY);
-        }
-        ctx.restore();
-    }
-
-    function drawSvd(A, result) {
-        const {
-            width,
-            height
-        } = clearCanvas();
-        const extent = Math.max(1.25, result.singularValues[0] * 1.18);
-        const scale = Math.min(width, height) / (extent * 2);
-        drawGrid(width, height, scale);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = plotColors.base;
-        ctx.beginPath();
-        for (let i = 0; i <= 180; i++) {
-            const t = (i / 180) * Math.PI * 2;
-            const point = [Math.cos(t), Math.sin(t)];
-            const [x, y] = toCanvas(point, width, height, scale);
-            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        ctx.strokeStyle = plotColors.transformed;
-        ctx.beginPath();
-        for (let i = 0; i <= 180; i++) {
-            const t = (i / 180) * Math.PI * 2;
-            const point = matVec(A, [Math.cos(t), Math.sin(t)]);
-            const [x, y] = toCanvas(point, width, height, scale);
-            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-        drawVector(matVec(A, [1, 0]), plotColors.column1, width, height, scale, "Ae₁");
-        drawVector(matVec(A, [0, 1]), plotColors.column2, width, height, scale, "Ae₂");
-        drawVector(result.V[0], plotColors.direction1, width, height, scale, "v₁");
-        drawVector(result.U[0].map(value => value * result.singularValues[0]), plotColors.direction2, width, height, scale, "σ₁u₁");
-        setLegend([
-            [plotColors.base, "unit circle"],
-            [plotColors.transformed, "A applied"],
-            [plotColors.column1, "A e₁ (column 1)"],
-            [plotColors.column2, "A e₂ (column 2)"],
-            [plotColors.direction1, "input direction"],
-            [plotColors.direction2, "output axis"]
-        ]);
-    }
-
-    function drawPca(result) {
-        const {
-            width,
-            height
-        } = clearCanvas();
-        const centeredExtent = result.points.reduce((extent, point) =>
-            Math.max(extent, Math.abs(point[0] - result.mean[0]), Math.abs(point[1] - result.mean[1])),
-            Math.sqrt(result.values[0]) * 2);
-        const scale = Math.min(width, height) / (centeredExtent * 2.35);
-        drawGrid(width, height, scale, ["centered x", "centered y"]);
-        ctx.fillStyle = plotColors.base;
-        result.points.forEach(point => {
-            const centered = [point[0] - result.mean[0], point[1] - result.mean[1]];
-            const [x, y] = toCanvas(centered, width, height, scale);
-            ctx.beginPath();
-            ctx.arc(x, y, 4, 0, Math.PI * 2);
-            ctx.fill();
-        });
-        drawVector(result.vectors[0].map(value => value * Math.sqrt(result.values[0]) * 2), plotColors.transformed, width, height, scale, "PC1");
-        drawVector(result.vectors[1].map(value => value * Math.sqrt(result.values[1]) * 2), plotColors.direction1, width, height, scale, "PC2");
-        setLegend([
-            [plotColors.base, "centered data"],
-            [plotColors.transformed, "PC1"],
-            [plotColors.direction1, "PC2"]
-        ]);
-    }
-
-    function drawEvd(A, result) {
-        const {
-            width,
-            height
-        } = clearCanvas();
-        const transformedCorners = [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1]
-        ].map(point => matVec(A, point));
-        const extent = Math.max(1.4, ...transformedCorners.flat().map(Math.abs), ...result.values.map(Math.abs));
-        const scale = Math.min(width, height) / (extent * 2.35);
-        drawGrid(width, height, scale);
-        const square = [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-            [-1, -1]
-        ];
-        ctx.strokeStyle = plotColors.base;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        square.forEach((point, index) => {
-            const [x, y] = toCanvas(point, width, height, scale);
-            index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-        ctx.strokeStyle = plotColors.transformed;
-        ctx.beginPath();
-        square.map(point => matVec(A, point)).forEach((point, index) => {
-            const [x, y] = toCanvas(point, width, height, scale);
-            index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-        drawVector(matVec(A, [1, 0]), plotColors.column1, width, height, scale, "Ae₁");
-        drawVector(matVec(A, [0, 1]), plotColors.column2, width, height, scale, "Ae₂");
-        if (result.real) {
-            result.vectors.forEach((vector, index) => {
-                drawVector(vector.map(value => value * result.values[index]), index === 0 ? plotColors.direction2 : plotColors.direction1, width, height, scale, `λ${index === 0 ? "₁" : "₂"}v${index === 0 ? "₁" : "₂"}`);
-            });
-        }
-        setLegend([
-            [plotColors.base, "unit square"],
-            [plotColors.transformed, "A applied"],
-            [plotColors.column1, "A e₁ (column 1)"],
-            [plotColors.column2, "A e₂ (column 2)"],
-            ...result.vectors.map((_, i) => [i ? plotColors.direction1 : plotColors.direction2, `eigendirection ${i + 1}`])
-        ]);
-    }
-
-    function runSvd() {
-        const A = readMatrix();
-        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}), the orange arrow, and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}), the grey arrow.`;
-        const result = svd2x2(A);
-        drawSvd(A, result);
-        renderResults([
-            metricsCard("How much A stretches", [
-                ["σ₁", fmt(result.singularValues[0])],
-                ["σ₂", fmt(result.singularValues[1])]
-            ]),
-            card("Output directions (U)", matrixFmt(transpose(result.U)), true),
-            card("Input directions (V)", matrixFmt(transpose(result.V)), true)
-        ], "Each singular value measures how far A stretches the corresponding input direction.");
-        const ratio = result.singularValues[1] === 0 ? Infinity : result.singularValues[0] / result.singularValues[1];
-        const insight = result.singularValues[0] === 0 ? "The zero matrix sends every point to the origin." :
-            Number.isFinite(ratio) ? `The first singular direction is stretched ${fmt(ratio)} times as strongly as the second.` :
-            "The second singular value is zero, so the transformation collapses the plane onto a line.";
-        setTeaching(insight, ["Mode: SVD", `Primary strength: ${fmt(result.singularValues[0])}`, `Secondary strength: ${fmt(result.singularValues[1])}`, `Condition ratio: ${Number.isFinite(ratio) ? fmt(ratio) : "infinite"}`]);
-        setStatus("SVD complete.", "success");
-    }
-
-    function runPca() {
-        const result = pca2d(parseDataset());
-        plotNote.textContent = `The axes show distance from the dataset mean (${fmt(result.mean[0])}, ${fmt(result.mean[1])}). A centered value of 0 is the mean.`;
-        drawPca(result);
-        renderResults([
-            metricsCard("Variance along each axis", [
-                ["PC1", `${fmt(result.explained[0] * 100)}%`],
-                ["PC2", `${fmt(result.explained[1] * 100)}%`]
-            ]),
-            card("Dataset center (mean)", vectorFmt(result.mean)),
-            card("Covariance matrix", matrixFmt(result.covariance), true)
-        ], `PC1 points along ${vectorFmt(result.vectors[0])} and PC2 along ${vectorFmt(result.vectors[1])}.`);
-        setTeaching(`PC1 explains ${fmt(result.explained[0] * 100)}% of the observed variance. The closer this is to 100%, the more nearly the data follows one line.`, ["Mode: PCA", `PC1 variance: ${fmt(result.explained[0] * 100)}%`, `PC2 variance: ${fmt(result.explained[1] * 100)}%`, `Samples: ${result.points.length}`]);
-        setStatus("PCA complete.", "success");
-    }
-
-    function runEvd() {
-        const A = readMatrix();
-        plotNote.textContent = `A maps e₁=(1, 0) to (${fmt(A[0][0])}, ${fmt(A[1][0])}), the orange arrow, and e₂=(0, 1) to (${fmt(A[0][1])}, ${fmt(A[1][1])}), the grey arrow.`;
-        const result = eigen2x2(A);
-        drawEvd(A, result);
-        if (!result.real) {
-            renderResults([
-                card("Real EVD unavailable", "This 2x2 matrix has complex eigenvalues, so no real eigenvector basis exists.")
-            ], "No real eigendecomposition for this matrix.");
-            setStatus("The eigenvalues form a complex conjugate pair.");
-            setTeaching("Every nonzero real vector moves off its original line. Try SVD to examine the stretch instead.", ["Mode: EVD", "Real eigenvalues: none", "Eigenvectors: complex", "Interpretation: rotation-like"]);
+        } = result;
+        if (!real) {
+            show("No real eigenvectors for this matrix.", [
+                    card("No real answer", "p", "The eigenvalues are complex numbers, so no direction of the plane stays on its line."),
+                    card("Your matrix A", "pre", matrix(A))
+                ], "Every arrow leaves its own line, as in a rotation. Try SVD to see the stretch instead.",
+                ["Mode: EVD", "Real eigenvalues: none", "Eigenvectors: complex", "Acts like: a rotation"], matrixNote(A));
             return;
         }
-        const defective = result.vectors.length === 1;
-        renderResults([
-                metricsCard("Scale on each fixed direction", result.values.map((value, index) => [index === 0 ? "λ₁" : "λ₂", fmt(value)])),
-                card("Directions that stay on their line", result.vectors.map((vector, index) => `v${index + 1} = ${vectorFmt(vector)}`).join("\n"), true),
-                card("Your matrix A", matrixFmt(A), true)
-            ], defective ? "The repeated eigenvalue has only one independent eigenvector. The matrix is not diagonalizable." :
-            "These are the directions that matrix A scales without turning away from their line.");
-        const insight = defective ? "A full eigendecomposition needs two independent eigenvectors. Try SVD to see how this matrix stretches the plane." :
-            result.values[0] === result.values[1] ? "Every direction is invariant. The two coordinate axes are one possible basis." :
-            "Each eigenvector stays on its original line after the transformation. Its eigenvalue gives the signed scale along that line.";
-        setTeaching(insight, ["Mode: EVD", `Eigenvalue 1: ${fmt(result.values[0])}`, `Eigenvalue 2: ${fmt(result.values[1] ?? result.values[0])}`, `Independent eigenvectors: ${result.vectors.length}`]);
-        if (defective) setStatus("Only one independent eigenvector. Full EVD unavailable.");
-        else setStatus("EVD complete.", "success");
+        const defective = vectors.length === 1;
+        show(defective ? "The repeated eigenvalue has only one independent eigenvector. The matrix is not diagonalizable." :
+            "These are the directions that A stretches or flips without turning them.", [
+                numbers("Scale on each direction", values.map((value, i) => [`λ${"₁₂" [i]}`, M.format(value)])),
+                card("Directions that stay on their line", "pre", vectors.map((v, i) => `v${"₁₂" [i]} = ${vector(v)}`).join("\n")),
+                card("Your matrix A", "pre", matrix(A))
+            ],
+            defective ? "A full decomposition needs two independent eigenvectors. Try SVD to see how this matrix stretches the plane." :
+            values[0] === values[1] ? "Every direction stays on its line. The two axes are one possible choice." :
+            "The arrows on the dashed lines keep their line. The eigenvalue is the length factor, and a negative one flips the arrow.",
+            ["Mode: EVD", `Eigenvalue 1: ${M.format(values[0])}`, `Eigenvalue 2: ${M.format(values[1] ?? values[0])}`,
+                `Independent eigenvectors: ${vectors.length}`
+            ], matrixNote(A));
     }
 
-    function runAnalysis() {
-        window.clearTimeout(updateTimer);
+    function showPca({
+        points,
+        result
+    }) {
+        const [first, second] = result.explained.map(M.percent);
+        show(`PC1 points along ${vector(result.vectors[0])} and PC2 along ${vector(result.vectors[1])}.`, [
+                numbers("Share of the variance", [
+                    ["PC1", first],
+                    ["PC2", second]
+                ]),
+                card("Mean of the points", "pre", vector(result.mean)),
+                card("Covariance matrix", "pre", matrix(result.covariance))
+            ], `PC1 explains ${first} of the variance. The closer this is to 100%, the more nearly the points lie on one line.`,
+            ["Mode: PCA", `PC1 variance: ${first}`, `PC2 variance: ${second}`, `Samples: ${points.length}`],
+            "The arrows start at the mean and are two standard deviations long. Thin lines show how far each point is from the PC1 axis.");
+    }
+
+    /* Reads the fields, computes, and writes the results. Directions stay on their side only if `keep`. */
+    function compute(keep = false) {
+        clearTimeout(timer);
+        const before = keep ? steady : [];
+        state = {
+            mode
+        };
         try {
-            if (currentMode === "svd") runSvd();
-            if (currentMode === "pca") runPca();
-            if (currentMode === "evd") runEvd();
+            if (mode === "pca") {
+                state.points = readPoints();
+                state.result = M.pca(state.points, before);
+                steady = state.result.vectors;
+                showPca(state);
+            } else {
+                state.A = readMatrix();
+                state.result = mode === "svd" ? M.svd(state.A, before) : M.eigen(state.A, before);
+                steady = mode === "svd" ? state.result.V : state.result.vectors;
+                (mode === "svd" ? showSvd : showEvd)(state);
+            }
         } catch (error) {
-            clearCanvas();
-            setLegend([]);
-            plotNote.textContent = "The plot will update when the input is valid.";
-            setTeaching(error.message, [`Mode: ${currentMode.toUpperCase()}`]);
-            setStatus(error.message, "error");
-            renderResults([], error.message);
+            state.result = null;
+            state.error = error.message;
+            show(error.message, [], error.message, [`Mode: ${mode.toUpperCase()}`], "The plot follows as soon as the input is complete.");
         }
+        $("status-message").textContent = state.error || "";
+        $("status-message").classList.toggle("is-error", Boolean(state.error));
+        const count = state.points ? state.points.length : state.A ? 2 : 0;
+        if (selected !== null && selected >= count) selected = null;
+        hovered = null;
+        $("remove-point").disabled = !state.points || count <= 2;
+        presetButtons.forEach((button) => {
+            const name = button.dataset.preset;
+            const active = matrices[name] ? JSON.stringify(matrices[name]) === JSON.stringify(state.A) : clouds[name] === dataset.value.trim();
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-pressed", String(active));
+        });
+        legend();
     }
 
-    function setMode(mode) {
-        currentMode = mode;
-        modeButtons.forEach(button => {
+    /* ---------- The parts of the plot ---------- */
+
+    /* key, colour, kind of line, name. The key of a part is also what its switch turns off. */
+    function parts() {
+        if (state.error && !state.points) return [];
+        if (mode === "pca") return state.result ? [
+            ["points", "moon", "dot", "Points"],
+            ["pc1", "rose", "line", "PC1"],
+            ["pc2", "verdigris", "line", "PC2"],
+            ["distance", "ink3", "thin", "Distance to PC1"]
+        ] : [
+            ["points", "moon", "dot", "Points"]
+        ];
+        const columns = [
+            ["column1", "ember", "line", "Ae₁"],
+            ["column2", "ink2", "line", "Ae₂"]
+        ];
+        return mode === "svd" ? [
+            ["before", "moon", "dash", "Unit circle"],
+            ["after", "rose", "line", "After A"],
+            ...columns,
+            ["inputs", "verdigris", "line", "v₁, v₂ (input)"],
+            ["outputs", "gold", "line", "σ₁u₁, σ₂u₂ (axes)"]
+        ] : [
+            ["before", "moon", "dash", "Unit square"],
+            ["after", "rose", "line", "After A"],
+            ...columns,
+            ...state.result.vectors.map((_, i) => [`eigen${i + 1}`, i ? "verdigris" : "gold", "line", `Eigenvector ${i + 1}`])
+        ];
+    }
+
+    const visible = (key) => !hidden.has(key);
+
+    function legend() {
+        const items = parts(),
+            row = $("legend-row"),
+            names = items.map(([key]) => mode + key).join();
+        if (row.dataset.names === names) return;
+        row.dataset.names = names;
+        row.replaceChildren(...items.map(([key, colour, kind, name]) => {
+            const swatch = element("span", `legend-swatch is-${kind}`),
+                button = element("button", "legend-item", swatch, element("span", "", name));
+            swatch.style.color = `var(--g-${colour === "gold" ? "accent" : colour.replace(/(\d)/, "-$1")})`;
+            button.type = "button";
+            button.setAttribute("aria-pressed", String(visible(key)));
+            button.addEventListener("click", () => {
+                if (!hidden.delete(key)) hidden.add(key);
+                button.setAttribute("aria-pressed", String(visible(key)));
+                paint();
+            });
+            return button;
+        }));
+    }
+
+    /* ---------- View ---------- */
+
+    const unit = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+
+    function measure() {
+        const u = unit(),
+            width = canvas.clientWidth,
+            height = canvas.clientHeight;
+        frame = {
+            left: 42 * u,
+            top: 10 * u,
+            width: width - 54 * u,
+            height: height - 38 * u
+        };
+        return {
+            u,
+            width,
+            height
+        };
+    }
+
+    const square = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1]
+    ];
+    const tip = (v, length) => v.map((value) => value * length);
+
+    /* Everything that should be on screen, as a box in the plane. */
+    function content() {
+        if (mode === "pca") {
+            const {
+                points,
+                result
+            } = state;
+            const tips = result ? result.vectors.map((v, i) => tip(v, 2 * Math.sqrt(result.values[i])).map((x, axis) => x + result.mean[axis])) : [];
+            const box = M.boxAround([...points, ...tips]);
+            if (box.left === box.right && box.top === box.bottom) return {
+                left: box.left - 1,
+                right: box.right + 1,
+                bottom: box.bottom - 1,
+                top: box.top + 1
+            };
+            return box;
+        }
+        const {
+            A,
+            result
+        } = state;
+        if (mode === "svd") {
+            const [x, y] = A.map((row) => Math.max(1, M.norm(row)));
+            return {
+                left: -x,
+                right: x,
+                bottom: -y,
+                top: y
+            };
+        }
+        const corners = [...square, ...square.map((corner) => M.matVec(A, corner)), ...result.vectors.flatMap((v, i) => [tip(v, result.values[i]), tip(v, -result.values[i])])];
+        return M.boxAround(corners);
+    }
+
+    function fit(force) {
+        if (drag || (!state.points && !state.A) || (!state.result && !state.points)) return;
+        const {
+            u
+        } = measure(), room = {
+            left: frame.left + 22 * u,
+            top: frame.top + 22 * u,
+            width: frame.width - 44 * u,
+            height: frame.height - 40 * u
+        }, box = content();
+        if (room.width <= 0 || room.height <= 0) return;
+        if (!force && view && M.viewStillFits(view, box, room)) return;
+        const target = M.fitView(box, room);
+        // The room is not in the middle of the frame, so the center moves a little.
+        const middle = M.toPlane([frame.left + frame.width / 2, frame.top + frame.height / 2], target, room);
+        target.center = middle;
+        cancelAnimationFrame(gliding);
+        if (!view || force === "now" || calm.matches) {
+            view = target;
+            return;
+        }
+        const from = view,
+            start = performance.now();
+        const glide = (now) => {
+            const t = Math.min(1, (now - start) / 260),
+                s = t * t * (3 - 2 * t);
+            view = {
+                scale: from.scale * (target.scale / from.scale) ** s,
+                center: from.center.map((value, i) => value + (target.center[i] - value) * s)
+            };
+            if (t === 1) view = target;
+            else gliding = requestAnimationFrame(glide);
+            draw();
+        };
+        gliding = requestAnimationFrame(glide);
+    }
+
+    /* ---------- Drawing ---------- */
+
+    function paint() {
+        cancelAnimationFrame(painting);
+        painting = requestAnimationFrame(draw);
+    }
+
+    function refresh(force) {
+        fit(force);
+        paint();
+    }
+
+    function draw() {
+        const {
+            u,
+            width,
+            height
+        } = measure();
+        if (!width || !height) return;
+        const pal = window.ToolShared.palette(),
+            dpr = window.devicePixelRatio || 1;
+        if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        if (!view) view = {
+            scale: 60 * u,
+            center: [0, 0]
+        };
+        grid(pal, u);
+
+        handles = [];
+        const at = (point) => M.toScreen(point, view, frame),
+            origin = at(state.result && mode === "pca" ? state.result.mean : [0, 0]);
+        const arrows = [],
+            obstacles = {
+                points: [],
+                lines: []
+            };
+        const outline = (points, colour, dash = []) => {
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            points.forEach((point) => ctx.lineTo(...at(point)));
+            ctx.closePath();
+            ctx.strokeStyle = colour;
+            ctx.lineWidth = 2 * u;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            points.forEach((point, i) => obstacles.lines.push([...at(point), ...at(points[(i + 1) % points.length]), 0.6]));
+        };
+        /* A line through the origin or the mean, across the whole plot. */
+        const axis = (v, colour) => {
+            const far = (width + height) / view.scale,
+                start = mode === "pca" ? state.result.mean : [0, 0];
+            ctx.setLineDash([5 * u, 5 * u]);
+            ctx.lineWidth = 1.25 * u;
+            ctx.strokeStyle = colour;
+            ctx.beginPath();
+            ctx.moveTo(...at(start.map((value, i) => value - far * v[i])));
+            ctx.lineTo(...at(start.map((value, i) => value + far * v[i])));
+            ctx.stroke();
+            ctx.setLineDash([]);
+        };
+        const arrow = (key, end, colour, label, thickness = 2.5) => {
+            if (visible(key)) arrows.push({
+                end: at(end),
+                colour,
+                label,
+                thickness: thickness * u
+            });
+        };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(frame.left, frame.top, frame.width, frame.height);
+        ctx.clip();
+        if (mode === "pca" && state.points) {
+            const {
+                points,
+                result
+            } = state;
+            if (result) {
+                const [first, second] = result.vectors;
+                if (visible("distance")) {
+                    ctx.strokeStyle = pal.ink3;
+                    ctx.lineWidth = u;
+                    points.forEach((point) => {
+                        const along = (point[0] - result.mean[0]) * first[0] + (point[1] - result.mean[1]) * first[1];
+                        ctx.beginPath();
+                        ctx.moveTo(...at(point));
+                        ctx.lineTo(...at(result.mean.map((value, i) => value + along * first[i])));
+                        ctx.stroke();
+                    });
+                }
+                if (visible("pc1")) axis(first, pal.rose);
+                if (visible("pc2")) axis(second, pal.verdigris);
+                [
+                    [first, "pc1", pal.rose, "PC1"],
+                    [second, "pc2", pal.verdigris, "PC2"]
+                ].forEach(([v, key, colour, label], i) =>
+                    arrow(key, tip(v, 2 * Math.sqrt(result.values[i])).map((value, j) => value + result.mean[j]), colour, label, 3));
+            }
+            points.forEach((point) => handles.push(at(point)));
+        } else if (state.result) {
+            const {
+                A,
+                result
+            } = state;
+            const shape = mode === "evd" ? square : Array.from({
+                length: 120
+            }, (_, i) => [Math.cos(i * Math.PI / 60), Math.sin(i * Math.PI / 60)]);
+            // The dashed shape is on top: where both agree, both can be seen.
+            if (visible("after")) outline(shape.map((point) => M.matVec(A, point)), pal.rose);
+            if (visible("before")) outline(shape, pal.moon, [8 * u, 5 * u]);
+            if (mode === "svd") {
+                [1, 0].forEach((i) => {
+                    arrow("outputs", tip(result.U[i], result.singularValues[i]), pal.gold, `σ${"₁₂" [i]}u${"₁₂" [i]}`, i ? 1.75 : 2.5);
+                    arrow("inputs", result.V[i], pal.verdigris, `v${"₁₂" [i]}`, i ? 1.75 : 2.5);
+                });
+            } else result.vectors.forEach((v, i) => {
+                const colour = i ? pal.verdigris : pal.gold;
+                if (visible(`eigen${i + 1}`)) axis(v, colour);
+                arrow(`eigen${i + 1}`, tip(v, result.values[i]), colour, `λ${"₁₂" [i]}v${"₁₂" [i]}`);
+            });
+            [0, 1].forEach((j) => {
+                arrow(`column${j + 1}`, A.map((row) => row[j]), j ? pal.ink2 : pal.ember, `Ae${"₁₂" [j]}`);
+                handles.push(at(A.map((row) => row[j])));
+            });
+        }
+
+        // Long arrows first, so that a short one on the same line stays visible.
+        const length = ({
+            end
+        }) => Math.hypot(end[0] - origin[0], end[1] - origin[1]);
+        const halo = (index, colour) => {
+            const [x, y] = handles[index],
+                active = index === selected || index === hovered;
+            ctx.beginPath();
+            ctx.arc(x, y, 13 * u, 0, 2 * Math.PI);
+            ctx.globalAlpha = active ? 0.3 : 0.16;
+            ctx.fillStyle = colour;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            if (index !== selected || (!drag && document.activeElement !== canvas)) return;
+            ctx.strokeStyle = colour;
+            ctx.lineWidth = 1.5 * u;
+            ctx.stroke();
+        };
+        if (mode !== "pca" && handles.length) [pal.ember, pal.ink2].forEach((colour, i) => visible(`column${i + 1}`) && halo(i, colour));
+        [...arrows].sort((a, b) => length(b) - length(a)).forEach((item) => drawArrow(origin, item, u));
+        if (mode === "pca" && handles.length) {
+            const radius = (handles.length > 80 ? 3.5 : 6) * u;
+            [hovered, selected].forEach((index) => index !== null && handles[index] && visible("points") && halo(index, pal.moon));
+            if (visible("points")) handles.forEach(([x, y]) => {
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = pal.moon;
+                ctx.strokeStyle = pal.canvas;
+                ctx.lineWidth = 1.5 * u;
+                ctx.fill();
+                ctx.stroke();
+                obstacles.points.push([x, y, radius + 3 * u]);
+            });
+            if (state.result) {
+                ctx.fillStyle = pal.ink;
+                ctx.fillRect(origin[0] - 3.5 * u, origin[1] - 3.5 * u, 7 * u, 7 * u);
+            }
+        }
+        ctx.restore();
+
+        arrows.forEach(({
+            end
+        }) => obstacles.lines.push([...origin, ...end, 2]));
+        const labels = arrows.filter((item) => length(item) > 14 * u).map((item) => ({
+            text: item.label,
+            colour: item.colour,
+            x: item.end[0],
+            y: item.end[1],
+            gap: 8 * u,
+            angle: Math.atan2(item.end[1] - origin[1], item.end[0] - origin[0])
+        }));
+        if (mode === "pca" && state.result) labels.push({
+            text: "mean",
+            colour: pal.ink,
+            x: origin[0],
+            y: origin[1],
+            gap: 9 * u,
+            angle: Math.PI / 2
+        });
+        if (mode === "pca" && selected !== null && handles[selected] && visible("points")) labels.push({
+            text: `(${state.points[selected].map(M.format).join(", ")})`,
+            colour: pal.ink,
+            x: handles[selected][0],
+            y: handles[selected][1],
+            gap: 16 * u,
+            angle: -Math.PI / 2
+        });
+        const placed = drawLabels(labels, obstacles, pal, u);
+
+        if (state.error && !state.points) {
+            ctx.font = `500 ${15 * u}px ${SANS}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const wide = ctx.measureText(state.error).width + 24 * u,
+                x = frame.left + frame.width / 2,
+                y = frame.top + frame.height / 2;
+            ctx.fillStyle = pal.canvas;
+            ctx.fillRect(x - wide / 2, y - 18 * u, wide, 36 * u);
+            ctx.fillStyle = pal.ink2;
+            ctx.fillText(state.error, x, y, frame.width - 12 * u);
+        }
+        canvas.dataset.plot = JSON.stringify({
+            scale: view.scale,
+            handles,
+            frame,
+            labels: placed
+        });
+    }
+
+    function grid(pal, u) {
+        const {
+            left,
+            top,
+            width,
+            height
+        } = frame, right = left + width, bottom = top + height, step = M.niceStep(50 * u / view.scale);
+        ctx.font = `${12 * u}px ${MONO}`;
+        ctx.fillStyle = pal.ink3;
+        const [x0, y1] = M.toPlane([left, top], view, frame),
+            [x1, y0] = M.toPlane([right, bottom], view, frame);
+        const rule = (from, to, zero) => {
+            ctx.strokeStyle = zero ? pal.ruleStrong : pal.rule;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(...from.map((value) => Math.round(value) + 0.5));
+            ctx.lineTo(...to.map((value) => Math.round(value) + 0.5));
+            ctx.stroke();
+        };
+        const lines = (from, to, each) => {
+            for (let i = Math.ceil(from / step); i <= Math.floor(to / step); i++) each(i * step, i === 0);
+        };
+        // The zero lines are drawn last, over the others.
+        for (const zero of [false, true]) {
+            lines(x0, x1, (value, isZero) => {
+                const [x] = M.toScreen([value, 0], view, frame);
+                if (isZero === zero) rule([x, top], [x, bottom], zero);
+            });
+            lines(y0, y1, (value, isZero) => {
+                const [, y] = M.toScreen([0, value], view, frame);
+                if (isZero === zero) rule([left, y], [right, y], zero);
+            });
+        }
+        const name = (value) => M.format(M.snap(value, step));
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+        let free = left;
+        lines(x0, x1, (value) => {
+            const [x] = M.toScreen([value, 0], view, frame),
+                half = ctx.measureText(name(value)).width / 2;
+            if (x - half < free || x + half > right + 10 * u) return;
+            free = x + half + 6 * u;
+            ctx.fillText(name(value), x, bottom + 14 * u);
+        });
+        ctx.textAlign = "right";
+        lines(y0, y1, (value) => {
+            const [, y] = M.toScreen([0, value], view, frame);
+            if (y > top + 6 * u && y < bottom - 4 * u) ctx.fillText(name(value), left - 7 * u, y, left - 9 * u);
+        });
+    }
+
+    function drawArrow([x0, y0], {
+        end: [x, y],
+        colour,
+        thickness
+    }, u) {
+        const length = Math.hypot(x - x0, y - y0);
+        if (length < 1) return;
+        const angle = Math.atan2(y - y0, x - x0),
+            head = Math.min(length, (6 + 2.6 * thickness / u) * u);
+        ctx.strokeStyle = ctx.fillStyle = colour;
+        ctx.lineWidth = thickness;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x - 0.8 * head * Math.cos(angle), y - 0.8 * head * Math.sin(angle));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (const side of [-1, 1]) ctx.lineTo(x - head * Math.cos(angle + side * 0.42), y - head * Math.sin(angle + side * 0.42));
+        ctx.fill();
+    }
+
+    /* Letters are italic and small digits hang below the line, as in the formulas. */
+    function runs(text, u) {
+        if (!/[₁₂]/.test(text)) return [
+            [text, `600 ${14 * u}px ${SANS}`, 0]
+        ];
+        return [...text].map((letter) => /[₁₂]/.test(letter) ? ["12" ["₁₂".indexOf(letter)], `600 ${11 * u}px ${SANS}`, 4 * u] : [letter, `italic 600 ${16 * u}px ${SANS}`, 0]);
+    }
+
+    function drawLabels(labels, obstacles, pal, u) {
+        const wide = ([text, font]) => {
+            ctx.font = font;
+            return ctx.measureText(text).width;
+        };
+        labels.forEach((label) => {
+            label.runs = runs(label.text, u);
+            label.width = label.runs.reduce((sum, run) => sum + wide(run), 0) + 4 * u;
+            label.height = 18 * u;
+            label.last = choices[label.text];
+        });
+        const placed = M.placeLabels(labels, obstacles, frame);
+        choices = {};
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.lineJoin = "round";
+        labels.forEach((label, i) => {
+            choices[label.text] = placed[i].choice;
+            // An outline in the color of the plot keeps the label readable where it crosses a line.
+            for (const outline of [true, false]) {
+                let x = placed[i].left + 2 * u;
+                label.runs.forEach((run) => {
+                    const width = wide(run);
+                    ctx.lineWidth = 5 * u;
+                    ctx.strokeStyle = pal.canvas;
+                    ctx.fillStyle = label.colour;
+                    if (outline) ctx.strokeText(run[0], x, placed[i].y + 5 * u + run[2]);
+                    else ctx.fillText(run[0], x, placed[i].y + 5 * u + run[2]);
+                    x += width;
+                });
+            }
+        });
+        return placed.map(({
+            left,
+            right,
+            top,
+            bottom
+        }, i) => ({
+            text: labels[i].text,
+            left,
+            right,
+            top,
+            bottom
+        }));
+    }
+
+    /* ---------- Moving things ---------- */
+
+    const step = () => M.niceStep(4 * unit() / view.scale);
+    const position = (index) => mode === "pca" ? state.points[index] : state.A.map((row) => row[index]);
+    const nameOf = (index) => `${mode === "pca" ? "Point" : "Column"} ${index + 1}: (${position(index).map(M.format).join(", ")})`;
+
+    function move(index, point) {
+        if (mode === "pca") writePoints(state.points.map((old, i) => i === index ? point : old));
+        else writeMatrix(state.A.map((row, i) => row.map((value, j) => j === index ? point[i] : value)));
+        compute(true);
+        paint();
+    }
+
+    function addPoint(point) {
+        writePoints([...state.points, point]);
+        selected = state.points.length;
+        compute(true);
+        refresh();
+        $("plot-status").textContent = `Added ${nameOf(selected).toLowerCase()}`;
+    }
+
+    function removePoint(index) {
+        if (state.points.length <= 2) {
+            $("status-message").textContent = "PCA needs at least two points.";
+            return;
+        }
+        writePoints(state.points.filter((_, i) => i !== index));
+        selected = null;
+        compute(true);
+        refresh();
+        $("plot-status").textContent = `Removed point ${index + 1}. ${state.points.length} points are left.`;
+    }
+
+    const pixel = (event) => {
+        const box = canvas.getBoundingClientRect();
+        return [event.clientX - box.left, event.clientY - box.top];
+    };
+
+    function handleAt([x, y], reach) {
+        let best = null,
+            least = reach * unit();
+        handles.forEach((handle, i) => {
+            if (!visible(mode === "pca" ? "points" : `column${i + 1}`)) return;
+            const distance = Math.hypot(handle[0] - x, handle[1] - y);
+            if (distance <= least) {
+                least = distance;
+                best = i;
+            }
+        });
+        return best;
+    }
+
+    const inside = ([x, y]) => x >= frame.left && x <= frame.left + frame.width && y >= frame.top && y <= frame.top + frame.height;
+
+    // A finger on a handle drags it. Everywhere else it scrolls the page as usual.
+    canvas.addEventListener("touchstart", (event) => {
+        if (event.touches.length === 1 && handleAt(pixel(event.touches[0]), 26) !== null) event.preventDefault();
+    }, {
+        passive: false
+    });
+
+    canvas.addEventListener("pointerdown", (event) => {
+        if (event.button || drag) return;
+        const point = pixel(event),
+            index = handleAt(point, event.pointerType === "mouse" ? 15 : 26);
+        cancelAnimationFrame(gliding);
+        if (index === null) {
+            press = mode === "pca" && state.points && inside(point) ? {
+                id: event.pointerId,
+                point
+            } : null;
+            selected = null;
+            paint();
+            return;
+        }
+        drag = {
+            id: event.pointerId,
+            index,
+            point,
+            offset: [handles[index][0] - point[0], handles[index][1] - point[1]],
+            moved: false
+        };
+        selected = index;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "grabbing";
+        paint();
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+        const point = pixel(event);
+        if (!drag) {
+            if (event.pointerType !== "mouse") return;
+            const index = handleAt(point, 15);
+            canvas.style.cursor = index !== null ? "grab" : mode === "pca" && inside(point) ? "copy" : "";
+            if (index !== hovered) {
+                hovered = index;
+                paint();
+            }
+            return;
+        }
+        if (event.pointerId !== drag.id) return;
+        if (!drag.moved && Math.hypot(point[0] - drag.point[0], point[1] - drag.point[1]) < 3) return;
+        drag.moved = true;
+        const clamp = (value, from, size) => Math.max(from, Math.min(from + size, value));
+        const target = M.toPlane([
+            clamp(point[0] + drag.offset[0], frame.left, frame.width),
+            clamp(point[1] + drag.offset[1], frame.top, frame.height)
+        ], view, frame).map((value) => M.snap(value, step()));
+        if (target.join() !== position(drag.index).join()) move(drag.index, target);
+    });
+
+    function drop(event) {
+        if (press && event.pointerId === press.id) {
+            const point = pixel(event);
+            if (event.type === "pointerup" && Math.hypot(point[0] - press.point[0], point[1] - press.point[1]) < 6) {
+                addPoint(M.toPlane(point, view, frame).map((value) => M.snap(value, step())));
+            }
+            press = null;
+        }
+        if (!drag || event.pointerId !== drag.id) return;
+        const {
+            index,
+            moved
+        } = drag;
+        drag = null;
+        canvas.style.cursor = event.pointerType === "mouse" ? "grab" : "";
+        // Two quick taps on the same point remove it.
+        const now = performance.now(),
+            again = lastTap && lastTap.index === index && now - lastTap.time < 450;
+        lastTap = moved || again ? null : {
+            index,
+            time: now
+        };
+        if (again && mode === "pca") removePoint(index);
+        else refresh();
+        if (moved) $("plot-status").textContent = nameOf(index);
+    }
+    canvas.addEventListener("pointerup", drop);
+    canvas.addEventListener("pointercancel", drop);
+    canvas.addEventListener("pointerleave", () => {
+        if (hovered === null) return;
+        hovered = null;
+        paint();
+    });
+
+    canvas.addEventListener("focus", () => {
+        if (selected === null && handles.length && canvas.matches(":focus-visible")) selected = 0;
+        paint();
+    });
+    canvas.addEventListener("blur", paint);
+    canvas.addEventListener("keydown", (event) => {
+        if (!handles.length || event.ctrlKey || event.metaKey || event.altKey) return;
+        const turn = {
+            ArrowLeft: [-1, 0],
+            ArrowRight: [1, 0],
+            ArrowUp: [0, 1],
+            ArrowDown: [0, -1]
+        } [event.key];
+        if (turn) {
+            const by = step() * (event.shiftKey ? 5 : 1);
+            selected ??= 0;
+            move(selected, position(selected).map((value, i) => turn[i] ? M.snap(value + turn[i] * by, step()) : value));
+            refresh();
+        } else if (event.key === "Enter") {
+            selected = selected === null ? 0 : (selected + (event.shiftKey ? handles.length - 1 : 1)) % handles.length;
+            paint();
+        } else if ((event.key === "Delete" || event.key === "Backspace") && mode === "pca" && selected !== null) {
+            event.preventDefault();
+            const next = Math.min(selected, state.points.length - 2);
+            removePoint(selected);
+            selected = next;
+            paint();
+            return;
+        } else return;
+        event.preventDefault();
+        $("plot-status").textContent = nameOf(selected);
+    });
+
+    /* ---------- Buttons and fields ---------- */
+
+    function setMode(next) {
+        mode = next;
+        selected = null;
+        view = null;
+        modeButtons.forEach((button) => {
             const active = button.dataset.mode === mode;
             button.classList.toggle("active", active);
             button.setAttribute("aria-pressed", String(active));
         });
-        matrixEditor.classList.toggle("is-hidden", mode === "pca");
-        datasetEditor.classList.toggle("is-hidden", mode !== "pca");
-        matrixPresets.classList.toggle("is-hidden", mode === "pca");
-        dataPresets.classList.toggle("is-hidden", mode !== "pca");
-        inputHeading.textContent = mode === "pca" ? "Your dataset points" : "Your transformation matrix A";
-        inputDescription.textContent = mode === "pca" ?
-            "Each line is one point: x, y. PCA finds the directions in which these points spread out." :
-            "This matrix moves, rotates, stretches, or flips every point in the plane.";
-        visualHeading.textContent = mode === "pca" ? "Your points and their main directions" : "Before and after applying matrix A";
-        visualDescription.textContent = {
-            svd: "Compare the violet unit circle with its image in rose. The longest axis shows the greatest stretch.",
-            pca: "The violet points are centered on their mean. The rose arrow shows the direction of greatest spread.",
-            evd: "Compare the original square in violet with its image in rose. Eigenvectors stay on their original lines."
-        } [mode];
-        const story = {
-            svd: ["Unit circle", "Your matrix A", "Ellipse + stretch axes"],
-            pca: ["Your dataset points", "Center + measure spread", "Principal directions"],
-            evd: ["Unit square", "Your matrix A", "Transformed square"]
-        } [mode];
-        [storyInput.textContent, storyAction.textContent, storyOutput.textContent] = story;
-        document.getElementById("decomposition-formula").textContent = {
-            svd: "A = UΣVᵀ",
-            pca: "C = XᵀX / (n − 1)",
-            evd: "A = VΛV⁻¹"
-        } [mode];
-        setStatus(`${mode.toUpperCase()} mode active.`);
-        runAnalysis();
+        const data = mode === "pca";
+        $("matrix-editor").classList.toggle("is-hidden", data);
+        $("matrix-presets").classList.toggle("is-hidden", data);
+        $("dataset-editor").classList.toggle("is-hidden", !data);
+        $("data-presets").classList.toggle("is-hidden", !data);
+        $("input-heading").textContent = data ? "Your points" : "Your matrix A";
+        $("input-description").innerHTML = data ? "PCA finds the directions in which they spread out most." :
+            "It moves every point of the plane. Its columns are the arrows <i>Ae</i>₁ and <i>Ae</i>₂.";
+        const text = texts[mode];
+        $("visual-heading").textContent = text.visual;
+        $("visual-description").innerHTML = text.hint;
+        ["story-input", "story-action", "story-output"].forEach((id, i) => {
+            $(id).textContent = text.story[i];
+        });
+        $("decomposition-formula").textContent = text.formula;
+        canvas.setAttribute("aria-label", data ? "Plot of the points and their main directions" : "Plot of what the matrix does");
+        compute();
+        refresh("now");
     }
 
-    document.getElementById("run-analysis").addEventListener("click", runAnalysis);
-    document.getElementById("reset-input").addEventListener("click", () => {
-        const preset = currentMode === "pca" ? presets.cloud : presets.stretch;
-        if (preset.matrix) writeMatrix(preset.matrix);
-        if (preset.dataset) datasetInput.value = preset.dataset;
-        runAnalysis();
-    });
+    function later() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            compute();
+            refresh();
+        }, 180);
+    }
 
-    modeButtons.forEach(button => {
-        button.addEventListener("click", () => setMode(button.dataset.mode));
-    });
+    function now(force) {
+        compute();
+        refresh(force);
+    }
 
-    document.querySelectorAll("[data-preset]").forEach(button => {
-        button.addEventListener("click", () => {
-            const preset = presets[button.dataset.preset];
-            if (preset.matrix) writeMatrix(preset.matrix);
-            if (preset.dataset) datasetInput.value = preset.dataset;
-            setMode(preset.mode);
+    modeButtons.forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
+    presetButtons.forEach((button) => button.addEventListener("click", () => {
+        const name = button.dataset.preset;
+        if (matrices[name]) writeMatrix(matrices[name]);
+        else dataset.value = clouds[name];
+        selected = null;
+        now(true);
+    }));
+    $("run-analysis").addEventListener("click", () => now(true));
+    $("reset-input").addEventListener("click", () => {
+        if (mode === "pca") dataset.value = clouds.cloud;
+        else writeMatrix(matrices.stretch);
+        selected = null;
+        now(true);
+    });
+    $("add-point").addEventListener("click", () => {
+        if (!state.points) return;
+        // Next to the middle of the plot, on a free spot.
+        const by = step() * 5,
+            start = view.center.map((value) => M.snap(value, step()));
+        let point = start;
+        for (let i = 1; state.points.some((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) < by); i++) {
+            point = [M.snap(start[0] + by * i * Math.cos(2.4 * i), step()), M.snap(start[1] + by * i * Math.sin(2.4 * i), step())];
+        }
+        addPoint(point);
+    });
+    $("remove-point").addEventListener("click", () => state.points && removePoint(selected ?? state.points.length - 1));
+
+    fields.flat().forEach((field) => {
+        field.addEventListener("input", later);
+        field.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") now(true);
         });
     });
+    dataset.addEventListener("input", later);
 
-    matrixInputs.flat().forEach(input => input.addEventListener("input", scheduleAnalysis));
-    datasetInput.addEventListener("input", scheduleAnalysis);
-    matrixInputs.flat().forEach(input => input.addEventListener("keydown", event => {
-        if (event.key === "Enter") runAnalysis();
-    }));
-
-    let resizeFrame = 0;
-    const resizeVisualization = () => {
-        cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(runAnalysis);
-    };
-    if ("ResizeObserver" in window) {
-        new ResizeObserver(resizeVisualization).observe(canvasContainer);
-    } else {
-        window.addEventListener("resize", resizeVisualization);
-    }
-
-    if (window.ToolShared && window.ToolShared.onThemeChange) window.ToolShared.onThemeChange(resizeVisualization);
-
+    new ResizeObserver(() => refresh("now")).observe(canvas);
+    window.ToolShared.onThemeChange(paint);
+    if (document.fonts) Promise.all([
+        document.fonts.load(`italic 600 16px ${SANS}`, "Aeuv"),
+        document.fonts.load(`italic 600 16px ${SANS}`, "σλ"),
+        document.fonts.ready
+    ]).then(paint, () => {});
     setMode("svd");
 })();

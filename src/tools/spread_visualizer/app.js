@@ -1,195 +1,309 @@
+const {
+    MIN_VALUES,
+    gaussian,
+    summarize,
+    readValues,
+    formatValues,
+    niceStep,
+    roundTo,
+    ticks,
+    valueRange,
+    valueScale,
+    binWidth,
+    histogram,
+    stackDots,
+    distributeLabels,
+    resultDecimals,
+    formatFixed,
+    compareSpread,
+    describePull
+} = window.SpreadMath;
+
+/* `ring` is the dot that is picked when the example opens: its dataset and its place in the list. */
 const DATASETS = {
     "same-center-different-spread": {
         a: [42, 44, 45, 46, 48, 49, 50, 51, 52, 54, 55, 56, 58],
         b: [30, 34, 38, 42, 46, 49, 50, 51, 54, 58, 62, 66, 70],
-        note: "Both groups have similar centers, but B has a much larger standard deviation and wider box plot."
+        axis: "Minutes",
+        ring: ["a", 12],
+        note: "Minutes to work: A by train, B by car. Drag the ringed dot far to the right and see what the median does."
     },
     "same-mean-different-median": {
         a: [35, 42, 45, 47, 49, 50, 51, 53, 55, 58, 65],
         b: [30, 32, 34, 36, 38, 40, 42, 44, 46, 104, 104],
-        note: "These sets can have similar means while the medians sit in very different places."
+        note: "Both means are 50, but half of B lies at 40 or below. Two high values make up for it."
     },
     "outlier-effect": {
         a: [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55],
         b: [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 95],
-        note: "One high outlier pulls the mean and standard deviation upward, while the median and IQR move less."
+        ring: ["b", 10],
+        note: "One high value pulls up the mean and σ of B. The median and the box hardly notice. Drag it back and compare."
     },
     "skewed-vs-symmetric": {
         a: [34, 38, 42, 46, 48, 50, 52, 54, 58, 62, 66],
         b: [30, 33, 35, 36, 38, 40, 42, 47, 55, 68, 86],
-        note: "A symmetric set keeps mean and median close. A right-skewed set pulls the mean to the right."
+        note: "A is symmetric, so mean and median agree. B has a long tail to the right, and the mean moves toward it."
     },
     "same-iqr-different-range": {
         a: [38, 42, 44, 46, 48, 50, 52, 54, 56, 58, 62],
         b: [12, 42, 44, 46, 48, 50, 52, 54, 56, 58, 88],
-        note: "The middle 50% can be almost identical even when the full range is very different."
+        note: "The boxes, which hold the middle half, are the same. The two far values of B show up in the range and in σ."
     }
 };
 
-const SERIES = [{
-        key: "a",
-        label: "Dataset A",
-        color: "#1f4fd1",
-        fill: "rgba(31, 79, 209, 0.16)"
-    },
-    {
-        key: "b",
-        label: "Dataset B",
-        color: "#0f6c4b",
-        fill: "rgba(46, 110, 98, 0.14)"
-    }
-];
+const KEYS = ["a", "b"];
+const OWN_DATA_NOTE = "Drag any dot. Click or tap beside the dots to add a value.";
+const $ = id => document.getElementById(id);
+const nameOf = key => key.toUpperCase();
 
-const SIGMA_MARKERS = [{
-        multiplier: -3,
-        label: "-3σ"
+const state = {
+    values: {
+        a: [],
+        b: []
     },
-    {
-        multiplier: -2,
-        label: "-2σ"
-    },
-    {
-        multiplier: -1,
-        label: "-σ"
-    },
-    {
-        multiplier: 1,
-        label: "+σ"
-    },
-    {
-        multiplier: 2,
-        label: "+2σ"
-    },
-    {
-        multiplier: 3,
-        label: "+3σ"
-    }
-];
-
-const CHART = {
-    left: 92,
-    right: 30,
-    top: 44,
-    plotHeight: 220,
-    spreadTop: 0,
-    spreadRowGap: 19,
-    spreadSeriesGap: 66,
-    boxTop: 330,
-    boxRowGap: 68,
-    boxOffset: 38,
-    dotTop: 560,
-    dotHeight: 84,
-    dotRowGap: 32,
-    dotOffset: 18,
-    bottom: 40,
-    narrow: false
+    axis: "Value",
+    selected: null,
+    hover: null,
+    invite: false,
+    summaries: null,
+    view: null,
+    densityTop: 0,
+    before: null,
+    drag: null,
+    press: null,
+    history: [],
+    lastChange: "",
+    lastChangeAt: 0
 };
 
-let activeMessage = "";
+let COLORS = {};
 
-function mean(values) {
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
+const FONT = '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif';
+
+function withAlpha(color, alpha) {
+    const hex = String(color || "").trim().replace("#", "");
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return color;
+    const value = parseInt(hex, 16);
+    return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
 }
 
-function median(sortedValues) {
-    const midpoint = Math.floor(sortedValues.length / 2);
-    if (sortedValues.length % 2 === 0) {
-        return (sortedValues[midpoint - 1] + sortedValues[midpoint]) / 2;
-    }
-    return sortedValues[midpoint];
-}
-
-function sampleStd(values, avg) {
-    if (values.length < 2) return 0;
-    const variance = values.reduce((sum, value) => sum + Math.pow(value - avg, 2), 0) / (values.length - 1);
-    return Math.sqrt(variance);
-}
-
-function gaussian(x, avg, std) {
-    if (std <= 0) return 0;
-    return (1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - avg) / std, 2));
-}
-
-function quantile(sortedValues, p) {
-    if (sortedValues.length === 1) return sortedValues[0];
-    const index = (sortedValues.length - 1) * p;
-    const lower = Math.floor(index);
-    const upper = Math.ceil(index);
-    const weight = index - lower;
-    return sortedValues[lower] * (1 - weight) + sortedValues[upper] * weight;
-}
-
-function summarize(values) {
-    const sorted = values.slice().sort((a, b) => a - b);
-    const avg = mean(sorted);
-    const std = sampleStd(sorted, avg);
-    const q1 = quantile(sorted, 0.25);
-    const med = quantile(sorted, 0.5);
-    const q3 = quantile(sorted, 0.75);
-    const iqr = q3 - q1;
-    const lowFence = q1 - 1.5 * iqr;
-    const highFence = q3 + 1.5 * iqr;
-    const nonOutliers = sorted.filter(value => value >= lowFence && value <= highFence);
-
-    return {
-        values,
-        sorted,
-        n: sorted.length,
-        min: sorted[0],
-        max: sorted[sorted.length - 1],
-        mean: avg,
-        std,
-        q1,
-        median: med,
-        q3,
-        iqr,
-        lowFence,
-        highFence,
-        lowerWhisker: nonOutliers.length ? nonOutliers[0] : sorted[0],
-        upperWhisker: nonOutliers.length ? nonOutliers[nonOutliers.length - 1] : sorted[sorted.length - 1],
-        outliers: sorted.filter(value => value < lowFence || value > highFence)
-    };
-}
-
-function visibleSeries() {
-    return SERIES.filter(series => {
-        const checkbox = document.getElementById(`show-dataset-${series.key}`);
-        return !checkbox || checkbox.checked;
+function refreshTheme() {
+    const palette = window.ToolShared.palette();
+    const series = color => ({
+        solid: color,
+        bar: withAlpha(color, palette.isDark ? 0.26 : 0.2),
+        box: withAlpha(color, palette.isDark ? 0.24 : 0.17),
+        band: [0.22, 0.13, 0.075].map(alpha => withAlpha(color, alpha * (palette.isDark ? 1.15 : 1)))
     });
-}
-
-function parseValues(raw) {
-    return raw
-        .split(/[\s,;]+/)
-        .map(value => value.trim())
-        .filter(Boolean)
-        .map(Number);
-}
-
-function formatValues(values) {
-    return values.join(", ");
-}
-
-function formatNumber(value) {
-    if (!Number.isFinite(value)) return "-";
-    return Math.abs(value) >= 100 ? value.toFixed(1) : value.toFixed(2);
-}
-
-function formatOutliers(values) {
-    if (!values.length) return "None";
-    return values.map(formatNumber).join(", ");
-}
-
-function randomNormal() {
-    const u1 = Math.max(Math.random(), Number.EPSILON);
-    const u2 = Math.random();
-    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    COLORS = {
+        canvas: palette.canvas,
+        ink: palette.ink,
+        text: palette.ink2,
+        muted: palette.ink3,
+        axis: palette.ruleStrong,
+        frame: palette.rule,
+        grid: palette.grid,
+        a: series(palette.gold),
+        b: series(palette.verdigris)
+    };
 }
 
 function clampNumber(value, min, max, fallback) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return fallback;
     return Math.min(max, Math.max(min, parsed));
+}
+
+function plainNumber(value) {
+    return String(Number(value.toPrecision(7))).replace("-", "\u2212");
+}
+
+/* Data that comes from outside the chart: an example, the generator, a text box, undo */
+
+function setData(values, {
+    axis = "Value",
+    selected = null,
+    preset = "custom",
+    note = OWN_DATA_NOTE,
+    keepText = null
+} = {}) {
+    KEYS.forEach(key => {
+        state.values[key] = values[key].slice();
+        if (key !== keepText) writeBox(key);
+    });
+    state.axis = axis;
+    state.selected = selected;
+    state.hover = null;
+    state.before = null;
+    state.view = null;
+    $("preset-select").value = preset;
+    $("plot-note").textContent = note;
+    update();
+}
+
+function applyPreset(key) {
+    const preset = DATASETS[key];
+    if (!preset) return;
+    setData(preset, {
+        axis: preset.axis,
+        selected: preset.ring ? {
+            key: preset.ring[0],
+            index: preset.ring[1]
+        } : null,
+        preset: key,
+        note: preset.note
+    });
+}
+
+/* The box shows the data again, so an old mistake in it is gone. */
+function writeBox(key) {
+    clearTimeout(readTimers[key]);
+    $(`dataset-${key}`).value = formatValues(state.values[key]);
+    showMessage(key, "");
+}
+
+function showMessage(key, error) {
+    const box = $(`dataset-${key}`);
+    const message = $(`message-${key}`);
+    message.classList.toggle("error", Boolean(error));
+    if (error) {
+        box.setAttribute("aria-invalid", "true");
+        message.textContent = `${error} The chart keeps the last good data.`;
+    } else {
+        box.removeAttribute("aria-invalid");
+        message.textContent = `${state.values[key].length} values`;
+    }
+}
+
+const readTimers = {};
+
+function readBox(key) {
+    clearTimeout(readTimers[key]);
+    const {
+        values,
+        error
+    } = readValues($(`dataset-${key}`).value);
+    // A half-typed number is not a mistake yet, so an error waits until the typing stops.
+    if (error) {
+        readTimers[key] = setTimeout(() => showMessage(key, error), 600);
+        return;
+    }
+    remember("text");
+    state.values[key] = values;
+    showMessage(key, "");
+    state.selected = null;
+    state.before = null;
+    state.hover = null;
+    state.view = null;
+    state.axis = "Value";
+    $("preset-select").value = "custom";
+    $("plot-note").textContent = OWN_DATA_NOTE;
+    update();
+}
+
+/* Undo */
+
+function snapshot() {
+    return {
+        values: {
+            a: state.values.a.slice(),
+            b: state.values.b.slice()
+        },
+        axis: state.axis,
+        selected: state.selected && {
+            ...state.selected
+        },
+        preset: $("preset-select").value,
+        note: $("plot-note").textContent
+    };
+}
+
+/* Typing and arrow keys come in bursts, and one undo takes back the whole burst. */
+function remember(kind, saved = snapshot()) {
+    const now = Date.now();
+    const sameBurst = ["text", "key"].includes(kind) && kind === state.lastChange && now - state.lastChangeAt < 1200;
+    state.lastChange = kind;
+    state.lastChangeAt = now;
+    if (sameBurst || !saved.values.a.length) return;
+    state.history.push(saved);
+    if (state.history.length > 100) state.history.shift();
+    $("undo").disabled = false;
+}
+
+function undo() {
+    const saved = state.history.pop();
+    if (!saved) return;
+    state.lastChange = "";
+    $("undo").disabled = state.history.length === 0;
+    setData(saved.values, saved);
+}
+
+/* Changes made on the chart */
+
+function chartChanged(key, refit) {
+    if ($("preset-select").value !== "custom") {
+        $("preset-select").value = "custom";
+        $("plot-note").textContent = OWN_DATA_NOTE;
+    }
+    state.invite = false;
+    writeBox(key);
+    update({
+        refit
+    });
+}
+
+function rememberResult(key) {
+    state.before = {
+        key,
+        summary: state.summaries[key]
+    };
+}
+
+function moveValue({
+    key,
+    index
+}, value, refit) {
+    state.values[key][index] = value;
+    chartChanged(key, refit);
+}
+
+function addValue(key, value) {
+    remember("add");
+    rememberResult(key);
+    state.values[key].push(value);
+    state.selected = {
+        key,
+        index: state.values[key].length - 1
+    };
+    chartChanged(key, true);
+}
+
+function removeSelected() {
+    const {
+        selected
+    } = state;
+    if (!selected || state.values[selected.key].length <= MIN_VALUES) return;
+    remember("remove");
+    rememberResult(selected.key);
+    state.values[selected.key].splice(selected.index, 1);
+    state.selected = null;
+    state.hover = null;
+    chartChanged(selected.key, true);
+}
+
+function valueStep(parts) {
+    const {
+        range
+    } = state.view;
+    return niceStep((range.focusMax - range.focusMin) / parts);
+}
+
+/* Generator */
+
+function randomNormal() {
+    const u1 = Math.max(Math.random(), Number.EPSILON);
+    const u2 = Math.random();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
 function generateDataset(shape, count, center, spread, outlierCount) {
@@ -227,934 +341,1169 @@ function generateDataset(shape, count, center, spread, outlierCount) {
 }
 
 function generateFromControls() {
-    const target = document.getElementById("generate-target").value;
-    const shape = document.getElementById("generate-shape").value;
-    const count = Math.round(clampNumber(document.getElementById("generate-count").value, 3, 80, 15));
-    const center = clampNumber(document.getElementById("generate-center").value, -200, 200, 50);
-    const spread = clampNumber(document.getElementById("generate-spread").value, 1, 80, 10);
-    const outliers = Math.round(clampNumber(document.getElementById("generate-outliers").value, 0, 6, 1));
-    const values = generateDataset(shape, count, center, spread, outliers);
-    const textarea = document.getElementById(`dataset-${target}`);
-
-    textarea.value = formatValues(values);
-    document.getElementById(`show-dataset-${target}`).checked = true;
-    document.getElementById("preset-select").value = "custom";
-    activeMessage = `Generated ${shape.replace("-", " ")} values for Dataset ${target.toUpperCase()}.`;
-    draw();
-}
-
-function configureChart(width, activeCount, showIqr, showStd, showPoints) {
-    const narrow = width < 560;
-    const showSpread = showIqr || showStd;
-    const top = narrow ? 38 : 44;
-    const plotHeight = narrow ? 168 : 190;
-    const left = narrow ? 58 : 92;
-    const right = narrow ? 14 : 30;
-    const distributionBottom = top + plotHeight;
-    const spreadTop = distributionBottom + (narrow ? 72 : 68);
-    const spreadRows = showStd ? (showIqr ? 2 : 1) : (showIqr ? 1 : 0);
-    const spreadRowGap = narrow ? 18 : 19;
-    const spreadSeriesGap = spreadRows * spreadRowGap + (narrow ? 26 : 28);
-    const spreadHeight = showSpread ? 22 + activeCount * spreadSeriesGap : 0;
-    const boxTop = showSpread ? spreadTop + spreadHeight + (narrow ? 22 : 28) : distributionBottom + (narrow ? 84 : 92);
-    const boxRowGap = narrow ? 60 : 68;
-    const boxOffset = narrow ? 34 : 38;
-    const boxSectionHeight = 42 + activeCount * boxRowGap;
-    const dotTop = boxTop + boxSectionHeight + (narrow ? 34 : 42);
-    const dotRowGap = narrow ? 28 : 32;
-    const dotOffset = narrow ? 18 : 18;
-    const dotHeight = showPoints ? 16 + activeCount * dotRowGap : 0;
-    const bottom = narrow ? 28 : 34;
-    const height = showPoints ? dotTop + dotHeight + bottom : boxTop + boxSectionHeight + bottom;
-
-    Object.assign(CHART, {
-        left,
-        right,
-        top,
-        plotHeight,
-        spreadTop,
-        spreadRowGap,
-        spreadSeriesGap,
-        boxTop,
-        boxRowGap,
-        boxOffset,
-        dotTop,
-        dotHeight,
-        dotRowGap,
-        dotOffset,
-        bottom,
-        narrow
+    const field = (name, min, max, fallback) => clampNumber($(`generate-${name}`).value, min, max, fallback);
+    const key = $("generate-target").value;
+    const shape = $("generate-shape");
+    const values = {
+        ...state.values,
+        [key]: generateDataset(
+            shape.value,
+            Math.round(field("count", 3, 80, 15)),
+            field("center", -200, 200, 50),
+            field("spread", 1, 80, 10),
+            Math.round(field("outliers", 0, 6, 1))
+        )
+    };
+    remember("generate");
+    $(`show-dataset-${key}`).checked = true;
+    setData(values, {
+        note: `Random values for ${nameOf(key)}, shape: ${shape.selectedOptions[0].textContent.toLowerCase()}. Generate again for new ones.`
     });
-
-    return Math.ceil(height);
 }
 
-function resizeCanvas(activeCount, showIqr, showStd, showPoints) {
-    const canvas = document.getElementById("canvas");
-    const container = canvas.parentElement;
-    // The drawing is laid out about 1000 px wide and grows with the panel, text included.
-    const zoom = Math.max(1, Math.min(1.6, container.clientWidth / 1060));
-    const width = Math.max(320, container.clientWidth) / zoom;
-    const height = configureChart(width, activeCount, showIqr, showStd, showPoints);
+/* The view: which part of the number line the chart shows */
+
+function shownKeys() {
+    return KEYS.filter(key => $(`show-dataset-${key}`).checked);
+}
+
+function fittedView() {
+    const keys = shownKeys();
+    const summaries = (keys.length ? keys : KEYS).map(key => state.summaries[key]);
+    const range = valueRange(summaries);
+    return {
+        range,
+        bin: binWidth(summaries, range)
+    };
+}
+
+/* The axis stays as it is while the data still fits well, so a small move does not shake the picture. */
+function neededView() {
+    const {
+        range
+    } = state.view;
+    const fitted = fittedView();
+    const span = range.max - range.min;
+    const values = (shownKeys().length ? shownKeys() : KEYS).flatMap(key => state.values[key]);
+    const fits = Math.min(...values) >= range.min + span * 0.04 && Math.max(...values) <= range.max - span * 0.04;
+    const loose = fitted.range.max - fitted.range.min < span * 0.6;
+    return fits && !loose && !range.compressed && !fitted.range.compressed ? {
+        range,
+        bin: fitted.bin
+    } : fitted;
+}
+
+let viewFrame = 0;
+
+function moveView(target) {
+    cancelAnimationFrame(viewFrame);
+    const from = state.view.range;
+    const to = target.range;
+    const still = from.min === to.min && from.max === to.max;
+    if (still || from.compressed || to.compressed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        state.view = target;
+        return;
+    }
+    const started = performance.now();
+    const step = now => {
+        const t = Math.min(1, Math.max(0, (now - started) / 180));
+        const eased = t * (2 - t);
+        const min = from.min + (to.min - from.min) * eased;
+        const max = from.max + (to.max - from.max) * eased;
+        state.view = t === 1 ? target : {
+            range: {
+                min,
+                max,
+                focusMin: min,
+                focusMax: max,
+                compressed: false
+            },
+            bin: target.bin
+        };
+        paint();
+        if (t < 1) viewFrame = requestAnimationFrame(step);
+    };
+    viewFrame = requestAnimationFrame(step);
+}
+
+/* The height of the density axis only grows while a dot is held, so that a curve visibly gets flatter. */
+function fitDensity(refit) {
+    const tallest = Math.max(...KEYS.filter(key => shownKeys().includes(key)).flatMap(key => {
+        const summary = state.summaries[key];
+        return [
+            ...histogram(summary.values, state.view.bin).map(bar => bar.density),
+            $("show-normal").checked ? gaussian(summary.mean, summary.mean, summary.std) : 0
+        ];
+    }), 0) * 1.08;
+    if (tallest > state.densityTop || (refit && tallest < state.densityTop * 0.75)) state.densityTop = tallest;
+}
+
+function update({
+    refit = true
+} = {}) {
+    state.summaries = {
+        a: summarize(state.values.a),
+        b: summarize(state.values.b)
+    };
+    if (!state.view) {
+        cancelAnimationFrame(viewFrame);
+        state.view = fittedView();
+        state.densityTop = 0;
+    } else if (refit) {
+        moveView(neededView());
+    }
+    fitDensity(refit);
+    render();
+    announceSoon();
+}
+
+let renderFrame = 0;
+
+function render() {
+    if (renderFrame) return;
+    renderFrame = requestAnimationFrame(() => {
+        renderFrame = 0;
+        paint();
+        renderResult();
+        renderPointBar();
+        renderStats();
+    });
+}
+
+/* A screen reader hears the result once, when the hand rests. */
+let announceTimer;
+
+function announceSoon() {
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => {
+        const {
+            selected,
+            before
+        } = state;
+        const key = selected?.key ?? before?.key;
+        if (!key || (!before && !keysInUse())) return;
+        const summary = state.summaries[key];
+        const decimals = resultDecimals(Object.values(state.summaries));
+        const dot = selected ? `${nameOf(key)}: ${plainNumber(state.values[key][selected.index])}. ` : `${nameOf(key)}: `;
+        $("live-status").textContent = `${dot}Mean ${formatFixed(summary.mean, decimals)}, median ${formatFixed(summary.median, decimals)}, standard deviation ${formatFixed(summary.std, decimals)}.`;
+    }, 280);
+}
+
+/* Drawing */
+
+function surface(id) {
+    const canvas = $(id);
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
     const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = Math.floor(width * zoom * dpr);
-    canvas.height = Math.floor(height * zoom * dpr);
-    canvas.style.width = `${width * zoom}px`;
-    canvas.style.height = `${height * zoom}px`;
-
+    const pixelWidth = Math.round(width * dpr);
+    const pixelHeight = Math.round(height * dpr);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+    }
     const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
+    ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+    ctx.fillStyle = COLORS.canvas;
+    ctx.fillRect(0, 0, width, height);
+    const thin = Math.max(1, Math.round(dpr)) / dpr;
+    const shift = Math.round(thin * dpr) % 2 ? 0.5 : 0;
     return {
+        ctx,
         width,
-        height
+        height,
+        // Text and dots grow with the chart, but slower than the chart does.
+        unit: Math.max(0.93, Math.min(1.4, Math.sqrt(width / 900))),
+        thin,
+        // Puts a thin line on whole screen pixels, so that it stays sharp.
+        sharp: value => (Math.round(value * dpr - shift) + shift) / dpr
     };
 }
 
-let THEME = {};
-
-const CHART_FONT_SANS = '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif';
-const CHART_FONT_MONO = '"IBM Plex Mono", ui-monospace, Menlo, monospace';
-
-function withAlpha(color, alpha) {
-    const hex = String(color || "").trim().replace("#", "");
-    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return color;
-    const value = parseInt(hex, 16);
-    return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+function setFont(chart, size = 13, weight = 400) {
+    chart.ctx.font = `${weight} ${size * chart.unit}px ${FONT}`;
 }
 
-function refreshTheme() {
-    const palette = window.ToolShared && typeof window.ToolShared.palette === "function" ?
-        window.ToolShared.palette() : {};
-    const pick = (key, fallback) => palette[key] || fallback;
-    const isDark = Boolean(palette.isDark);
-    const seriesColors = {
-        a: pick("gold", "#1f4fd1"),
-        b: pick("verdigris", "#0f6c4b")
-    };
-
-    SERIES.forEach(series => {
-        series.color = seriesColors[series.key];
-        series.fill = withAlpha(series.color, isDark ? 0.2 : 0.16);
-    });
-
-    THEME = {
-        canvas: pick("canvas", "#ffffff"),
-        frame: pick("rule", "#dce1e8"),
-        axis: pick("ruleStrong", "#9aa6b5"),
-        grid: pick("grid", "rgba(14, 18, 24, 0.08)"),
-        text: pick("ink2", "#3a4452"),
-        muted: pick("ink3", "#5b6676"),
-        guide: withAlpha(pick("ink3", "#5b6676"), 0.4),
-        ink: pick("ink", "#0e1218")
-    };
-}
-
-function draw() {
-    refreshTheme();
-    const canvas = document.getElementById("canvas");
-    const valuesA = parseValues(document.getElementById("dataset-a").value);
-    const valuesB = parseValues(document.getElementById("dataset-b").value);
-    const message = document.getElementById("input-message");
-    const activeSeries = visibleSeries();
-    const showIqr = document.getElementById("show-iqr").checked;
-    const showStd = document.getElementById("show-std").checked;
-    const showPoints = document.getElementById("show-points").checked;
-    const dimensions = resizeCanvas(Math.max(1, activeSeries.length), showIqr, showStd, showPoints);
-    const ctx = canvas.getContext("2d");
-    const activeValues = {
-        a: valuesA,
-        b: valuesB
-    };
-
-    ctx.clearRect(0, 0, dimensions.width, dimensions.height);
-
-    document.getElementById("dataset-a").removeAttribute("aria-invalid");
-    document.getElementById("dataset-b").removeAttribute("aria-invalid");
-    if (activeSeries.length === 0) {
-        message.textContent = "Choose at least one dataset to display.";
-        message.classList.add("error");
-        drawMessage(ctx, dimensions, "Choose at least one dataset to display.");
-        renderStats({});
-        renderLegend([], false, false, false);
-        return;
-    }
-
-    const invalidSeries = activeSeries.find(series =>
-        activeValues[series.key].length < 2 || !activeValues[series.key].every(Number.isFinite));
-    if (invalidSeries) {
-        document.getElementById("dataset-" + invalidSeries.key).setAttribute("aria-invalid", "true");
-        message.textContent = `${invalidSeries.label} needs at least two values. Use only finite numbers.`;
-        message.classList.add("error");
-        drawMessage(ctx, dimensions, "Check the dataset values.");
-        renderStats({});
-        renderLegend([], false, false, false);
-        return;
-    }
-
-    const summaries = {
-        a: activeSeries.some(series => series.key === "a") ? summarize(valuesA) : null,
-        b: activeSeries.some(series => series.key === "b") ? summarize(valuesB) : null
-    };
-
-    message.textContent = currentPresetNote();
-    message.classList.remove("error");
-    drawVisualization(ctx, dimensions, summaries, activeSeries);
-    renderStats(summaries, activeSeries);
-}
-
-function drawVisualization(ctx, dimensions, summaries, activeSeries) {
-    const showNormal = document.getElementById("show-normal").checked;
-    const showPoints = document.getElementById("show-points").checked;
-    const showIqr = document.getElementById("show-iqr").checked;
-    const showStd = document.getElementById("show-std").checked;
-    const xScale = createXScale(dimensions, summaries, activeSeries);
-    const x = value => clampToPlot(mapX(xScale, value), xScale);
-    const densityMax = Math.max(
-        ...activeSeries.map(series => histogram(summaries[series.key].values, xScale).maxDensity),
-        ...activeSeries.map(series => summaries[series.key].std > 0 ? gaussian(summaries[series.key].mean, summaries[series.key].mean, summaries[series.key].std) : 0)
-    ) * 1.2 || 1;
-    const y = density => CHART.top + CHART.plotHeight - (density / densityMax) * CHART.plotHeight;
-
-    drawBackground(ctx, dimensions);
-    drawAxes(ctx, dimensions, xScale, densityMax, x);
-    drawSectionLabel(ctx, CHART.narrow ? "Distribution" : "Distribution with mean and median markers", CHART.left, CHART.top - 16);
-
-    activeSeries.forEach(series => {
-        const summary = summaries[series.key];
-        const hist = histogram(summary.values, xScale);
-        drawHistogram(ctx, hist, series, x, y, CHART.top + CHART.plotHeight);
-        if (showNormal && summary.std > 0) drawNormalCurve(ctx, summary, series, xScale, x, y);
-        drawVerticalMarker(ctx, x(summary.mean), CHART.top, CHART.top + CHART.plotHeight, series.color, false);
-        drawVerticalMarker(ctx, x(summary.median), CHART.top, CHART.top + CHART.plotHeight, THEME.ink, true);
-    });
-
-    if (showIqr || showStd) drawSpreadArrows(ctx, dimensions, summaries, x, activeSeries, showIqr, showStd);
-    drawBoxPlotArea(ctx, dimensions, summaries, x, activeSeries);
-    if (showPoints) drawDotPlotArea(ctx, dimensions, summaries, x, activeSeries);
-    renderLegend(activeSeries, showStd, showIqr, showNormal);
-}
-
-function createXScale(dimensions, summaries, activeSeries) {
-    const fullValues = [];
-    const focusValues = [];
-
-    activeSeries.forEach(series => {
-        const summary = summaries[series.key];
-        const nonOutliers = summary.sorted.filter(value => value >= summary.lowFence && value <= summary.highFence);
-
-        fullValues.push(...summary.values);
-        focusValues.push(
-            ...(nonOutliers.length ? nonOutliers : summary.sorted),
-            summary.mean,
-            summary.median,
-            summary.q1,
-            summary.q3,
-            summary.lowerWhisker,
-            summary.upperWhisker
-        );
-    });
-
-    const rawMin = Math.min(...fullValues);
-    const rawMax = Math.max(...fullValues);
-    const rawSpread = Math.max(rawMax - rawMin, 1);
-    const min = rawMin - rawSpread * 0.06;
-    const max = rawMax + rawSpread * 0.06;
-
-    let focusMin = Math.min(...focusValues);
-    let focusMax = Math.max(...focusValues);
-    const focusSpread = Math.max(focusMax - focusMin, rawSpread * 0.05, 1);
-    const focusPadding = focusSpread * 0.22;
-    focusMin = Math.max(min, focusMin - focusPadding);
-    focusMax = Math.min(max, focusMax + focusPadding);
-
-    const paddedFocusSpread = Math.max(focusMax - focusMin, 1);
-    const hasLeftTail = min < focusMin;
-    const hasRightTail = max > focusMax;
-    const compressed = rawSpread / paddedFocusSpread > 3.8 && (hasLeftTail || hasRightTail);
-    const plotLeft = CHART.left;
-    const plotRight = dimensions.width - CHART.right;
-    const plotWidth = Math.max(plotRight - plotLeft, 1);
-    const tailRatio = CHART.narrow ? 0.17 : 0.15;
-    const leftTailWidth = compressed && hasLeftTail ? plotWidth * tailRatio : 0;
-    const rightTailWidth = compressed && hasRightTail ? plotWidth * tailRatio : 0;
-
-    return {
-        min,
-        max,
-        focusMin,
-        focusMax,
-        compressed,
-        plotLeft,
-        plotRight,
-        plotWidth,
-        leftTailWidth,
-        rightTailWidth,
-        focusLeft: plotLeft + leftTailWidth,
-        focusRight: plotRight - rightTailWidth
-    };
-}
-
-function mapX(scale, value) {
-    if (!scale.compressed) {
-        return scale.plotLeft + ((value - scale.min) / (scale.max - scale.min)) * scale.plotWidth;
-    }
-
-    if (value < scale.focusMin && scale.leftTailWidth > 0) {
-        const tailSpan = Math.max(scale.focusMin - scale.min, 1);
-        return scale.plotLeft + ((value - scale.min) / tailSpan) * scale.leftTailWidth;
-    }
-
-    if (value > scale.focusMax && scale.rightTailWidth > 0) {
-        const tailSpan = Math.max(scale.max - scale.focusMax, 1);
-        return scale.focusRight + ((value - scale.focusMax) / tailSpan) * scale.rightTailWidth;
-    }
-
-    const focusSpan = Math.max(scale.focusMax - scale.focusMin, 1);
-    return scale.focusLeft + ((value - scale.focusMin) / focusSpan) * (scale.focusRight - scale.focusLeft);
-}
-
-function clampToPlot(px, scale) {
-    return Math.max(scale.plotLeft, Math.min(scale.plotRight, px));
-}
-
-function drawBackground(ctx, dimensions) {
-    ctx.fillStyle = THEME.canvas;
-    ctx.fillRect(0, 0, dimensions.width, dimensions.height);
-}
-
-function drawAxes(ctx, dimensions, xScale, densityMax, x) {
-    const axisColor = THEME.axis;
-    const gridColor = THEME.grid;
-    const textColor = THEME.text;
-    const bottom = CHART.top + CHART.plotHeight;
-    const plotRight = dimensions.width - CHART.right;
-    const xTicks = axisTicks(xScale);
-    const yTicks = densityTicks(densityMax, CHART.narrow ? 3 : 4);
-    const yAt = density => CHART.top + CHART.plotHeight * (1 - density / densityMax);
-    const gridBottom = dimensions.height - CHART.bottom;
-
-    ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1;
-    xTicks.forEach(tick => {
-        const px = x(tick.value);
-        ctx.beginPath();
-        ctx.moveTo(px, CHART.top);
-        ctx.lineTo(px, gridBottom);
-        ctx.stroke();
-    });
-
-    yTicks.forEach(tick => {
-        const py = yAt(tick.value);
-        ctx.beginPath();
-        ctx.moveTo(CHART.left, py);
-        ctx.lineTo(plotRight, py);
-        ctx.stroke();
-    });
-
-    ctx.strokeStyle = axisColor;
+function line(chart, x1, y1, x2, y2) {
+    const {
+        ctx
+    } = chart;
     ctx.beginPath();
-    ctx.moveTo(CHART.left, bottom);
-    ctx.lineTo(plotRight, bottom);
-    ctx.moveTo(CHART.left, CHART.top);
-    ctx.lineTo(CHART.left, bottom);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
+}
 
-    ctx.fillStyle = textColor;
-    ctx.font = `12px ${CHART_FONT_MONO}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    xTicks.forEach(tick => {
-        ctx.fillText(formatTick(tick.value), x(tick.value), bottom + 9);
-    });
+function thinLine(chart, x1, y1, x2, y2) {
+    chart.ctx.lineWidth = chart.thin;
+    if (x1 === x2) line(chart, chart.sharp(x1), y1, chart.sharp(x1), y2);
+    else line(chart, x1, chart.sharp(y1), x2, chart.sharp(y1));
+}
 
-    if (xScale.compressed) drawAxisBreaks(ctx, xScale, bottom);
+function dot(chart, x, y, radius, fill, edge = COLORS.canvas) {
+    const {
+        ctx
+    } = chart;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 1.25 * chart.unit;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+}
 
+function ring(chart, x, y, radius, color, width = 1.75) {
+    const {
+        ctx
+    } = chart;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.lineWidth = width * chart.unit;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+}
+
+/* Text with an edge in the colour of the background, so that lines do not cut through it. */
+function edgedText(chart, text, x, y, color) {
+    const {
+        ctx
+    } = chart;
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 4 * chart.unit;
+    ctx.strokeStyle = COLORS.canvas;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+}
+
+let plot = null;
+
+/* From top to bottom: the bars and curves, then one lane per dataset with its dots and its box plot. */
+function layout(chart, keys) {
+    const {
+        width,
+        height,
+        unit
+    } = chart;
+    const top = 34 * unit;
+    const bottom = height - 28 * unit;
+    const room = bottom - top;
+    const lanes = Math.max(1, keys.length);
+    const lane = Math.min(150 * unit, room * (lanes === 1 ? 0.4 : 0.6) / lanes);
+    const barsBottom = bottom - lane * lanes;
+    // Lane heights are given for a lane of 100.
+    const part = lane / 100;
+    return {
+        top,
+        bottom,
+        barsBottom,
+        left: 62 * unit,
+        right: width - 24 * unit,
+        lanes: keys.map((key, index) => {
+            const start = barsBottom + index * lane;
+            return {
+                key,
+                top: start,
+                bottom: start + lane,
+                labels: start + 15 * part,
+                dotsTop: start + 18 * part,
+                dotsBase: start + 49 * part,
+                boxTop: start + 62 * part,
+                boxHeight: 17 * part,
+                names: start + 92 * part
+            };
+        })
+    };
+}
+
+function paint() {
+    if (!state.summaries) return;
+    const chart = surface("canvas");
+    if (!chart.width) return;
+    const {
+        ctx,
+        unit
+    } = chart;
+    const keys = shownKeys();
+    const area = layout(chart, keys);
+    if (!keys.length) {
+        plot = null;
+        setFont(chart, 14);
+        ctx.fillStyle = COLORS.text;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Both datasets are hidden. Switch one on below.", chart.width / 2, chart.height / 2);
+        return;
+    }
+    const {
+        range,
+        bin
+    } = state.view;
+    setFont(chart, 13, 600);
+    const nameWidth = ctx.measureText(state.axis).width;
+    setFont(chart);
+    const densityTicks = ticks(0, state.densityTop, Math.max(3, Math.min(6, (area.barsBottom - area.top) / (24 * unit))));
+    densityTicks[0].label = "0";
+    const widest = Math.max(...densityTicks.map(tick => ctx.measureText(tick.label).width), nameWidth + 9 * unit);
+    area.left = Math.max(44 * unit, Math.ceil((widest + 24 * unit) / 8) * 8);
+    const scale = valueScale(range, area.left, area.right);
+    plot = {
+        ...area,
+        scale,
+        dots: []
+    };
+    const x = scale.pixel;
+    const y = density => area.barsBottom - density / state.densityTop * (area.barsBottom - area.top);
+
+    paintAxes(chart, area, scale, densityTicks, y);
+    keys.forEach(key => paintBars(chart, histogram(state.values[key], bin), key, x, y, area));
+    if ($("show-normal").checked) keys.forEach(key => paintCurve(chart, key, scale, y, area));
+    area.lanes.forEach(lane => paintLane(chart, lane, x, area));
+    if ($("show-points").checked) paintNamedDot(chart, area);
+}
+
+function paintAxes(chart, area, scale, densityTicks, y) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const x = scale.pixel;
+    ctx.strokeStyle = COLORS.grid;
+    const valueTicks = axisTicks(chart, scale, area);
+    valueTicks.forEach(tick => thinLine(chart, x(tick.value), area.top, x(tick.value), area.bottom));
+    densityTicks.forEach(tick => thinLine(chart, area.left, y(tick.value), area.right, y(tick.value)));
+    ctx.strokeStyle = COLORS.axis;
+    thinLine(chart, area.left, area.top, area.left, area.barsBottom);
+    thinLine(chart, area.left, area.bottom, area.right, area.bottom);
+    ctx.strokeStyle = COLORS.frame;
+    area.lanes.forEach(lane => thinLine(chart, 0, lane.top, chart.width, lane.top));
+    ctx.strokeStyle = COLORS.axis;
+    thinLine(chart, area.left, area.barsBottom, area.right, area.barsBottom);
+
+    ctx.fillStyle = COLORS.text;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    yTicks.forEach(tick => ctx.fillText(tick.label, CHART.left - 8, yAt(tick.value)));
-
-    if (!CHART.narrow) {
-        ctx.save();
-        ctx.translate(18, CHART.top + CHART.plotHeight / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = "center";
-        ctx.fillText("Relative frequency / density", 0, 0);
-        ctx.restore();
-    }
+    densityTicks.forEach(tick => ctx.fillText(tick.label, area.left - 9 * unit, y(tick.value)));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    valueTicks.forEach(tick => ctx.fillText(tick.label, x(tick.value), area.bottom + 19 * unit));
+    setFont(chart, 13, 600);
+    ctx.fillStyle = COLORS.ink;
+    ctx.textAlign = "left";
+    ctx.fillText("Density", 14 * unit, 20 * unit);
+    ctx.fillText(state.axis, 14 * unit, area.bottom + 19 * unit);
+    setFont(chart);
+    scale.breaks.forEach(px => {
+        [area.barsBottom, area.bottom].forEach(line => paintBreak(chart, px, line));
+    });
 }
 
-function axisTicks(xScale) {
-    const targetCount = CHART.narrow ? 4 : 7;
-    const min = xScale.compressed ? xScale.focusMin : xScale.min;
-    const max = xScale.compressed ? xScale.focusMax : xScale.max;
-    const tickStep = niceStep((max - min) / targetCount);
-    const ticks = [];
-
-    for (let value = Math.ceil(min / tickStep) * tickStep; value <= max; value += tickStep) {
-        ticks.push({
-            value
-        });
-    }
-
-    if (xScale.compressed) {
-        const endpoints = [xScale.min, xScale.max]
-            .filter(value => value < xScale.focusMin || value > xScale.focusMax)
-            .map(value => ({
-                value
-            }));
-        return endpoints.concat(ticks).filter((tick, index, allTicks) => {
-            const px = mapX(xScale, tick.value);
-            return allTicks.findIndex(other => Math.abs(mapX(xScale, other.value) - px) < 28) === index;
-        });
-    }
-
-    return ticks;
+/* Two slanted strokes: the scale changes here. */
+function paintBreak(chart, px, py) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    ctx.fillStyle = COLORS.canvas;
+    ctx.fillRect(px - 3 * unit, py - 2 * unit, 6 * unit, 4 * unit);
+    ctx.strokeStyle = COLORS.muted;
+    ctx.lineWidth = 1.4 * unit;
+    [-3, 3].forEach(shift => line(chart, px + (shift - 2) * unit, py + 6 * unit, px + (shift + 2) * unit, py - 6 * unit));
 }
 
-function drawAxisBreaks(ctx, xScale, bottom) {
-    const breakColor = THEME.axis;
+/* Numbers under the axis, thinned out until no two of them touch. */
+function axisTicks(chart, scale, area) {
+    const {
+        range
+    } = state.view;
+    const {
+        ctx,
+        unit
+    } = chart;
+    const wanted = Math.max(3, Math.min(12, (area.right - area.left) / (74 * unit)));
+    const all = ticks(range.focusMin, range.focusMax, wanted);
+    if (range.compressed) {
+        // One number for each squeezed end.
+        const oneTick = (min, max) => [1, 2, 3, 4].map(count => ticks(min, max, count)).find(list => list.length) || [];
+        if (range.min < range.focusMin) all.unshift(...oneTick(range.min, range.focusMin).slice(0, 1));
+        if (range.max > range.focusMax) all.push(...oneTick(range.focusMax, range.max).slice(-1));
+    }
+    let end = -Infinity;
+    return all.filter(tick => {
+        const half = ctx.measureText(tick.label).width / 2;
+        const px = scale.pixel(tick.value);
+        if (px - half < end + 8 * unit || px + half > chart.width - 2) return false;
+        end = px + half;
+        return true;
+    });
+}
+
+function paintBars(chart, bars, key, x, y, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    bars.forEach(bar => {
+        const left = Math.max(area.left, x(bar.start));
+        const right = Math.min(area.right, x(bar.end));
+        const top = y(bar.density);
+        ctx.fillStyle = COLORS[key].bar;
+        ctx.fillRect(left + 1, top, Math.max(1, right - left - 2), area.barsBottom - top);
+        ctx.strokeStyle = COLORS[key].solid;
+        ctx.lineWidth = 1.5 * unit;
+        line(chart, left + 1, top, Math.max(left + 2, right - 1), top);
+    });
+}
+
+function paintCurve(chart, key, scale, y, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const {
+        mean,
+        std
+    } = state.summaries[key];
+    if (std <= 0) return;
+    const {
+        min,
+        max
+    } = state.view.range;
+    ctx.beginPath();
+    // Even steps across the width, and small steps near the mean, where the curve bends.
+    const places = Array.from({
+        length: 121
+    }, (_, i) => scale.value(area.left + (area.right - area.left) * i / 120));
+    for (let i = -60; i <= 60; i++) places.push(mean + i / 15 * std);
+    places.filter(value => value >= min && value <= max).sort((a, b) => a - b).forEach(value =>
+        ctx.lineTo(scale.pixel(value), y(gaussian(value, mean, std))));
+    ctx.strokeStyle = COLORS[key].solid;
+    ctx.lineWidth = 2.25 * unit;
+    ctx.stroke();
+}
+
+function paintLane(chart, lane, x, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const {
+        key
+    } = lane;
+    const summary = state.summaries[key];
+    const color = COLORS[key];
+    const inside = value => Math.max(area.left, Math.min(area.right, x(value)));
+
     ctx.save();
-    ctx.strokeStyle = breakColor;
-    ctx.lineWidth = 1.2;
-    [xScale.focusLeft, xScale.focusRight].forEach(px => {
-        if (px <= xScale.plotLeft + 2 || px >= xScale.plotRight - 2) return;
-        ctx.beginPath();
-        ctx.moveTo(px - 5, bottom + 5);
-        ctx.lineTo(px - 1, bottom - 5);
-        ctx.moveTo(px + 1, bottom + 5);
-        ctx.lineTo(px + 5, bottom - 5);
-        ctx.stroke();
-    });
+    ctx.beginPath();
+    ctx.rect(area.left, area.top, area.right - area.left + 1, area.bottom - area.top);
+    ctx.clip();
+    if ($("show-std").checked && summary.std > 0) {
+        [3, 2, 1].forEach(times => {
+            const left = inside(summary.mean - times * summary.std);
+            const right = inside(summary.mean + times * summary.std);
+            ctx.fillStyle = color.band[times - 1];
+            ctx.fillRect(left, lane.dotsTop, right - left, lane.dotsBase - lane.dotsTop);
+        });
+        ctx.strokeStyle = color.solid;
+        [-1, 1].forEach(times => thinLine(chart, x(summary.mean + times * summary.std), lane.dotsTop, x(summary.mean + times * summary.std), lane.dotsBase));
+    }
+    if ($("show-mean").checked) {
+        ctx.strokeStyle = color.solid;
+        ctx.lineWidth = 1.5 * unit;
+        line(chart, x(summary.mean), area.top, x(summary.mean), area.barsBottom);
+    }
+    if ($("show-median").checked) {
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.5 * unit;
+        ctx.setLineDash([4 * unit, 5 * unit]);
+        line(chart, x(summary.median), area.top, x(summary.median), area.barsBottom);
+        ctx.setLineDash([]);
+    }
     ctx.restore();
+
+    ctx.strokeStyle = COLORS.axis;
+    thinLine(chart, area.left, lane.dotsBase, area.right, lane.dotsBase);
+    if ($("show-std").checked) paintSigmaNames(chart, lane, summary, x, area);
+    paintBox(chart, lane, summary, x, area);
+    if ($("show-mean").checked) paintMean(chart, lane, summary, x, area);
+    if ($("show-points").checked) paintDots(chart, lane, x);
+
+    setFont(chart, 16, 600);
+    ctx.fillStyle = color.solid;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(nameOf(key), 14 * unit, (lane.dotsTop + lane.dotsBase) / 2);
+    setFont(chart);
 }
 
-function histogram(values, xRange) {
-    const binCount = Math.max(8, Math.min(18, Math.ceil(Math.sqrt(values.length) * 3)));
-    const binWidth = (xRange.max - xRange.min) / binCount;
-    const bins = Array.from({
-        length: binCount
-    }, (_, index) => ({
-        start: xRange.min + index * binWidth,
-        end: xRange.min + (index + 1) * binWidth,
-        count: 0,
-        density: 0
+function paintSigmaNames(chart, lane, summary, x, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    setFont(chart, 12);
+    ctx.fillStyle = COLORS.text;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    if (summary.std === 0) {
+        ctx.fillText("σ = 0", x(summary.mean), lane.labels);
+        return;
+    }
+    const placed = [];
+    const named = namedDot();
+    if (named?.key === lane.key && $("show-points").checked) {
+        // The value of the dot in hand stands here.
+        const value = state.values[named.key][named.index];
+        placed.push({
+            px: x(value),
+            half: ctx.measureText(plainNumber(value)).width / 2 + 10 * unit
+        });
+    }
+    const touches = (a, b) => Math.abs(a.px - b.px) < a.half + b.half + 6 * unit;
+    // From the inside out, always both sides, until the names no longer fit side by side.
+    for (const times of [1, 2, 3]) {
+        const pair = [-times, times].map(way => {
+            const text = `${way < 0 ? "\u2212" : "+"}${times === 1 ? "" : times}σ`;
+            return {
+                text,
+                value: summary.mean + way * summary.std,
+                px: x(summary.mean + way * summary.std),
+                half: ctx.measureText(text).width / 2
+            };
+        });
+        const inner = placed.filter(name => name.text);
+        if (touches(...pair) || pair.some(name => inner.some(other => touches(name, other)))) return;
+        pair.forEach(name => {
+            const inRange = name.value >= state.view.range.min && name.value <= state.view.range.max;
+            const inPlot = name.px - name.half >= area.left && name.px + name.half <= area.right;
+            if (!inRange || !inPlot || placed.some(other => touches(name, other))) return;
+            placed.push(name);
+            ctx.fillText(name.text, name.px, lane.labels);
+        });
+    }
+}
+
+/* The mean is the point where the dots would balance, so it is drawn as the support under them. */
+function paintMean(chart, lane, summary, x, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const px = x(summary.mean);
+    const size = Math.min(8 * unit, (lane.boxTop - lane.dotsBase) * 0.75);
+    ctx.beginPath();
+    ctx.moveTo(px, lane.dotsBase);
+    ctx.lineTo(px + size * 0.8, lane.dotsBase + size);
+    ctx.lineTo(px - size * 0.8, lane.dotsBase + size);
+    ctx.closePath();
+    ctx.fillStyle = COLORS[lane.key].solid;
+    ctx.fill();
+    setFont(chart, 12);
+    ctx.textBaseline = "middle";
+    const width = ctx.measureText("mean").width;
+    const right = px + size + 5 * unit + width < area.right;
+    ctx.textAlign = right ? "left" : "right";
+    edgedText(chart, "mean", px + (right ? 1 : -1) * (size + 3 * unit), lane.dotsBase + size * 0.75, COLORS.text);
+}
+
+function paintBox(chart, lane, summary, x, area) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const color = COLORS[lane.key];
+    const {
+        boxTop,
+        boxHeight
+    } = lane;
+    const middle = boxTop + boxHeight / 2;
+    const left = x(summary.q1);
+    const right = Math.max(left + 1, x(summary.q3));
+    ctx.strokeStyle = color.solid;
+    ctx.lineWidth = 1.75 * unit;
+    line(chart, x(summary.lowerWhisker), middle, left, middle);
+    line(chart, right, middle, x(summary.upperWhisker), middle);
+    [summary.lowerWhisker, summary.upperWhisker].forEach(value =>
+        line(chart, x(value), middle - boxHeight * 0.32, x(value), middle + boxHeight * 0.32));
+    ctx.fillStyle = COLORS.canvas;
+    ctx.fillRect(left, boxTop, right - left, boxHeight);
+    ctx.fillStyle = color.box;
+    ctx.fillRect(left, boxTop, right - left, boxHeight);
+    ctx.strokeRect(left, boxTop, right - left, boxHeight);
+    summary.outliers.forEach(value => ring(chart, x(value), middle, 4 * unit, color.solid, 1.5));
+    const showMedian = $("show-median").checked;
+    if (showMedian) {
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 3 * unit;
+        line(chart, x(summary.median), boxTop - 1.5 * unit, x(summary.median), boxTop + boxHeight + 1.5 * unit);
+    }
+
+    setFont(chart, 12);
+    const showIqr = $("show-iqr").checked;
+    const decimals = resultDecimals(Object.values(state.summaries));
+    const names = [
+        ["Q1", left, COLORS.text],
+        showIqr ? [`IQR ${formatFixed(summary.iqr, decimals)}`, (left + right) / 2, color.solid] : showMedian ? ["median", x(summary.median), COLORS.ink] : null,
+        ["Q3", right, COLORS.text]
+    ].filter(Boolean).map(([text, targetX, ink]) => ({
+        text,
+        targetX,
+        ink,
+        width: ctx.measureText(text).width
     }));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    const placed = distributeLabels(names, area.left, area.right, 7 * unit);
+    placed.forEach(name => edgedText(chart, name.text, name.x, lane.names, name.ink));
+    if (showIqr) {
+        // The arrow runs through the box, from Q1 to Q3.
+        const y = middle;
+        const head = 4.5 * unit;
+        ctx.strokeStyle = ctx.fillStyle = color.solid;
+        ctx.lineWidth = 1.5 * unit;
+        line(chart, left + 1, y, right - 1, y);
+        if (right - left > 3 * head) {
+            [
+                [left, 1],
+                [right, -1]
+            ].forEach(([tip, way]) => {
+                ctx.beginPath();
+                ctx.moveTo(tip, y);
+                ctx.lineTo(tip + way * head * 1.5, y - head * 0.7);
+                ctx.lineTo(tip + way * head * 1.5, y + head * 0.7);
+                ctx.fill();
+            });
+        }
+    }
+    setFont(chart);
+}
 
-    values.forEach(value => {
-        const index = Math.min(binCount - 1, Math.max(0, Math.floor((value - xRange.min) / binWidth)));
-        bins[index].count += 1;
+/* Dots that would cover each other stand on top of each other. The dot that is being moved does not
+   push the others around: they keep the places they have without it. */
+function paintDots(chart, lane, x) {
+    const {
+        unit
+    } = chart;
+    const {
+        key
+    } = lane;
+    const values = state.values[key];
+    const height = lane.dotsBase - lane.dotsTop;
+    const held = state.drag?.moved && state.drag.dot.key === key ? state.drag.dot.index : -1;
+    const others = values.map((value, index) => index).filter(index => index !== held);
+    const positions = others.map(index => x(values[index]));
+    let radius = Math.min(6.5 * unit, height * 0.24);
+    let levels;
+    // Smaller dots when the highest pile would not fit into the lane.
+    for (;;) {
+        levels = stackDots(positions, radius * 1.9);
+        if ((Math.max(0, ...levels) + 1) * radius * 1.9 <= height + radius * 0.5 || radius < 2.2 * unit) break;
+        radius *= 0.9;
+    }
+    const step = Math.min(radius * 1.9, (height - radius * 1.9) / Math.max(1, ...levels));
+    const spots = others.map((index, i) => ({
+        key,
+        index,
+        x: positions[i],
+        y: lane.dotsBase - radius - 1.5 * unit - levels[i] * step,
+        radius
+    }));
+    if (held >= 0) {
+        const px = x(values[held]);
+        const size = Math.max(radius, 5 * unit);
+        spots.push({
+            key,
+            index: held,
+            x: px,
+            y: lane.dotsBase - size - 1.5 * unit,
+            radius: size
+        });
+        const startX = x(state.drag.from);
+        chart.ctx.setLineDash([3 * unit, 3 * unit]);
+        ring(chart, startX, state.drag.startY, radius, COLORS.muted, 1.25);
+        chart.ctx.setLineDash([]);
+    }
+    spots.forEach(spot => {
+        const hovered = isSame(spot, state.hover) && !state.drag;
+        dot(chart, spot.x, spot.y, spot.radius * (hovered ? 1.2 : 1), COLORS[key].solid);
     });
+    plot.dots.push(...spots);
+}
 
-    let maxDensity = 0;
-    bins.forEach(bin => {
-        bin.density = bin.count / values.length / binWidth;
-        maxDensity = Math.max(maxDensity, bin.density);
+function isSame(spot, other) {
+    return Boolean(other) && spot.key === other.key && spot.index === other.index;
+}
+
+/* The dot whose value is written beside it: the one in hand, under the mouse or moved with the keys. */
+function namedDot() {
+    return state.drag?.dot ?? state.hover ?? (keysInUse() ? state.selected : null);
+}
+
+/* The ring around the chosen dot and the value of the dot in hand, above everything else. */
+function paintNamedDot(chart, area) {
+    const {
+        unit
+    } = chart;
+    const chosen = plot.dots.find(spot => isSame(spot, state.selected));
+    if (chosen) {
+        dot(chart, chosen.x, chosen.y, chosen.radius * 1.08, COLORS[chosen.key].solid);
+        ring(chart, chosen.x, chosen.y, chosen.radius + 4 * unit, COLORS.ink);
+        if (state.invite) inviteArrows(chart, chosen.x, chosen.y, chosen.radius + 9 * unit);
+    }
+    const named = namedDot();
+    const spot = named && plot.dots.find(item => isSame(item, named));
+    if (spot) valueTag(chart, area, spot, plainNumber(state.values[spot.key][spot.index]));
+}
+
+/* Two small arrows beside a dot say that it can be moved. */
+function inviteArrows(chart, x, y, reach) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    const size = 5 * unit;
+    ctx.fillStyle = COLORS.ink;
+    [-1, 1].forEach(way => {
+        const covered = plot.dots.some(spot => (spot.x - x) * way > 0 && Math.abs(spot.x - x) < reach + size + spot.radius && Math.abs(spot.y - y) < spot.radius);
+        if (covered) return;
+        ctx.beginPath();
+        ctx.moveTo(x + way * (reach + size), y);
+        ctx.lineTo(x + way * reach, y - size);
+        ctx.lineTo(x + way * reach, y + size);
+        ctx.fill();
     });
+}
 
+/* The value of a dot in a small box above it. */
+function valueTag(chart, area, spot, text) {
+    const {
+        ctx,
+        unit
+    } = chart;
+    setFont(chart, 13, 600);
+    const width = ctx.measureText(text).width + 14 * unit;
+    const height = 23 * unit;
+    const reach = spot.radius + (state.drag?.touch ? 34 : 11) * unit;
+    const left = Math.max(area.left + 3, Math.min(area.right - width - 3, spot.x - width / 2));
+    const top = spot.y - reach - height;
+    ctx.fillStyle = COLORS.canvas;
+    ctx.fillRect(left, top, width, height);
+    ctx.strokeStyle = COLORS.axis;
+    ctx.lineWidth = chart.thin;
+    ctx.strokeRect(chart.sharp(left), chart.sharp(top), width, height);
+    ctx.fillStyle = COLORS.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, left + width / 2, top + height / 2 + unit * 0.5);
+    setFont(chart);
+}
+
+/* Results beside and below the chart */
+
+function renderResult() {
+    const {
+        summaries,
+        before
+    } = state;
+    const decimals = resultDecimals(Object.values(summaries));
+    const show = value => formatFixed(value, decimals);
+    const shown = shownKeys();
+    let longest = 0;
+    KEYS.forEach(key => {
+        const row = document.querySelector(`#result-table [data-series="${key}"]`);
+        row.classList.toggle("is-hidden", !shown.includes(key));
+        ["mean", "median", "std"].forEach((name, i) => {
+            const cell = row.cells[i + 1];
+            const text = show(summaries[key][name]);
+            cell.firstElementChild.textContent = text;
+            longest = Math.max(longest, text.length);
+            let change = "";
+            if (before?.key === key) {
+                const difference = Number(show(summaries[key][name]).replace("\u2212", "-")) - Number(show(before.summary[name]).replace("\u2212", "-"));
+                const size = formatFixed(Math.abs(difference), decimals);
+                change = !Number.isFinite(difference) ? "" : Number(size) === 0 ? "same" : `${difference > 0 ? "+" : "\u2212"}${size}`;
+            }
+            cell.lastElementChild.textContent = change;
+            cell.lastElementChild.classList.toggle("is-change", change !== "" && change !== "same");
+        });
+    });
+    // All numbers of the table have one size, and it depends on the longest one.
+    $("result-table").classList.toggle("has-long", longest === 5 || longest === 6);
+    $("result-table").classList.toggle("has-longest", longest > 6);
+    const {
+        a,
+        b
+    } = summaries;
+    if (shown.length === 1) {
+        const only = summaries[shown[0]];
+        $("result-reading").textContent = `${nameOf(shown[0])} has ${only.n} values between ${plainNumber(only.min)} and ${plainNumber(only.max)}.`;
+    } else {
+        $("result-reading").textContent = compareSpread(a, b, decimals);
+    }
+    const listed = shown.length ? shown : KEYS;
+    const pull = listed.map(key => describePull(nameOf(key), summaries[key])).filter(Boolean)[0];
+    const distances = listed.map(key => `${show(summaries[key].std)} in ${nameOf(key)}`).join(" and ");
+    $("result-meaning").textContent = pull || `σ is the typical distance from the mean: about ${distances}.`;
+}
+
+function renderPointBar() {
+    const {
+        selected
+    } = state;
+    const values = selected && state.values[selected.key];
+    const enough = values && values.length > MIN_VALUES;
+    $("remove-point").disabled = !enough;
+    $("add-point").disabled = shownKeys().length === 0;
+    if (!selected) {
+        $("point-info").textContent = "Pick a dot to see how much it matters.";
+        return;
+    }
+    const decimals = resultDecimals(Object.values(state.summaries));
+    const start = `${nameOf(selected.key)}: ${plainNumber(values[selected.index])}.`;
+    if (!enough) {
+        $("point-info").textContent = `${start} At least ${MIN_VALUES} values are needed.`;
+        return;
+    }
+    const rest = summarize(values.filter((_, index) => index !== selected.index));
+    $("point-info").textContent = `${start} Without it, mean ${formatFixed(rest.mean, decimals)} and σ ${formatFixed(rest.std, decimals)}.`;
+}
+
+function renderStats() {
+    const decimals = Math.min(6, resultDecimals(Object.values(state.summaries)) + 1);
+    const show = value => formatFixed(value, decimals);
+    const exact = value => plainNumber(Number(value.toFixed(Math.max(decimals, 4))));
+    const keys = shownKeys();
+    const head = keys.map(key => `<th scope="col"><i class="swatch-${key}"></i>${nameOf(key)}</th>`).join("");
+    const card = (title, rows, note = "") => `
+        <article class="stat-card">
+            <h3>${title}</h3>
+            <table class="stat-table">
+                <thead><tr><td></td>${head}</tr></thead>
+                <tbody>${rows.map(([name, read]) => `<tr><th scope="row">${name}</th>${keys.map(key => `<td>${read(state.summaries[key])}</td>`).join("")}</tr>`).join("")}</tbody>
+            </table>
+            ${note ? `<p>${note}</p>` : ""}
+        </article>`;
+    $("stats-grid").innerHTML = !keys.length ? "" : card("Center", [
+        ["Number of values n", s => s.n],
+        ["Mean", s => show(s.mean)],
+        ["Median", s => show(s.median)],
+        ["Mean − σ", s => show(s.mean - s.std)],
+        ["Mean + σ", s => show(s.mean + s.std)]
+    ]) + card("Five numbers of the box plot", [
+        ["Smallest value", s => exact(s.min)],
+        ["Q1, a quarter lies below", s => show(s.q1)],
+        ["Median, half lies below", s => show(s.median)],
+        ["Q3, three quarters lie below", s => show(s.q3)],
+        ["Largest value", s => exact(s.max)]
+    ]) + card("Spread", [
+        ["Standard deviation σ", s => show(s.std)],
+        ["Range, largest − smallest", s => exact(s.max - s.min)],
+        ["IQR, Q3 − Q1", s => show(s.iqr)],
+        ["Outliers", s => s.outliers.length ? s.outliers.map(exact).join("<br />") : "none"]
+    ], "σ is the sample standard deviation, which divides by n − 1.");
+}
+
+/* Mouse, touch and keys */
+
+const TOUCH_REACH = 24;
+
+function chartPosition(event) {
+    const box = $("canvas").getBoundingClientRect();
     return {
-        bins,
-        maxDensity
+        x: event.clientX - box.left,
+        y: event.clientY - box.top
     };
 }
 
-function drawHistogram(ctx, hist, series, x, y, baseline) {
-    ctx.fillStyle = series.fill;
-    ctx.strokeStyle = series.color;
-    ctx.lineWidth = 1.25;
-    hist.bins.forEach(bin => {
-        const left = x(bin.start);
-        const right = x(bin.end);
-        const top = y(bin.density);
-        if (bin.count === 0) return;
-        ctx.fillRect(left + 1, top, Math.max(1, right - left - 2), baseline - top);
-        ctx.strokeRect(left + 1, top, Math.max(1, right - left - 2), baseline - top);
-    });
-}
-
-function drawNormalCurve(ctx, summary, series, xRange, x, y) {
-    ctx.beginPath();
-    ctx.strokeStyle = series.color;
-    ctx.lineWidth = 2.25;
-    const steps = 220;
-    for (let i = 0; i <= steps; i++) {
-        const value = xRange.min + (i / steps) * (xRange.max - xRange.min);
-        const px = x(value);
-        const py = y(gaussian(value, summary.mean, summary.std));
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    ctx.lineWidth = 1;
-}
-
-function drawVerticalMarker(ctx, px, top, bottom, color, dashed) {
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = dashed ? 1.4 : 1.2;
-    ctx.setLineDash(dashed ? [4, 5] : []);
-    ctx.beginPath();
-    ctx.moveTo(px, top);
-    ctx.lineTo(px, bottom);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 1;
-}
-
-function drawSpreadArrows(ctx, dimensions, summaries, x, activeSeries, showIqr, showStd) {
-    drawDivider(ctx, dimensions, CHART.spreadTop - 24);
-    drawSectionLabel(ctx, "Spread intervals", CHART.left, CHART.spreadTop - 38);
-
-    if (!showIqr && !showStd) {
-        const muted = THEME.muted;
-        ctx.fillStyle = muted;
-        ctx.font = `12px ${CHART_FONT_MONO}`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Turn on IQR arrow or Sigma arrows to compare spread lengths.", CHART.left, CHART.spreadTop + 18);
-        return;
-    }
-
-    activeSeries.forEach((series, seriesIndex) => {
-        const summary = summaries[series.key];
-        const rowGap = CHART.spreadRowGap;
-        const baseY = CHART.spreadTop + 10 + seriesIndex * CHART.spreadSeriesGap;
-
-        ctx.fillStyle = THEME.text;
-        ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        ctx.fillText(series.key.toUpperCase(), CHART.left - 10, baseY + (showIqr && showStd ? rowGap * 1.5 : 0));
-
-        if (showIqr) {
-            drawDoubleArrow(ctx, x(summary.q1), x(summary.q3), baseY, series.color, `IQR ${formatNumber(summary.iqr)}`);
-        }
-
-        if (showStd) {
-            const firstSigmaY = showIqr ? baseY + rowGap + 6 : baseY;
-            drawSigmaMarkers(ctx, dimensions, summary, x, firstSigmaY, series.color);
+function dotAt({
+    x,
+    y
+}, touch) {
+    let best = null;
+    let nearest = touch ? TOUCH_REACH : 12;
+    (plot?.dots || []).forEach(spot => {
+        const distance = Math.hypot(spot.x - x, spot.y - y) - (isSame(spot, state.selected) ? 2 : 0);
+        if (distance <= nearest) {
+            nearest = distance;
+            best = spot;
         }
     });
+    return best;
 }
 
-function drawSigmaMarkers(ctx, dimensions, summary, x, y, color) {
-    if (summary.std <= 0) {
-        ctx.save();
-        ctx.fillStyle = color;
-        ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("σ = 0", x(summary.mean), y);
-        ctx.restore();
-        return;
-    }
-
-    const minX = CHART.left + 10;
-    const maxX = dimensions.width - CHART.right - 10;
-    const markers = SIGMA_MARKERS.map(marker => ({
-        ...marker,
-        targetX: x(summary.mean + marker.multiplier * summary.std)
-    }));
-    const labels = distributeLabels(markers, CHART.narrow ? 24 : 34, minX, maxX);
-    const start = markers[0].targetX;
-    const end = markers[markers.length - 1].targetX;
-    const tickHeight = CHART.narrow ? 8 : 10;
-    const labelY = y - (CHART.narrow ? 7 : 8);
-
-    ctx.save();
-    ctx.globalAlpha = 0.86;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([5, 6]);
-    ctx.beginPath();
-    ctx.moveTo(start, y);
-    ctx.lineTo(end, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    markers.forEach(marker => {
-        ctx.beginPath();
-        ctx.moveTo(marker.targetX, y - tickHeight / 2);
-        ctx.lineTo(marker.targetX, y + tickHeight / 2);
-        ctx.stroke();
-    });
-
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `11px ${CHART_FONT_MONO}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    labels.forEach(label => {
-        if (Math.abs(label.labelX - label.targetX) > 1) {
-            ctx.globalAlpha = 0.42;
-            ctx.beginPath();
-            ctx.moveTo(label.targetX, y - tickHeight / 2);
-            ctx.lineTo(label.labelX, labelY + 2);
-            ctx.stroke();
-            ctx.globalAlpha = 0.86;
-        }
-        ctx.fillText(label.label, label.labelX, labelY);
-    });
-    ctx.restore();
+/* The lane of dots at this height, where a click adds a value. */
+function laneAt({
+    x,
+    y
+}) {
+    if (!plot || !$("show-points").checked || x < plot.left || x > plot.right) return null;
+    return plot.lanes.find(lane => y >= lane.dotsTop - 6 && y <= lane.dotsBase + 4) || null;
 }
 
-function drawDoubleArrow(ctx, left, right, y, color, label, dashed, alpha) {
-    const start = Math.min(left, right);
-    const end = Math.max(left, right);
-    const head = CHART.narrow ? 5 : 7;
-    const span = end - start;
-
-    ctx.save();
-    ctx.globalAlpha = alpha || 1;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = dashed ? 1.4 : 2;
-    if (dashed) ctx.setLineDash([5, 6]);
-
-    ctx.beginPath();
-    ctx.moveTo(start, y);
-    ctx.lineTo(end, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    drawArrowHead(ctx, start, y, 1, head);
-    drawArrowHead(ctx, end, y, -1, head);
-
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    if (span > (CHART.narrow ? 36 : 52)) ctx.fillText(label, (start + end) / 2, y - 5);
-    ctx.restore();
+function valueAt(px) {
+    const inside = Math.max(plot.left, Math.min(plot.right, px));
+    return roundTo(plot.scale.value(inside), valueStep(900));
 }
 
-function drawArrowHead(ctx, xPos, yPos, direction, size) {
-    ctx.beginPath();
-    ctx.moveTo(xPos, yPos);
-    ctx.lineTo(xPos + direction * size, yPos - size * 0.55);
-    ctx.lineTo(xPos + direction * size, yPos + size * 0.55);
-    ctx.closePath();
-    ctx.fill();
+function select(spot) {
+    state.selected = {
+        key: spot.key,
+        index: spot.index
+    };
+    state.invite = false;
+    render();
 }
 
-function drawBoxPlotArea(ctx, dimensions, summaries, x, activeSeries) {
-    const textColor = THEME.text;
-    drawDivider(ctx, dimensions, CHART.boxTop - 24);
-    drawSectionLabel(ctx, CHART.narrow ? "Tukey box plots" : "Tukey box plots: whiskers exclude outliers", CHART.left, CHART.boxTop - 38);
-
-    activeSeries.forEach((series, index) => {
-        const summary = summaries[series.key];
-        const yCenter = CHART.boxTop + CHART.boxOffset + index * CHART.boxRowGap;
-        const boxHeight = CHART.narrow ? 22 : 26;
-
-        ctx.strokeStyle = series.color;
-        ctx.fillStyle = series.fill;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x(summary.lowerWhisker), yCenter);
-        ctx.lineTo(x(summary.q1), yCenter);
-        ctx.moveTo(x(summary.q3), yCenter);
-        ctx.lineTo(x(summary.upperWhisker), yCenter);
-        ctx.stroke();
-
-        ctx.fillRect(x(summary.q1), yCenter - boxHeight / 2, Math.max(1, x(summary.q3) - x(summary.q1)), boxHeight);
-        ctx.strokeRect(x(summary.q1), yCenter - boxHeight / 2, Math.max(1, x(summary.q3) - x(summary.q1)), boxHeight);
-
-        drawCap(ctx, x(summary.lowerWhisker), yCenter, boxHeight);
-        drawCap(ctx, x(summary.upperWhisker), yCenter, boxHeight);
-
-        ctx.strokeStyle = THEME.ink;
-        ctx.beginPath();
-        ctx.moveTo(x(summary.median), yCenter - boxHeight / 2 - 4);
-        ctx.lineTo(x(summary.median), yCenter + boxHeight / 2 + 4);
-        ctx.stroke();
-
-        drawBoxLabels(ctx, summary, series, x, yCenter, boxHeight, dimensions, index);
-
-        ctx.fillStyle = series.color;
-        summary.outliers.forEach(value => drawCircle(ctx, x(value), yCenter, 4, false));
-
-        ctx.fillStyle = textColor;
-        ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        ctx.fillText(CHART.narrow ? series.key.toUpperCase() : series.label, CHART.left - 10, yCenter);
-
-    });
-}
-
-function drawBoxLabels(ctx, summary, series, x, yCenter, boxHeight, dimensions, seriesIndex) {
-    const labelColor = THEME.text;
-    const guideColor = THEME.guide;
-    const labelOffset = CHART.narrow ? 17 : 20;
-    const labelDirection = seriesIndex % 2 === 0 ? -1 : 1;
-    const labelY = yCenter + labelDirection * (boxHeight / 2 + labelOffset);
-    const guideEndY = yCenter + labelDirection * (boxHeight / 2 + 5);
-    const labels = distributeLabels([{
-            text: "Q1",
-            value: summary.q1,
-            y: labelY
+function startDrag(event, spot, at) {
+    state.drag = {
+        id: event.pointerId,
+        dot: {
+            key: spot.key,
+            index: spot.index
         },
-        {
-            text: "Med",
-            value: summary.median,
-            y: labelY,
-            color: series.color
-        },
-        {
-            text: "Q3",
-            value: summary.q3,
-            y: labelY
-        }
-    ].map(item => ({
-        ...item,
-        targetX: x(item.value)
-    })), CHART.narrow ? 20 : 28, CHART.left + 14, dimensions.width - CHART.right - 14);
-
-    ctx.font = CHART.narrow ? `10px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-    labels.forEach(item => {
-        ctx.strokeStyle = guideColor;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(item.targetX, yCenter + labelDirection * boxHeight / 2);
-        ctx.lineTo(item.labelX, guideEndY);
-        ctx.stroke();
-
-        ctx.fillStyle = item.color || labelColor;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(item.text, item.labelX, item.y);
-    });
+        touch: event.pointerType !== "mouse",
+        saved: snapshot(),
+        from: state.values[spot.key][spot.index],
+        startY: spot.y,
+        // The dot keeps its distance from the finger instead of jumping under it.
+        offset: spot.x - at.x,
+        start: at,
+        moved: false
+    };
+    state.selected = {
+        ...state.drag.dot
+    };
+    $("canvas").setPointerCapture(event.pointerId);
+    $("canvas").style.cursor = "grabbing";
+    render();
 }
 
-function distributeLabels(labels, minSpacing, minX, maxX) {
-    const ordered = labels
-        .map((label, index) => ({
-            ...label,
+function drag(at) {
+    const move = state.drag;
+    if (!move.moved) {
+        if (Math.abs(at.x - move.start.x) < 3) return;
+        move.moved = true;
+        remember("drag", move.saved);
+        rememberResult(move.dot.key);
+    }
+    moveValue(move.dot, valueAt(at.x + move.offset), false);
+}
+
+function endDrag() {
+    const move = state.drag;
+    state.drag = null;
+    $("canvas").style.cursor = "";
+    if (move.moved) update();
+    else render();
+}
+
+function cancelDrag() {
+    const move = state.drag;
+    if (!move) return;
+    state.drag = null;
+    $("canvas").style.cursor = "";
+    if (move.moved) undo();
+    else render();
+}
+
+/* All visible dots in reading order: dataset A from left to right, then dataset B. */
+function pickNeighbour(step) {
+    const order = shownKeys().flatMap(key => state.values[key]
+        .map((value, index) => ({
+            key,
             index,
-            labelX: Math.max(minX, Math.min(maxX, label.targetX))
+            value
         }))
-        .sort((a, b) => a.labelX - b.labelX);
-
-    for (let i = 1; i < ordered.length; i++) {
-        ordered[i].labelX = Math.max(ordered[i].labelX, ordered[i - 1].labelX + minSpacing);
-    }
-
-    for (let i = ordered.length - 2; i >= 0; i--) {
-        if (ordered[ordered.length - 1].labelX > maxX) {
-            ordered[ordered.length - 1].labelX = maxX;
-        }
-        ordered[i].labelX = Math.min(ordered[i].labelX, ordered[i + 1].labelX - minSpacing);
-    }
-
-    if (ordered[0].labelX < minX) {
-        ordered[0].labelX = minX;
-        for (let i = 1; i < ordered.length; i++) {
-            ordered[i].labelX = Math.max(ordered[i].labelX, ordered[i - 1].labelX + minSpacing);
-        }
-    }
-
-    return ordered.sort((a, b) => a.index - b.index);
+        .sort((a, b) => a.value - b.value || a.index - b.index));
+    if (!order.length) return;
+    const place = order.findIndex(spot => isSame(spot, state.selected));
+    select(order[place < 0 ? 0 : (place + step + order.length) % order.length]);
+    announceSoon();
 }
 
-function drawDotPlotArea(ctx, dimensions, summaries, x, activeSeries) {
-    const textColor = THEME.text;
-    drawDivider(ctx, dimensions, CHART.dotTop - 24);
-    drawSectionLabel(ctx, "Dot plots", CHART.left, CHART.dotTop - 38);
-
-    activeSeries.forEach((series, index) => {
-        const yCenter = CHART.dotTop + CHART.dotOffset + index * CHART.dotRowGap;
-        const counts = {};
-        summaries[series.key].sorted.forEach(value => {
-            const bucket = value.toFixed(2);
-            counts[bucket] = (counts[bucket] || 0) + 1;
-            drawCircle(ctx, x(value), yCenter - (counts[bucket] - 1) * (CHART.narrow ? 6 : 7), CHART.narrow ? 3.5 : 4, true, series.color);
-        });
-
-        ctx.fillStyle = textColor;
-        ctx.font = CHART.narrow ? `11px ${CHART_FONT_MONO}` : `12px ${CHART_FONT_MONO}`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        ctx.fillText(CHART.narrow ? series.key.toUpperCase() : series.label, CHART.left - 10, yCenter);
+/* The dot of the other dataset that is nearest to the chosen one. */
+function pickOtherSet() {
+    const {
+        selected
+    } = state;
+    const other = shownKeys().find(key => key !== selected?.key);
+    if (!selected || !other) return pickNeighbour(1);
+    const value = state.values[selected.key][selected.index];
+    const distances = state.values[other].map(item => Math.abs(item - value));
+    select({
+        key: other,
+        index: distances.indexOf(Math.min(...distances))
     });
+    announceSoon();
 }
 
-function drawCap(ctx, xPos, yCenter, height) {
-    ctx.beginPath();
-    ctx.moveTo(xPos, yCenter - height / 2);
-    ctx.lineTo(xPos, yCenter + height / 2);
-    ctx.stroke();
+function keysInUse() {
+    return $("canvas").matches(":focus-visible");
 }
 
-function drawCircle(ctx, xPos, yPos, radius, filled, color) {
-    ctx.beginPath();
-    ctx.arc(xPos, yPos, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = color || ctx.fillStyle;
-    ctx.fillStyle = color || ctx.fillStyle;
-    if (filled) ctx.fill();
-    else ctx.stroke();
-}
-
-function drawDivider(ctx, dimensions, y) {
-    ctx.strokeStyle = THEME.frame;
-    ctx.beginPath();
-    ctx.moveTo(CHART.left, y);
-    ctx.lineTo(dimensions.width - CHART.right, y);
-    ctx.stroke();
-}
-
-function drawSectionLabel(ctx, label, x, y) {
-    ctx.fillStyle = THEME.ink;
-    ctx.font = CHART.narrow ? `600 12px ${CHART_FONT_SANS}` : `600 13px ${CHART_FONT_SANS}`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(label, x, y);
-}
-
-function drawMessage(ctx, dimensions, message) {
-    ctx.fillStyle = THEME.ink;
-    ctx.font = `16px ${CHART_FONT_SANS}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(message, dimensions.width / 2, dimensions.height / 2);
-}
-
-function renderLegend(activeSeries, showStd, showIqr, showNormal) {
-    const legend = document.getElementById("plot-legend");
-    if (!legend) return;
-
-    const datasetItems = activeSeries.map(series => `
-        <span class="legend-item">
-            <span class="legend-swatch" style="background:${series.color}"></span>
-            ${series.label}
-        </span>
-    `).join("");
-    const stdItem = showStd ? '<span class="legend-item"><span class="legend-line std-line"></span>Sigma markers: -σ +σ -2σ +2σ -3σ +3σ</span>' : "";
-    const iqrItem = showIqr ? '<span class="legend-item"><span class="legend-line iqr-line"></span>IQR arrow: Q1 to Q3</span>' : "";
-    const normalItem = showNormal ? '<span class="legend-item"><span class="legend-line normal-line"></span>Normal curve fit</span>' : "";
-
-    legend.innerHTML = `
-        ${datasetItems}
-        <span class="legend-item"><span class="legend-line mean-line"></span>Mean</span>
-        <span class="legend-item"><span class="legend-line median-line"></span>Q2 median</span>
-        ${stdItem}
-        ${iqrItem}
-        ${normalItem}
-    `;
-}
-
-function renderStats(summaries, activeSeries) {
-    const grid = document.getElementById("stats-grid");
-    if (!activeSeries || activeSeries.length === 0) {
-        grid.innerHTML = "";
+function onKey(event) {
+    if (event.altKey || (event.ctrlKey || event.metaKey) && event.key.toLowerCase() !== "z") return;
+    if (event.key.toLowerCase() === "z") {
+        if (!event.ctrlKey && !event.metaKey) return;
+        undo();
+    } else if (event.key === "Escape") {
+        if (!state.drag) return;
+        cancelDrag();
+    } else if (event.key === "PageDown" || event.key === "PageUp") {
+        pickNeighbour(event.key === "PageDown" ? 1 : -1);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        pickOtherSet();
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+        removeSelected();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (!state.selected || !shownKeys().includes(state.selected.key)) pickNeighbour(1);
+        if (!state.selected) return;
+        const {
+            key,
+            index
+        } = state.selected;
+        const step = valueStep(100);
+        const way = (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 10 : 1);
+        if (state.lastChange !== "key" || Date.now() - state.lastChangeAt > 1200 || state.before?.key !== key) rememberResult(key);
+        remember("key");
+        moveValue(state.selected, roundTo(state.values[key][index] + way * step, step), true);
+    } else {
         return;
     }
-
-    grid.innerHTML = activeSeries.map(series => {
-        const s = summaries[series.key];
-        return `
-            <article class="stat-card">
-                <h3><span class="stat-swatch" style="background:${series.color}"></span>${series.label}</h3>
-                <table class="stat-table">
-                    <tbody>
-                        <tr><th>n</th><td>${s.n}</td><th>Range</th><td>${formatNumber(s.max - s.min)}</td></tr>
-                        <tr><th>Min</th><td>${formatNumber(s.min)}</td><th>Max</th><td>${formatNumber(s.max)}</td></tr>
-                        <tr><th>Mean</th><td>${formatNumber(s.mean)}</td><th>σ</th><td>${formatNumber(s.std)}</td></tr>
-                        <tr><th>Q1</th><td>${formatNumber(s.q1)}</td><th>Q2 median</th><td>${formatNumber(s.median)}</td></tr>
-                        <tr><th>Q3</th><td>${formatNumber(s.q3)}</td><th>IQR</th><td>${formatNumber(s.iqr)}</td></tr>
-                        <tr><th>Mean - σ</th><td>${formatNumber(s.mean - s.std)}</td><th>Mean + σ</th><td>${formatNumber(s.mean + s.std)}</td></tr>
-                        <tr><th>Outliers</th><td class="outlier-cell" colspan="3">${formatOutliers(s.outliers)}</td></tr>
-                    </tbody>
-                </table>
-            </article>
-        `;
-    }).join("");
+    event.preventDefault();
 }
 
-function niceStep(rawStep) {
-    const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-    const normalized = rawStep / magnitude;
-    if (normalized <= 1) return magnitude;
-    if (normalized <= 2) return 2 * magnitude;
-    if (normalized <= 5) return 5 * magnitude;
-    return 10 * magnitude;
+function connectChart() {
+    const canvas = $("canvas");
+    // A finger on a dot moves the dot. A finger anywhere else scrolls the page as usual.
+    canvas.addEventListener("touchstart", event => {
+        if (event.touches.length === 1 && dotAt(chartPosition(event.touches[0]), true)) event.preventDefault();
+    }, {
+        passive: false
+    });
+    canvas.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || state.drag || !event.isPrimary) return;
+        const at = chartPosition(event);
+        const spot = dotAt(at, event.pointerType !== "mouse");
+        if (spot) startDrag(event, spot, at);
+        else state.press = at;
+    });
+    canvas.addEventListener("pointermove", event => {
+        const at = chartPosition(event);
+        if (state.drag) {
+            if (event.pointerId === state.drag.id) drag(at);
+            return;
+        }
+        if (event.pointerType !== "mouse") return;
+        const hover = dotAt(at, false);
+        canvas.style.cursor = hover ? "grab" : laneAt(at) ? "copy" : "default";
+        if (Boolean(hover) !== Boolean(state.hover) || (hover && !isSame(hover, state.hover))) {
+            state.hover = hover && {
+                key: hover.key,
+                index: hover.index
+            };
+            render();
+        }
+    });
+    canvas.addEventListener("pointerup", event => {
+        if (state.drag) {
+            if (event.pointerId === state.drag.id) endDrag();
+            return;
+        }
+        const at = chartPosition(event);
+        const {
+            press
+        } = state;
+        state.press = null;
+        if (!press || Math.hypot(at.x - press.x, at.y - press.y) > 8) return;
+        const lane = laneAt(at);
+        if (lane) addValue(lane.key, valueAt(at.x));
+    });
+    canvas.addEventListener("pointercancel", () => {
+        state.press = null;
+        if (state.drag) endDrag();
+    });
+    canvas.addEventListener("pointerleave", () => {
+        if (state.drag || !state.hover) return;
+        state.hover = null;
+        render();
+    });
+    canvas.addEventListener("keydown", onKey);
+    canvas.addEventListener("focus", render);
+    canvas.addEventListener("blur", render);
+
+    $("add-point").addEventListener("click", () => {
+        const shown = shownKeys();
+        const key = shown.includes(state.selected?.key) ? state.selected.key : shown[0];
+        const {
+            range
+        } = state.view;
+        // Half way from the mean to the end of the axis: far enough to see what one value does.
+        addValue(key, roundTo(state.summaries[key].mean + (range.focusMax - state.summaries[key].mean) * 0.5, valueStep(100)));
+    });
+    $("remove-point").addEventListener("click", removeSelected);
+    $("undo").addEventListener("click", undo);
 }
 
-function formatTick(value) {
-    if (Math.abs(value) >= 10) return value.toFixed(0);
-    return value.toFixed(1);
-}
-
-/* Round steps from zero up to the top of the density axis, with as many decimals as the step needs. */
-function densityTicks(densityMax, count) {
-    const raw = densityMax / count;
-    const power = Math.floor(Math.log10(raw));
-    const lead = raw / Math.pow(10, power);
-    const step = (lead < 1.5 ? 1 : lead < 2.25 ? 2 : lead < 3.5 ? 2.5 : lead < 7.5 ? 5 : 10) * Math.pow(10, power);
-    const decimals = Math.min(6, Math.max(0, -power + (lead >= 2.25 && lead < 3.5 ? 1 : lead >= 7.5 ? -1 : 0)));
-    const ticks = [];
-    for (let i = 0; i * step <= densityMax * 1.0001; i++) {
-        ticks.push({
-            value: i * step,
-            label: i === 0 ? "0" : (i * step).toFixed(decimals)
+function connectOptions() {
+    $("preset-select").addEventListener("change", event => {
+        remember("example", {
+            ...snapshot(),
+            preset: "custom"
         });
-    }
-    return ticks;
-}
-
-function currentPresetNote() {
-    if (activeMessage) return activeMessage;
-    const preset = document.getElementById("preset-select").value;
-    return DATASETS[preset] ? DATASETS[preset].note : "Enter numbers separated by commas, spaces, or new lines.";
-}
-
-function applyPreset(key) {
-    const preset = DATASETS[key];
-    if (!preset) return;
-    document.getElementById("dataset-a").value = formatValues(preset.a);
-    document.getElementById("dataset-b").value = formatValues(preset.b);
-    activeMessage = "";
-    draw();
-}
-
-document.addEventListener("DOMContentLoaded", function() {
-    const drawButton = document.querySelector(".draw-button");
-    const generateButton = document.getElementById("generate-button");
-    const presetSelect = document.getElementById("preset-select");
-    const inputs = document.querySelectorAll(".controls-panel textarea, .controls-panel input[type='checkbox']");
-
-    if (drawButton) {
-        drawButton.addEventListener("click", draw);
-    }
-
-    if (generateButton) {
-        generateButton.addEventListener("click", generateFromControls);
-    }
-
-    if (presetSelect) {
-        presetSelect.addEventListener("change", function() {
-            applyPreset(presetSelect.value);
-        });
-    }
-
-    inputs.forEach(function(input) {
-        input.addEventListener("input", function() {
-            if (input.tagName === "TEXTAREA") {
-                activeMessage = "";
-                presetSelect.value = "custom";
-            }
-            clearTimeout(input.drawTimeout);
-            input.drawTimeout = setTimeout(draw, 120);
+        applyPreset(event.target.value);
+    });
+    KEYS.forEach(key => {
+        $(`dataset-${key}`).addEventListener("input", () => readBox(key));
+        $(`show-dataset-${key}`).addEventListener("change", () => {
+            if (state.selected && !shownKeys().includes(state.selected.key)) state.selected = null;
+            state.view = null;
+            update();
         });
     });
+    $("generate-button").addEventListener("click", generateFromControls);
+    ["show-mean", "show-median", "show-std", "show-points", "show-iqr"].forEach(id => $(id).addEventListener("change", render));
+    $("show-normal").addEventListener("change", () => update());
+}
 
-    if (window.ToolShared && typeof window.ToolShared.onThemeChange === "function") {
-        window.ToolShared.onThemeChange(draw);
-    }
+document.addEventListener("DOMContentLoaded", () => {
+    refreshTheme();
+    connectChart();
+    connectOptions();
+    // A browser may bring back old choices when the page is opened again.
+    applyPreset(DATASETS[$("preset-select").value] ? $("preset-select").value : "same-center-different-spread");
+    state.invite = state.selected !== null;
+    paint();
 
-    applyPreset(presetSelect.value);
+    window.ToolShared.onThemeChange(() => {
+        refreshTheme();
+        paint();
+    });
+    new ResizeObserver(paint).observe($("canvas").parentElement);
+    window.addEventListener("resize", paint);
+    // Numbers drawn before the font arrived are drawn again with it.
+    document.fonts?.addEventListener?.("loadingdone", paint);
+    document.fonts?.ready.then(paint);
 });
 
-let resizeTimeout;
-window.onresize = function() {
-    clearTimeout(resizeTimeout);
-    resizeTimeout = setTimeout(draw, 150);
+/* For the tests: the data, and where the dots are on the screen. */
+window.SpreadLabDebug = {
+    values: () => ({
+        a: state.values.a.slice(),
+        b: state.values.b.slice()
+    }),
+    range: () => state.view.range,
+    dot(key, index) {
+        const box = $("canvas").getBoundingClientRect();
+        const spot = plot.dots.find(item => item.key === key && item.index === index);
+        return {
+            x: box.left + spot.x,
+            y: box.top + spot.y
+        };
+    },
+    screenX: value => $("canvas").getBoundingClientRect().left + plot.scale.pixel(value)
 };

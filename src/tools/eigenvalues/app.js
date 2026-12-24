@@ -146,7 +146,7 @@
             input.classList.toggle("is-inactive", !active);
             input.disabled = !active || plotMode.value === "eigenvector";
         });
-        projectionNote.textContent = size === 2 ? "2D transformation" : `First two coordinates of ${size}D`;
+        projectionNote.textContent = size === 2 ? "2D transformation" : `Coordinates x and y of ${size}D`;
     }
 
     function readMatrixQuietly() {
@@ -205,10 +205,69 @@
             transformDescription.textContent = "Both v and Av lie on the dashed line. A negative eigenvalue reverses the direction.";
         } else if (mode === "basis") {
             transformDescription.textContent = "The first two matrix columns show where the coordinate basis vectors move.";
-        } else {
-            transformDescription.textContent = "Compare an arbitrary input vector with its transformed result Av.";
+        } else if (!Math.hypot(...readPlotVector().slice(0, 2))) {
+            // Left over from an eigenvector along another axis: nothing would show.
+            ["1", "0.5"].forEach((value, index) => { vectorInputs[index].value = value; });
         }
         drawTransformation();
+    }
+
+    /* Turning v by hand shows what an eigenvector is: the moment when Av falls in line with it. */
+    function describeOwnVector(v, result) {
+        const lengths = Math.hypot(...v) * Math.hypot(...result);
+        const aligned = lengths > 0 && Math.abs(v.reduce((sum, value, i) => sum + value * result[i], 0)) / lengths > Math.cos(1.5 * Math.PI / 180);
+        transformDescription.textContent = aligned ?
+            "Av is in line with v, so this is an eigenvector." :
+            "Drag the tip of v. Where Av falls in line with it, v is an eigenvector.";
+    }
+
+    let plotView = null;
+    let dragging = false;
+
+    function connectDragging() {
+        const point = event => {
+            const box = transformationCanvas.getBoundingClientRect();
+            return [event.clientX - box.left, event.clientY - box.top];
+        };
+        const onTip = event => {
+            if (!plotView || !plotView.tip) return false;
+            const [x, y] = point(event);
+            return Math.hypot(x - plotView.tip[0], y - plotView.tip[1]) < (event.pointerType === "mouse" ? 16 : 30);
+        };
+        transformationCanvas.addEventListener("touchstart", event => {
+            const touch = event.touches[0];
+            if (event.touches.length === 1 && onTip({ clientX: touch.clientX, clientY: touch.clientY })) event.preventDefault();
+        }, { passive: false });
+        transformationCanvas.addEventListener("pointerdown", event => {
+            if (!onTip(event)) return;
+            if (plotMode.value === "eigenvector") {
+                if (plotView.plane[1] !== 1) return;
+                plotMode.value = "arbitrary";
+                syncPlotControls();
+            }
+            dragging = true;
+            transformationCanvas.setPointerCapture(event.pointerId);
+        });
+        transformationCanvas.addEventListener("pointermove", event => {
+            if (!dragging) {
+                transformationCanvas.style.cursor = onTip(event) && plotView.plane[1] === 1 ? "grab" : "";
+                return;
+            }
+            const [x, y] = point(event);
+            const { originX, originY, scale } = plotView;
+            const limit = plotView.extent;
+            const read = value => String(Math.round(Math.max(-limit, Math.min(limit, value)) * 100) / 100);
+            vectorInputs[0].value = read((x - originX) / scale);
+            vectorInputs[1].value = read((originY - y) / scale);
+            drawTransformation();
+        });
+        const drop = () => {
+            if (!dragging) return;
+            dragging = false;
+            drawTransformation();
+        };
+        transformationCanvas.addEventListener("pointerup", drop);
+        transformationCanvas.addEventListener("pointercancel", drop);
     }
 
     function plotPalette() {
@@ -258,8 +317,13 @@
         ctx.fill();
         ctx.setLineDash([]);
         ctx.font = `500 ${14 * textScale()}px 'IBM Plex Mono', ui-monospace, monospace`;
-        const labelX = endX + 9 * Math.cos(angle) - Math.sin(angle) * (options.labelOffset || 0);
-        const labelY = endY + 9 * Math.sin(angle) + Math.cos(angle) * (options.labelOffset || 0);
+        // The label stands past the tip, or beside it when another arrow runs on in the same direction.
+        const side = options.labelOffset || 0;
+        const beyond = Math.abs(side) > 9 ? 0 : 9 + ctx.measureText(label).width / 2;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const labelX = endX + beyond * Math.cos(angle) - Math.sin(angle) * side;
+        const labelY = endY + beyond * Math.sin(angle) + Math.cos(angle) * side;
         ctx.lineJoin = "round";
         ctx.lineWidth = 4;
         ctx.strokeStyle = plotPalette().canvas;
@@ -269,11 +333,16 @@
     }
 
     function nicePlotExtent(value) {
-        const padded = Math.max(2, value * 1.18);
+        const padded = Math.max(1.2, value * 1.2);
         const magnitude = 10 ** Math.floor(Math.log10(padded));
-        const normalized = padded / magnitude;
-        const step = normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-        return step * magnitude;
+        return [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(step => step * magnitude >= padded * (1 - 1e-9)) * magnitude;
+    }
+
+    /* A round distance between grid lines, about five to each side. */
+    function niceTick(extent) {
+        const raw = extent / 6;
+        const magnitude = 10 ** Math.floor(Math.log10(raw));
+        return [1, 2, 2.5, 5, 10].find(step => step * magnitude >= raw * (1 - 1e-9)) * magnitude;
     }
 
     function matrixPlotExtent(matrix, mode, vector) {
@@ -332,24 +401,28 @@
         vectorReadout.innerHTML = `<span><strong>v</strong> = ${formatVector(vector)}</span><span><strong>Av</strong> = ${formatVector(result)}</span>${lambdaReadout}`;
         const basis1 = [matrix[0][0], matrix[1]?.[0] || 0];
         const basis2 = [matrix[0][1] || 0, matrix[1]?.[1] || 0];
-        const projectedVector = [vector[0] || 0, vector[1] || 0];
-        const projectedResult = [result[0] || 0, result[1] || 0];
-
-
+        const plane = mode === "eigenvector" ? window.EigenMath.viewPlane(vector) : [0, 1];
+        const [across, up] = plane.map(index => "xyzw"[index]);
+        const projectedVector = plane.map(index => vector[index] || 0);
+        const projectedResult = plane.map(index => result[index] || 0);
+        if (matrix.length > 2) projectionNote.textContent = `Coordinates ${across} and ${up} of ${matrix.length}D`;
 
         const projectedLength = Math.hypot(...projectedVector);
         const displayBoost = mode === "eigenvector" && projectedLength > 1e-10 ? 1 / projectedLength : 1;
         const displayVector = projectedVector.map(value => value * displayBoost);
         const displayResult = projectedResult.map(value => value * displayBoost);
-        const extent = mode === "eigenvector" ?
+        // The scale stays put while v is being dragged.
+        const extent = dragging ? plotView.extent : mode === "eigenvector" ?
             nicePlotExtent(Math.max(...displayVector.concat(displayResult).map(value => Math.abs(value)))) :
             matrixPlotExtent(matrix, mode, vector);
         const scale = Math.min((width - 30) / (2 * extent), (height - 30) / (2 * extent));
         const originX = width / 2;
         const originY = height / 2;
         const map = ([x, y]) => [originX + x * scale, originY - y * scale];
+        plotView = { originX, originY, scale, extent, plane, tip: mode === "basis" ? null : map(displayVector) };
+        if (mode === "arbitrary") describeOwnVector(vector, result);
 
-        const tick = extent / 5;
+        const tick = niceTick(extent);
         const step = tick * scale;
         const text = textScale();
         ctx.lineWidth = 1;
@@ -382,9 +455,9 @@
             if (i !== 0 && i % everyRow === 0 && py > 24 * text && py < height - 8) ctx.fillText(formatNumber(i * tick), originX - 7, py + 4 * text);
         }
         ctx.font = `italic ${15 * text}px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif`;
-        ctx.fillText("x", width - 8, originY - 8);
+        ctx.fillText(across, width - 8, originY - 8);
         ctx.textAlign = "left";
-        ctx.fillText("y", originX + 8, 14 * text);
+        ctx.fillText(up, originX + 8, 14 * text);
 
         const basisColor = colors.basisOne;
         const basisTwoColor = colors.basisTwo;
@@ -433,15 +506,11 @@
             drawArrow(ctx, originX, originY, vectorX, vectorY, vectorColor, "v", 3, {
                 dashed: mode === "eigenvector",
                 offset: -collinearOffset,
-                labelOffset: -collinearOffset
+                labelOffset: mode === "eigenvector" ? -18 : 0
             });
         }
 
-        let projectionWarning = selectedSize() > 2 ? " Plot shows the x-y projection only." : "";
-        if (mode === "eigenvector" && pair && projectedLength <= 1e-10) {
-            projectionWarning += " This direction projects to the origin.";
-            transformDescription.textContent = "The selected eigenvector lies outside the x-y plane. Its first two coordinates vanish.";
-        }
+        const projectionWarning = selectedSize() > 2 ? ` Plot shows the ${across}-${up} projection only.` : "";
         transformEquation.textContent = mode === "basis" ?
             `Ae₁ = ${formatVector(matrix.map(row => row[0]))}; Ae₂ = ${formatVector(matrix.map(row => row[1]))}.${projectionWarning}` :
             mode === "eigenvector" && pair ?
@@ -984,6 +1053,7 @@
     });
 
     vectorInputs.forEach(input => input.addEventListener("input", drawTransformation));
+    connectDragging();
     plotMode.addEventListener("change", syncPlotControls);
     plotEigenpair.addEventListener("change", syncPlotControls);
     window.addEventListener("resize", drawTransformation);

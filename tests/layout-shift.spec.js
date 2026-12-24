@@ -10,6 +10,7 @@ const pages = [
   '/articles/statistics_notes/joint_distributions_and_covariance/correlation.html',
   '/articles/kurs_podstaw_pythona/01_podstawy/05_petle.html',
   '/tools/polarization/', '/tools/filters/', '/tools/searching/', '/tools/sorting/', '/tools/cache_simulator/',
+  '/tools/correlation_visualizer/', '/tools/spread_visualizer/',
 ];
 
 for (const width of [390, 1366]) for (const url of pages) {

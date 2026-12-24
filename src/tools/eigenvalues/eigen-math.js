@@ -150,7 +150,17 @@
         return null;
     }
 
+    /* The two coordinates that show a vector best: x and y when they carry a fair part of it,
+       otherwise the two largest. A flat drawing of (0, 0, 1) on x and y would be empty. */
+    function viewPlane(vector) {
+        const length = Math.hypot(...vector);
+        if (vector.length < 3 || !length || Math.hypot(vector[0], vector[1]) >= length / 3) return [0, 1];
+        const bySize = vector.map((value, i) => i).sort((a, b) => Math.abs(vector[b]) - Math.abs(vector[a]) || a - b);
+        return bySize.slice(0, 2).sort((a, b) => a - b);
+    }
+
     const api = {
+        viewPlane,
         characteristic,
         solve
     };

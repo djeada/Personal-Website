@@ -24,7 +24,7 @@
         })();
     </script>
 
-    <meta content="Pick a wave, apply a low-pass, high-pass, band-pass or notch filter, and see the output, the spectrum and the gain and phase of every harmonic." name="description"/>
+    <meta content="Send a wave through a low-pass, high-pass, band-pass or notch filter. Drag the cutoff on the spectrum and see the output and every harmonic change." name="description"/>
     <meta content="Signal Processing, Waveforms, Filters, Visualization, Educational Tools" name="keywords" />
     <meta content="Adam Djellouli" name="author" />
     <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
@@ -38,12 +38,12 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="ie-edge" http-equiv="X-UA-Compatible" />
     <link href="https://adamdjellouli.com/tools/filters/" rel="canonical" />
-    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Low-Pass, High-Pass and Band-Pass Filter Visualizer", "url": "https://adamdjellouli.com/tools/filters/", "description": "Pick a wave, apply a low-pass, high-pass, band-pass or notch filter, and see the output, the spectrum and the gain and phase of every harmonic.", "inLanguage": "en"}</script>
+    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Low-Pass, High-Pass and Band-Pass Filter Visualizer", "url": "https://adamdjellouli.com/tools/filters/", "description": "Send a wave through a low-pass, high-pass, band-pass or notch filter. Drag the cutoff on the spectrum and see the output and every harmonic change.", "inLanguage": "en"}</script>
     <meta content="Low-Pass, High-Pass and Band-Pass Filter Visualizer" property="og:title"/>
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/filters/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="Pick a wave, apply a low-pass, high-pass, band-pass or notch filter, and see the output, the spectrum and the gain and phase of every harmonic." property="og:description"/>
+    <meta content="Send a wave through a low-pass, high-pass, band-pass or notch filter. Drag the cutoff on the spectrum and see the output and every harmonic change." property="og:description"/>
     <meta content="summary_large_image" name="twitter:card"/>
     
 <meta content="https://adamdjellouli.com/resources/social/tools/filters.jpg" property="og:image"/></head>
@@ -104,59 +104,67 @@
         <header class="tool-header">
             <div class="header-content">
                 <h1>Signal Processing Visualizer</h1>
-                <p class="subtitle">Send a wave through a low-pass, high-pass, band-pass or band-stop filter. See the output, the spectrum and what happens to each harmonic.</p>
+                <p class="subtitle">Send a wave through a filter. See what comes out, and why.</p>
             </div>
         </header>
-        <!-- Stats Bar -->
-        <div class="stats-bar">
-            <div class="stat-item">
-                <span class="stat-value" id="waveform-display">Square</span>
-                <span class="stat-label">Waveform</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="amplitude-display">0.80</span>
-                <span class="stat-label">Amplitude</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="frequency-display">0.50 Hz</span>
-                <span class="stat-label">Frequency</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="filter-display">Low-Pass</span>
-                <span class="stat-label">Filter</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="cutoff-display">1.50 Hz</span>
-                <span class="stat-label">Cutoff / Center</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value" id="q-display">1.00</span>
-                <span class="stat-label">Q Factor</span>
-            </div>
-        </div>
         <section class="tool-content">
-            <!-- Sidebar Options -->
-            <aside class="options-sidebar">
-                <div class="sidebar-header">
-                    <h2>Controls</h2>
-                    <button class="preset-btn" id="reset-defaults" title="Back to the opening example" aria-label="Back to the opening example">
-                        <span>↺</span>
-                    </button>
+            <div aria-label="Examples" class="preset-card" role="group">
+                <span class="preset-label">Examples</span>
+                <div class="preset-buttons">
+                    <button class="preset-option" data-preset="sine" title="Clean sine wave, no filter" type="button">Sine</button>
+                    <button class="preset-option active" data-preset="lowpass_demo" title="Square wave smoothed by a low-pass filter" type="button">Low-pass</button>
+                    <button class="preset-option" data-preset="highpass_demo" title="Sawtooth wave with a high-pass filter" type="button">High-pass</button>
+                    <button class="preset-option" data-preset="bandpass_demo" title="Sawtooth wave through a band-pass filter" type="button">Band-pass</button>
+                    <button class="preset-option" data-preset="notch_demo" title="Remove one harmonic of a square wave" type="button">Notch</button>
+                    <button class="preset-option" data-preset="pulse_pwm" title="Pulse wave with an adjustable duty cycle" type="button">Pulse PWM</button>
                 </div>
+            </div>
+            <!-- Main Visualization Area -->
+            <div class="visualization-area">
+                <section aria-labelledby="wave-title" class="chart-panel">
+                    <div class="chart-header">
+                        <h2 id="wave-title">Input and output</h2>
+                        <div aria-label="Show in this chart" class="chart-keys" role="group">
+                            <button aria-pressed="true" class="chart-key key-input" data-chart="wave" data-series="input" type="button"><i></i>Input</button>
+                            <button aria-pressed="true" class="chart-key key-output" data-chart="wave" data-series="output" type="button"><i></i>Output</button>
+                        </div>
+                        <button class="action-btn" id="pause-btn" title="Space bar" type="button">Pause</button>
+                    </div>
+                    <canvas aria-label="The input wave and the filtered output over time" id="waveCanvas" role="img"></canvas>
+                </section>
+                <section aria-labelledby="spectrum-title" class="chart-panel">
+                    <div class="chart-header">
+                        <h2 id="spectrum-title">Spectrum and filter</h2>
+                        <div aria-label="Show in this chart" class="chart-keys" role="group">
+                            <button aria-pressed="true" class="chart-key key-input" data-chart="spectrum" data-series="input" type="button"><i></i>Input</button>
+                            <button aria-pressed="true" class="chart-key key-output" data-chart="spectrum" data-series="output" type="button"><i></i>Output</button>
+                            <button aria-pressed="true" class="chart-key key-filter" data-chart="spectrum" data-series="filter" type="button"><i></i>Filter</button>
+                        </div>
+                        <div aria-label="Scale" class="scale-switch" role="group">
+                            <button aria-pressed="true" data-scale="linear" type="button">Linear</button>
+                            <button aria-pressed="false" data-scale="db" type="button">dB</button>
+                        </div>
+                    </div>
+                    <canvas aria-describedby="drag-hint" id="spectrumCanvas" tabindex="0"></canvas>
+                    <p id="drag-hint">Drag the marked line to move the cutoff. Under each bar stands how much of it is kept.</p>
+                </section>
+            </div>
+            <!-- Sidebar Options -->
+            <aside aria-label="Controls" class="options-sidebar">
                 <!-- Waveform Options -->
-                <div class="option-card">
-                    <button aria-expanded="true" class="card-toggle">
-                        <h3>Waveform</h3>
-                        <span class="toggle-icon">▼</span>
+                <div class="option-card" id="wave-card">
+                    <button aria-expanded="true" class="card-toggle" type="button">
+                        <h3>Wave</h3>
+                        <span aria-hidden="true" class="toggle-icon"></span>
                     </button>
                     <div class="card-content">
                         <div class="option-item">
                             <label class="option-label" for="waveform">Type</label>
                             <select class="styled-select" id="waveform">
-                                <option value="sine">Sine Wave</option>
-                                <option selected value="square">Square Wave</option>
-                                <option value="triangle">Triangle Wave</option>
-                                <option value="sawtooth">Sawtooth Wave</option>
+                                <option value="sine">Sine wave</option>
+                                <option selected value="square">Square wave</option>
+                                <option value="triangle">Triangle wave</option>
+                                <option value="sawtooth">Sawtooth wave</option>
                                 <option value="pulse">Pulse</option>
                             </select>
                         </div>
@@ -170,70 +178,70 @@
                         <div class="slider-item">
                             <div class="slider-header">
                                 <label for="frequency">Frequency</label>
-                                <span class="slider-value" id="frequencyValue">0.50</span>
+                                <span class="slider-value" id="frequencyValue">0.5 Hz</span>
                             </div>
                             <input class="styled-slider" id="frequency" max="5" min="0.1" step="0.1" type="range" value="0.5" />
+                        </div>
+                        <div class="slider-item hidden" id="dutyCycleControl">
+                            <div class="slider-header">
+                                <label for="dutyCycle">Duty cycle</label>
+                                <span class="slider-value" id="dutyCycleValue">50%</span>
+                            </div>
+                            <input class="styled-slider" id="dutyCycle" max="0.95" min="0.05" step="0.05" type="range" value="0.5" />
                         </div>
                         <div class="slider-item">
                             <div class="slider-header">
                                 <label for="phase">Phase</label>
-                                <span class="slider-value" id="phaseValue">0.00</span>
+                                <span class="slider-value" id="phaseValue">0°</span>
                             </div>
                             <input class="styled-slider" id="phase" max="6.283" min="0" step="0.01" type="range" value="0" />
                         </div>
                         <div class="slider-item">
                             <div class="slider-header">
-                                <label for="velocity">Animation Speed</label>
-                                <span class="slider-value" id="velocityValue">1.00</span>
+                                <label for="velocity">Animation speed</label>
+                                <span class="slider-value" id="velocityValue">1.0×</span>
                             </div>
                             <input class="styled-slider" id="velocity" max="5" min="0.1" step="0.1" type="range" value="1" />
-                        </div>
-                        <div class="slider-item hidden" id="dutyCycleControl">
-                            <div class="slider-header">
-                                <label for="dutyCycle">Duty Cycle</label>
-                                <span class="slider-value" id="dutyCycleValue">50%</span>
-                            </div>
-                            <input class="styled-slider" id="dutyCycle" max="0.95" min="0.05" step="0.05" type="range" value="0.5" />
                         </div>
                     </div>
                 </div>
                 <!-- Filter Options -->
-                <div class="option-card">
-                    <button aria-expanded="true" class="card-toggle">
+                <div class="option-card" id="filter-card">
+                    <button aria-expanded="true" class="card-toggle" type="button">
                         <h3>Filter</h3>
-                        <span class="toggle-icon">▼</span>
+                        <span aria-hidden="true" class="toggle-icon"></span>
                     </button>
                     <div class="card-content">
                         <div class="option-item">
                             <label class="option-label" for="filter">Type</label>
                             <select class="styled-select" id="filter">
                                 <option value="none">None</option>
-                                <option selected value="lowpass">Low-Pass</option>
-                                <option value="highpass">High-Pass</option>
-                                <option value="bandpass">Band-Pass</option>
-                                <option value="bandstop">Band-Stop</option>
+                                <option selected value="lowpass">Low-pass</option>
+                                <option value="highpass">High-pass</option>
+                                <option value="bandpass">Band-pass</option>
+                                <option value="bandstop">Band-stop</option>
                             </select>
                         </div>
                         <div id="filterParameters">
                             <div class="slider-item" id="singleCutoff">
                                 <div class="slider-header">
-                                    <label for="cutoffFrequency">Cutoff Frequency</label>
-                                    <span class="slider-value" id="cutoffFrequencyValue">1.50</span>
+                                    <label for="cutoffFrequency">Cutoff frequency</label>
+                                    <span class="slider-value" id="cutoffFrequencyValue">1.5 Hz</span>
                                 </div>
                                 <input class="styled-slider" id="cutoffFrequency" max="5" min="0.1" step="0.1" type="range" value="1.5" />
                             </div>
                             <div class="hidden" id="bandParameters">
                                 <div class="slider-item">
                                     <div class="slider-header">
-                                        <label for="centerFrequency">Center Frequency</label>
-                                        <span class="slider-value" id="centerFrequencyValue">1.00</span>
+                                        <label for="centerFrequency">Center frequency</label>
+                                        <span class="slider-value" id="centerFrequencyValue">1.0 Hz</span>
                                     </div>
                                     <input class="styled-slider" id="centerFrequency" max="5" min="0.1" step="0.1" type="range" value="1" />
                                 </div>
                                 <div class="slider-item">
                                     <div class="slider-header">
                                         <label for="bandwidth">Bandwidth</label>
-                                        <span class="slider-value" id="bandwidthValue">1.00</span>
+                                        <span class="slider-value" id="bandwidthValue">1.0 Hz</span>
                                     </div>
                                     <input class="styled-slider" id="bandwidth" max="5" min="0.1" step="0.1" type="range" value="1" />
                                 </div>
@@ -241,542 +249,229 @@
                             <div class="slider-item" id="filterQControl">
                                 <div class="slider-header">
                                     <label for="filterQ">Resonance (Q)</label>
-                                    <span class="slider-value" id="filterQValue">1.00</span>
+                                    <span class="slider-value" id="filterQValue">1.0</span>
                                 </div>
                                 <input class="styled-slider" id="filterQ" max="10" min="0.5" step="0.1" type="range" value="1" />
                             </div>
                         </div>
                     </div>
                 </div>
+                <button class="action-btn" id="reset-defaults" type="button">Back to the opening example</button>
             </aside>
-            <!-- Main Visualization Area -->
-            <div class="visualization-area">
-                <div aria-label="Examples" class="preset-card" role="group">
-                    <span class="preset-label">Examples</span>
-                    <div class="preset-buttons">
-                        <button class="preset-option" data-preset="sine" title="Clean sine wave, no filter" type="button">Sine</button>
-                        <button class="preset-option active" data-preset="lowpass_demo" title="Square wave smoothed by a low-pass filter" type="button">Low-Pass</button>
-                        <button class="preset-option" data-preset="highpass_demo" title="Sawtooth wave with a high-pass filter" type="button">High-Pass</button>
-                        <button class="preset-option" data-preset="bandpass_demo" title="Sawtooth wave through a band-pass filter" type="button">Band-Pass</button>
-                        <button class="preset-option" data-preset="notch_demo" title="Remove one harmonic of a square wave" type="button">Notch</button>
-                        <button class="preset-option" data-preset="pulse_pwm" title="Pulse wave with an adjustable duty cycle" type="button">Pulse PWM</button>
-                    </div>
-                </div>
-                <!-- Canvas Container -->
-                <div class="canvas-container">
-                    <div class="canvas-wrapper">
-                        <div class="canvas-header">
-                            <span class="canvas-title">Input Signal</span>
-                            <span class="canvas-legend input-legend">●</span>
-                        </div>
-                        <canvas id="inputCanvas"></canvas>
-                    </div>
-                    <div class="canvas-wrapper">
-                        <div class="canvas-header">
-                            <span class="canvas-title">Filtered Output</span>
-                            <span class="canvas-legend output-legend">●</span>
-                        </div>
-                        <canvas id="filteredCanvas"></canvas>
-                    </div>
-                    <div class="canvas-wrapper">
-                        <div class="canvas-header">
-                            <span class="canvas-title">Frequency Spectrum</span>
-                            <span class="canvas-legend"><span class="input-legend">●</span> Input <span class="output-legend">●</span> Filtered</span>
-                        </div>
-                        <canvas id="spectrumCanvas"></canvas>
-                    </div>
-                    <div class="canvas-wrapper">
-                        <div class="canvas-header">
-                            <span class="canvas-title">Filter Response</span>
-                            <span class="canvas-legend response-legend">●</span>
-                        </div>
-                        <canvas id="responseCanvas"></canvas>
-                    </div>
-                </div>
-                <!-- Action Buttons -->
-                <div class="action-bar">
-                    <div class="primary-actions">
-                        <button class="action-btn primary large" id="pause-btn">
-                            <span class="btn-text">Pause</span>
-                        </button>
-                    </div>
-                    <div class="secondary-actions">
-                        <button class="action-btn" id="reset-btn" title="Reset animation">
-                            Reset
-                        </button>
-                        <button class="action-btn success" id="screenshot-btn" title="Download screenshot">
-                            Screenshot
-                        </button>
-                    </div>
-                </div>
-                <section aria-labelledby="harmonics-title" class="harmonics-panel">
+            <section aria-labelledby="harmonics-title" class="harmonics-panel">
+                <div class="harmonics-head">
                     <h2 id="harmonics-title">What happens to each harmonic</h2>
-                    <p id="harmonic-summary"></p>
-                    <div class="table-scroll" tabindex="0">
-                        <table>
-                            <thead><tr><th scope="col">Part of the wave</th><th scope="col">Frequency</th><th scope="col">Input</th><th scope="col">Gain</th><th scope="col">Output</th><th scope="col">Phase shift</th></tr></thead>
-                            <tbody id="harmonics"></tbody>
-                        </table>
+                    <div class="action-bar">
+                        <button class="action-btn" id="reset-btn" title="Start the animation from time 0" type="button">Restart</button>
+                        <button class="action-btn" id="screenshot-btn" title="Download both charts as one picture" type="button">Save picture</button>
                     </div>
-                    <p class="harmonics-note">Every repeating wave is a sum of sine waves at multiples of its frequency. The filter multiplies each one by its own gain and shifts it in time. The green marks on the response plot are these same harmonics.</p>
-                </section>
-            </div>
+                </div>
+                <p id="harmonic-summary">Passes: 1.5 Hz. Boosted by resonance: 0.5 Hz. Cut to under 71%: 2.5 Hz, 3.5 Hz, 4.5 Hz, 5.5 Hz. 99.8% of the power of the wave comes through.</p>
+                <div aria-labelledby="harmonics-title" class="table-scroll" role="region" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Part of the wave</th><th scope="col">Frequency</th><th scope="col">Input</th><th scope="col">Gain</th><th scope="col">Output</th><th scope="col">Phase shift</th></tr></thead>
+                        <tbody id="harmonics"></tbody>
+                    </table>
+                </div>
+                <p class="harmonics-note">Every repeating wave is a sum of sine waves at multiples of its frequency, plus a constant level if it is not centered on zero. The filter multiplies each part by its own gain and shifts it in time.</p>
+            </section>
         </section>
         <!-- Help Box -->
         <div class="help-box">
-            <strong>How to Use</strong>
+            <h2>How to use it</h2>
             <ul>
-                <li>Select a waveform type from the dropdown menu (Sine, Square, Triangle, Sawtooth, or Pulse).</li>
-                <li>Adjust the amplitude, frequency, and phase sliders to modify the input signal.</li>
-                <li>Choose a filter type to see how it affects the waveform in real-time.</li>
-                <li>For low-pass and high-pass filters, adjust the cutoff frequency and resonance.</li>
-                <li>For band-pass and band-stop filters, set the center frequency and bandwidth.</li>
-                <li>Use the example buttons above the plots for ready-made settings.</li>
-                <li>Press <kbd>Space</kbd> to pause or resume the animation.</li>
-                <li>Click the Screenshot button to save the current visualization.</li>
+                <li><strong>Drag the filter.</strong> Pull the marked line in the spectrum, or focus the chart and use the arrow keys. On a band filter, the two small handles set the width (Shift and the arrow keys).</li>
+                <li><strong>Look at one thing at a time.</strong> The names above a chart are switches. Turn off Input to see only what comes out, or both bars to see only the filter.</li>
+                <li><strong>Read decibels.</strong> The dB scale makes weak parts visible. At -20 dB a tenth of the size is left, at -40 dB a hundredth.</li>
+                <li><strong>Hold the wave still.</strong> Press <kbd>Space</kbd> to pause. The sliders keep working, so you can compare two settings on the same moment.</li>
             </ul>
         </div>
         <!-- Signal Processing Background Section -->
-        <section class="explanation-section">
+        <section aria-labelledby="background-title" class="explanation-section">
             <div class="section-header">
-                <button aria-expanded="false" class="learn-toggle" id="learn-toggle">
-                    <h2>Signal Processing Background</h2>
-                    <span class="toggle-icon">▼</span>
-                </button>
+                <h2 id="background-title">Signal processing background</h2>
             </div>
-            <div class="explanation-content collapsed" id="explanation-content">
+            <div class="explanation-content">
                 <div class="explanation-card">
-                    <h3>What is Signal Processing?</h3>
-                    <p>
-                        Signal processing is the analysis, manipulation, and interpretation of signals—functions that
-                        convey information about phenomena. Signals can be sound waves, images, sensor data,
-                        communication transmissions, or any time-varying or spatially-varying quantity.
-                        <strong>Filtering</strong> is one of the most fundamental signal processing operations.
-                    </p>
-                    <p>
-                        A <strong>filter</strong> is a system that modifies a signal by selectively allowing certain
-                        frequencies to pass through while attenuating others. This is crucial in removing noise,
-                        extracting features, separating signals, and countless other applications in engineering,
-                        science, and technology.
-                    </p>
+                    <h3>What a filter does</h3>
+                    <p>A signal is anything that changes over time or space and carries information: a sound, a sensor reading, an image, a radio wave. Signal processing measures such signals, cleans them and changes them.</p>
+                    <p>A <strong>filter</strong> lets some frequencies pass and weakens others. That is how you remove noise, pull two signals apart or keep only the part you need.</p>
                 </div>
                 <div class="explanation-card">
-                    <h3>Understanding Waveforms</h3>
-                    <p>
-                        Before exploring filters, let's understand the basic waveforms visualized in this tool:
-                    </p>
-                    <div class="waveform-descriptions">
-                        <div class="waveform-item">
-                            <h4>Sine Wave</h4>
-                            <div class="formula-box">
-                                <p>$$y(t) = A \sin(2\pi f t + \phi)$$</p>
-                            </div>
-                            <p>
-                                The fundamental periodic waveform. Pure sine waves contain only a single frequency
-                                component. In nature, tuning forks produce nearly pure sine waves. In mathematics
-                                and physics, sine waves are the building blocks for all other periodic signals
-                                (Fourier's theorem).
-                            </p>
+                    <h3>The five waves</h3>
+                    <dl class="wave-list">
+                        <div>
+                            <dt>Sine wave</dt>
+                            <dd>One single frequency and nothing else. A tuning fork comes close. All other repeating waves are sums of sines.
+                                <math display="block"><mi>y</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><mi>A</mi><mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>2</mn><mi>π</mi><mi>f</mi><mi>t</mi><mo>+</mo><mi>ϕ</mi><mo stretchy="false">)</mo></math></dd>
                         </div>
-                        <div class="waveform-item">
-                            <h4>Square Wave</h4>
-                            <p>
-                                Alternates between two constant values (high and low). Contains the fundamental
-                                frequency plus odd harmonics ($3f$, $5f$, $7f$, ...) with decreasing amplitude.
-                                Common in digital electronics and clock signals. Mathematically, it's the sum of
-                                infinite odd harmonics:
-                            </p>
-                            <div class="formula-box">
-                                <p>$$y(t) = \frac{4}{\pi} \sum_{n=1}^{\infty} \frac{\sin\!\big(2\pi(2n-1)ft\big)}{2n-1}$$</p>
-                            </div>
+                        <div>
+                            <dt>Square wave</dt>
+                            <dd>Jumps between two values, like a clock signal. It holds the odd harmonics <math><mn>3</mn><mi>f</mi><mo separator="true">,</mo><mn>5</mn><mi>f</mi><mo separator="true">,</mo><mn>7</mn><mi>f</mi></math> and so on, each weaker than the last.
+                                <math display="block"><mi>y</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>4</mn><mi>A</mi></mrow><mi>π</mi></mfrac><munderover><mo>∑</mo><mrow><mi>n</mi><mo>=</mo><mn>1</mn></mrow><mi mathvariant="normal">∞</mi></munderover><mfrac><mrow><mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>2</mn><mi>π</mi><mo stretchy="false">(</mo><mn>2</mn><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mi>f</mi><mi>t</mi><mo stretchy="false">)</mo></mrow><mrow><mn>2</mn><mi>n</mi><mo>−</mo><mn>1</mn></mrow></mfrac></math></dd>
                         </div>
-                        <div class="waveform-item">
-                            <h4>Triangle Wave</h4>
-                            <p>
-                                Linear rise and fall between two values. Like square waves, contains only odd harmonics
-                                but they decrease faster ($1/n^2$ vs $1/n$), making it sound mellower. Common in music
-                                synthesis and function generators.
-                            </p>
+                        <div>
+                            <dt>Triangle wave</dt>
+                            <dd>Rises and falls in straight lines. It has the same odd harmonics as the square wave, but they shrink with <math><mn>1</mn><mi mathvariant="normal">/</mi><msup><mi>n</mi><mn>2</mn></msup></math> instead of <math><mn>1</mn><mi mathvariant="normal">/</mi><mi>n</mi></math>, so it sounds softer.</dd>
                         </div>
-                        <div class="waveform-item">
-                            <h4>Sawtooth Wave</h4>
-                            <p>
-                                Linear rise followed by sharp drop (or vice versa). Contains all harmonics (both odd
-                                and even) with amplitude decreasing as $1/n$. Rich in harmonics, producing a "buzzy"
-                                sound. Common in music synthesis and sweep generators.
-                            </p>
+                        <div>
+                            <dt>Sawtooth wave</dt>
+                            <dd>Rises slowly and drops at once. It holds every harmonic, odd and even, and they shrink with <math><mn>1</mn><mi mathvariant="normal">/</mi><mi>n</mi></math>. That gives the buzzing sound used in synthesizers.</dd>
                         </div>
-                        <div class="waveform-item">
-                            <h4>Pulse Wave</h4>
-                            <p>
-                                Similar to square wave but with adjustable duty cycle (percentage of time spent high).
-                                A 50% duty cycle is a square wave. Used extensively in PWM (Pulse Width Modulation)
-                                for motor control and power conversion.
-                            </p>
+                        <div>
+                            <dt>Pulse</dt>
+                            <dd>High for part of each period and zero for the rest. The duty cycle is that part: at 50% it is a square wave. Pulse-width modulation (PWM) uses it to control motors and power supplies.</dd>
                         </div>
-                    </div>
+                    </dl>
                 </div>
                 <div class="explanation-card">
-                    <h3>Frequency Domain and Fourier Analysis</h3>
-                    <p>
-                        Understanding filters requires understanding the <strong>frequency domain</strong>. Any periodic
-                        signal can be represented as a sum of sine and cosine waves at different frequencies
-                        (Fourier series). Non-periodic signals can be represented as integrals over frequency
-                        (Fourier transform).
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Fourier Transform:</strong></p>
-                        <p>$$X(f) = \int x(t)e^{-j2\pi ft}\,dt$$</p>
-                        <p>Converts time-domain signal $x(t)$ to frequency-domain $X(f)$</p>
-                    </div>
-                    <p>
-                        <strong>Key Insight:</strong> While we experience signals in the time domain (amplitude vs time),
-                        filters primarily operate in the frequency domain (amplitude vs frequency). A filter's
-                        <strong>frequency response</strong> describes how it affects each frequency component.
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Filtering in Frequency Domain:</strong></p>
-                        <p>$$Y(f) = H(f)X(f)$$</p>
-                        <p>where $H(f)$ is the filter's transfer function</p>
-                    </div>
-                    <p>
-                        This multiplication in frequency domain corresponds to convolution in time domain.
-                        Convolution is computationally expensive, so frequency-domain processing (using FFT)
-                        is often more efficient for digital signal processing.
-                    </p>
+                    <h3>Frequency domain and Fourier analysis</h3>
+                    <p>We see a signal as a value that changes over time. A filter works on the other description: how much of each frequency the signal holds. A repeating signal is a sum of sines (the Fourier series). For any other signal the sum becomes an integral, the Fourier transform:</p>
+                    <div class="formula-box"><math display="block"><mi>X</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mo>∫</mo><mi>x</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mtext> </mtext><msup><mi>e</mi><mrow><mo>−</mo><mi>j</mi><mn>2</mn><mi>π</mi><mi>f</mi><mi>t</mi></mrow></msup><mtext> </mtext><mi>d</mi><mi>t</mi></math></div>
+                    <p>In this description a filter is a plain multiplication. <math><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo></math> is the <strong>frequency response</strong> of the filter, the violet curve in the tool:</p>
+                    <div class="formula-box"><math display="block"><mi>Y</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>X</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo></math></div>
+                    <p>The same operation in time is a convolution, which takes more work. This is why programs often go to frequencies with the fast Fourier transform (FFT), multiply, and come back.</p>
                 </div>
                 <div class="explanation-card">
-                    <h3>Low-Pass Filter</h3>
-                    <p>
-                        <strong>Purpose:</strong> A low-pass filter allows low frequencies to pass through while
-                        attenuating (reducing) high frequencies above a cutoff frequency.
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Ideal Low-Pass Filter Frequency Response:</strong></p>
-                        <p>$$H(f)=1 \quad \text{for } |f| \le f_c$$</p>
-                        <p>$$H(f)=0 \quad \text{for } |f| &gt; f_c$$</p>
-                        <p>where $f_c$ is the cutoff frequency</p>
-                    </div>
-                    <p><strong>Real Filter (First-Order):</strong></p>
-                    <div class="formula-box">
-                        <p>$$H(f) = \frac{1}{1 + j(f/f_c)}$$</p>
-                        <p>$$|H(f)| = \frac{1}{\sqrt{1 + (f/f_c)^2}}$$</p>
-                        <p>At $f = f_c$: $|H(f_c)| = 1/\sqrt{2} \approx 0.707$ ($-3\ \mathrm{dB}$ point)</p>
-                        <p>Roll-off rate: -20 dB/decade (-6 dB/octave)</p>
-                    </div>
-                    <p>
-                        <strong>Physical Interpretation:</strong> Low-pass filters act as smoothing operators. They
-                        remove rapid variations (high frequencies) while preserving slow variations (low frequencies).
-                        Think of them as averaging out the jagged edges.
-                    </p>
-                    <p><strong>Applications:</strong></p>
-                    <ul>
-                        <li><strong>Audio Processing:</strong> Removing high-frequency noise, creating bass boost,
-                            speaker crossover networks</li>
-                        <li><strong>Image Processing:</strong> Blurring images, removing noise (Gaussian blur is a low-pass filter)</li>
-                        <li><strong>Anti-Aliasing:</strong> Preventing aliasing in analog-to-digital conversion by
-                            removing frequencies above Nyquist limit</li>
-                        <li><strong>Sensor Smoothing:</strong> Removing high-frequency noise from sensor readings</li>
-                        <li><strong>Communications:</strong> Channel bandwidth limiting, demodulation</li>
-                    </ul>
-                    <p>
-                        <strong>Example:</strong> In audio, a subwoofer uses a low-pass filter to only reproduce bass
-                        frequencies (below ~200 Hz), filtering out mids and highs sent to other speakers.
-                    </p>
-                </div>
-                <div class="explanation-card">
-                    <h3>High-Pass Filter</h3>
-                    <p>
-                        <strong>Purpose:</strong> A high-pass filter allows high frequencies to pass through while
-                        attenuating low frequencies below a cutoff frequency. It's the complement of a low-pass filter.
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Ideal High-Pass Filter Frequency Response:</strong></p>
-                        <p>$$H(f)=0 \quad \text{for } |f| &lt; f_c$$</p>
-                        <p>$$H(f)=1 \quad \text{for } |f| \ge f_c$$</p>
-                    </div>
-                    <p><strong>Real Filter (First-Order):</strong></p>
-                    <div class="formula-box">
-                        <p>$$H(f) = \frac{j(f/f_c)}{1 + j(f/f_c)}$$</p>
-                        <p>$$|H(f)| = \frac{f/f_c}{\sqrt{1 + (f/f_c)^2}}$$</p>
-                        <p>At $f = f_c$: $|H(f_c)| = 1/\sqrt{2} \approx 0.707$ ($-3\ \mathrm{dB}$ point)</p>
-                        <p>Roll-off rate: $+20\ \mathrm{dB/decade}$ ($+6\ \mathrm{dB/octave}$) below $f_c$</p>
-                    </div>
-                    <p>
-                        <strong>Physical Interpretation:</strong> High-pass filters emphasize rapid changes and
-                        suppress slow variations. They act as edge detectors or differentiators, highlighting
-                        transitions while removing DC offset and low-frequency drift.
-                    </p>
-                    <p><strong>Applications:</strong></p>
-                    <ul>
-                        <li><strong>Audio Processing:</strong> Removing rumble and low-frequency noise, AC coupling
-                            (blocking DC), creating treble boost</li>
-                        <li><strong>Image Processing:</strong> Edge detection, sharpening images, removing background
-                            illumination variations</li>
-                        <li><strong>AC Coupling:</strong> Blocking DC components in amplifier circuits while passing
-                            AC signals</li>
-                        <li><strong>Sensor Processing:</strong> Removing DC drift and slow variations in measurements</li>
-                        <li><strong>Seismology:</strong> Filtering out long-period earth movements to detect earthquakes</li>
-                    </ul>
-                    <p>
-                        <strong>Example:</strong> In audio recording, high-pass filters (often called "rumble filters")
-                        remove low-frequency noise from air conditioning, traffic, or mic handling below ~80-100 Hz.
-                    </p>
-                </div>
-                <div class="explanation-card">
-                    <h3>Band-Pass Filter</h3>
-                    <p>
-                        <strong>Purpose:</strong> A band-pass filter allows frequencies within a specific range
-                        (band) to pass while attenuating frequencies outside this range. It combines low-pass
-                        and high-pass characteristics.
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Key Parameters:</strong></p>
-                        <p>$f_c$ (center frequency): Middle of the passband</p>
-                        <p>$BW$ (bandwidth): Width of the passband</p>
-                        <p>$f_L = f_c - BW/2$ (lower cutoff frequency)</p>
-                        <p>$f_H = f_c + BW/2$ (upper cutoff frequency)</p>
-                        <p>$Q = f_c / BW$ (quality factor, narrower band $\rightarrow$ higher $Q$)</p>
-                    </div>
-                    <p><strong>Frequency Response (Second-Order):</strong></p>
-                    <div class="formula-box">
-                        <p>$$H(f) = \frac{j(f/f_c)/Q}{1 + j(f/f_c)/Q - (f/f_c)^2}$$</p>
-                        <p>Maximum response at $f = f_c$</p>
-                        <p>$-3\ \mathrm{dB}$ points at $f_L$ and $f_H$</p>
-                    </div>
-                    <p>
-                        <strong>Physical Interpretation:</strong> Band-pass filters select a specific frequency range,
-                        like tuning a radio to a specific station. They reject both low and high frequencies,
-                        isolating a "band" of interest.
-                    </p>
-                    <p><strong>Applications:</strong></p>
-                    <ul>
-                        <li><strong>Radio/Communications:</strong> Tuning to specific frequencies, channel selection,
-                            rejecting adjacent channels</li>
-                        <li><strong>Audio Processing:</strong> Equalizers (each band is a band-pass filter),
-                            isolating specific frequency ranges in music</li>
-                        <li><strong>Biomedical:</strong> Isolating specific brain wave frequencies (EEG: alpha, beta,
-                            theta waves), ECG signal processing</li>
-                        <li><strong>Speech Processing:</strong> Isolating formants (resonant frequencies of vocal tract)</li>
-                        <li><strong>Spectrum Analysis:</strong> Measuring power in specific frequency bands</li>
-                        <li><strong>Optical:</strong> Color filters are optical band-pass filters</li>
-                    </ul>
-                    <p>
-                        <strong>Example:</strong> An FM radio receiver uses a band-pass filter centered at 88-108 MHz
-                        to select the desired station while rejecting all other frequencies.
-                    </p>
-                </div>
-                <div class="explanation-card">
-                    <h3>Band-Stop Filter (Notch Filter)</h3>
-                    <p>
-                        <strong>Purpose:</strong> A band-stop filter (also called notch or band-reject filter)
-                        attenuates frequencies within a specific range while allowing frequencies outside this
-                        range to pass. It's the complement of a band-pass filter.
-                    </p>
-                    <div class="formula-box">
-                        <p><strong>Key Parameters:</strong></p>
-                        <p>$f_c$ (center/notch frequency): Middle of the stopband</p>
-                        <p>$BW$ (bandwidth): Width of the stopband</p>
-                        <p>$Q = f_c / BW$ (quality factor, narrower notch $\rightarrow$ higher $Q$)</p>
-                    </div>
-                    <p><strong>Frequency Response:</strong></p>
-                    <div class="formula-box">
-                        <p>$$H(f) = \frac{1 - (f/f_c)^2}{1 + j(f/f_c)/Q - (f/f_c)^2}$$</p>
-                        <p>Minimum (ideally zero) response at $f = f_c$</p>
-                        <p>Unit response far from f_c</p>
-                    </div>
-                    <p>
-                        <strong>Physical Interpretation:</strong> Band-stop filters "notch out" or remove a specific
-                        frequency or narrow band of frequencies while leaving everything else intact. Think of them
-                        as surgical removers of unwanted frequency components.
-                    </p>
-                    <p><strong>Applications:</strong></p>
-                    <ul>
-                        <li><strong>Power Line Noise Removal:</strong> Removing 50/60 Hz interference (and harmonics)
-                            from audio and instrumentation</li>
-                        <li><strong>Audio Processing:</strong> Removing specific frequency resonances or feedback
-                            frequencies in PA systems</li>
-                        <li><strong>Communications:</strong> Rejecting specific interfering signals while preserving
-                            desired signals</li>
-                        <li><strong>Biomedical:</strong> Removing power line artifacts from EEG, ECG recordings</li>
-                        <li><strong>Radar:</strong> Suppressing clutter at specific Doppler frequencies</li>
-                        <li><strong>Image Processing:</strong> Removing periodic noise patterns</li>
-                    </ul>
-                    <p>
-                        <strong>Example:</strong> Studio microphones often include a notch filter at 50 or 60 Hz to
-                        eliminate power line hum without affecting voice quality.
-                    </p>
-                </div>
-                <div class="explanation-card">
-                    <h3>Filter Parameters and Characteristics</h3>
-                    <div class="parameter-details">
-                        <div class="param-item">
-                            <h4>Cutoff Frequency (f_c)</h4>
-                            <p>
-                                The frequency at which the filter's output power is half (-3 dB) of the passband power.
-                                This is also called the half-power point or -3 dB point. It marks the transition between
-                                passband and stopband.
-                            </p>
-                            <div class="formula-box">
-                                <p>$$-3\,\mathrm{dB} = 20\log_{10}\!\left(\frac{1}{\sqrt{2}}\right) \approx -3.01\,\mathrm{dB}$$</p>
-                                <p>Power ratio: $0.5$ ($-3\ \mathrm{dB}$)</p>
-                                <p>Amplitude ratio: $1/\sqrt{2} \approx 0.707$</p>
-                            </div>
-                        </div>
-                        <div class="param-item">
-                            <h4>Quality Factor (Q) / Resonance</h4>
-                            <p>
-                                Measures the "sharpness" of the filter's frequency response. Higher Q means narrower
-                                bandwidth and more selective filtering. Also indicates how much the filter resonates
-                                at the center frequency.
-                            </p>
-                            <div class="formula-box">
-                                <p>$$Q = \frac{f_c}{BW} = \frac{f_c}{f_H - f_L}$$</p>
-                                <p>High $Q$ ($&gt;10$): Very selective, narrow bandwidth</p>
-                                <p>Low $Q$ ($&lt;1$): Broad, gentle filtering</p>
-                            </div>
-                            <p>
-                                In resonant filters, high Q can cause a peak at the cutoff frequency (used in
-                                music synthesis for creating characteristic sounds).
-                            </p>
-                        </div>
-                        <div class="param-item">
-                            <h4>Roll-Off Rate (Slope)</h4>
-                            <p>
-                                The rate at which the filter attenuates signals in the transition band, typically
-                                measured in dB/octave or dB/decade.
-                            </p>
-                            <div class="formula-box">
-                                <p>First-order filter: $20\ \mathrm{dB/decade} = 6\ \mathrm{dB/octave}$</p>
-                                <p>Second-order filter: $40\ \mathrm{dB/decade} = 12\ \mathrm{dB/octave}$</p>
-                                <p>$n$th-order filter: $n \times 20\ \mathrm{dB/decade}$</p>
-                            </div>
-                            <p>
-                                Steeper roll-off (higher order) means sharper transition but more complex
-                                implementation and potential phase distortion.
-                            </p>
-                        </div>
-                        <div class="param-item">
-                            <h4>Phase Response</h4>
-                            <p>
-                                Filters not only change amplitude but also introduce phase shifts—different
-                                frequencies are delayed by different amounts. This can cause signal distortion,
-                                especially in audio and control systems.
-                            </p>
-                            <div class="formula-box">
-                                <p>$$\phi(f) = -\arctan(f/f_c)$$</p>
-                                <p>At $f_c$: phase shift $= -45^\circ$</p>
-                                <p>As $f \to \infty$: phase shift $\to -90^\circ$</p>
-                            </div>
-                            <p>
-                                Linear phase filters (like FIR filters) delay all frequencies equally, preserving
-                                waveform shape—critical for audio fidelity and data transmission.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="explanation-card">
-                    <h3>Filter Comparison and Design Trade-offs</h3>
-                    <div class="comparison-table">
+                    <h3>The four filters side by side</h3>
+                    <div class="comparison-table" role="region" aria-label="Comparison of the four filters" tabindex="0">
                         <table>
                             <thead>
-                                <tr>
-                                    <th class="align-left">Filter Type</th>
-                                    <th>Passes</th>
-                                    <th>Blocks</th>
-                                    <th>Use Case</th>
-                                </tr>
+                                <tr><th scope="col">Filter</th><th scope="col">Passes</th><th scope="col">Blocks</th><th scope="col">Used for</th></tr>
                             </thead>
                             <tbody>
-                                <tr>
-                                    <td><strong>Low-Pass</strong></td>
-                                    <td>$f &lt; f_c$</td>
-                                    <td>$f &gt; f_c$</td>
-                                    <td>Smoothing, noise removal</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>High-Pass</strong></td>
-                                    <td>$f &gt; f_c$</td>
-                                    <td>$f &lt; f_c$</td>
-                                    <td>Edge detection, AC coupling</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Band-Pass</strong></td>
-                                    <td>$f_L &lt; f &lt; f_H$</td>
-                                    <td>$f &lt; f_L,\ f &gt; f_H$</td>
-                                    <td>Channel selection, tuning</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Band-Stop</strong></td>
-                                    <td>$f &lt; f_L,\ f &gt; f_H$</td>
-                                    <td>$f_L &lt; f &lt; f_H$</td>
-                                    <td>Interference removal</td>
-                                </tr>
+                                <tr><th scope="row">Low-pass</th><td><math><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>c</mi></msub></math></td><td><math><mi>f</mi><mo>&gt;</mo><msub><mi>f</mi><mi>c</mi></msub></math></td><td>Smoothing, removing noise</td></tr>
+                                <tr><th scope="row">High-pass</th><td><math><mi>f</mi><mo>&gt;</mo><msub><mi>f</mi><mi>c</mi></msub></math></td><td><math><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>c</mi></msub></math></td><td>Finding edges, removing a constant level</td></tr>
+                                <tr><th scope="row">Band-pass</th><td><math><msub><mi>f</mi><mi>L</mi></msub><mo>&lt;</mo><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>H</mi></msub></math></td><td><math><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>L</mi></msub><mo separator="true">,</mo><mtext>  </mtext><mi>f</mi><mo>&gt;</mo><msub><mi>f</mi><mi>H</mi></msub></math></td><td>Tuning to one channel</td></tr>
+                                <tr><th scope="row">Band-stop</th><td><math><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>L</mi></msub><mo separator="true">,</mo><mtext>  </mtext><mi>f</mi><mo>&gt;</mo><msub><mi>f</mi><mi>H</mi></msub></math></td><td><math><msub><mi>f</mi><mi>L</mi></msub><mo>&lt;</mo><mi>f</mi><mo>&lt;</mo><msub><mi>f</mi><mi>H</mi></msub></math></td><td>Removing hum or interference</td></tr>
                             </tbody>
                         </table>
                     </div>
-                    <p class="tradeoffs-lead"><strong>Design Trade-offs:</strong></p>
-                    <ul>
-                        <li><strong>Sharpness vs Complexity:</strong> Steeper roll-off requires higher-order filters
-                            (more components, more computation)</li>
-                        <li><strong>Phase vs Amplitude:</strong> Good amplitude response may compromise phase linearity
-                            and vice versa</li>
-                        <li><strong>Time vs Frequency:</strong> Sharp frequency selectivity increases time-domain
-                            ringing (oscillations)</li>
-                        <li><strong>Analog vs Digital:</strong> Analog filters are real-time but drift with temperature;
-                            digital filters are precise but require sampling</li>
-                    </ul>
+                    <p>This tool uses second-order filters. At the cutoff a low-pass or high-pass filter of this kind has a gain equal to <math><mi>Q</mi></math>: at <math><mi>Q</mi><mo>=</mo><mn>1</mn></math> the cutoff itself passes in full, and at <math><mi>Q</mi><mo>=</mo><mn>0.7</mn></math> you get the usual 71% (-3 dB).</p>
                 </div>
-                <div class="explanation-card">
-                    <h3>Real-World Applications</h3>
-                    <p>Filters are ubiquitous in modern technology:</p>
+                <details class="explanation-card">
+                    <summary><h3>Low-pass filter</h3></summary>
+                    <p>Keeps slow changes and removes fast ones, so it smooths a signal and rounds its corners. An ideal low-pass filter has <math><mi>H</mi><mo>=</mo><mn>1</mn></math> up to the cutoff <math><msub><mi>f</mi><mi>c</mi></msub></math> and <math><mi>H</mi><mo>=</mo><mn>0</mn></math> above it. Real filters fall off gradually. The simplest one (first order):</p>
+                    <div class="formula-box"><math display="block"><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><mi>j</mi><mtext> </mtext><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub></mrow></mfrac></math><math display="block"><mi mathvariant="normal">∣</mi><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi><mo>=</mo><mfrac><mn>1</mn><msqrt><mrow><mn>1</mn><mo>+</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow></msqrt></mfrac></math></div>
+                    <p>At the cutoff it lets <math><mn>1</mn><mi mathvariant="normal">/</mi><msqrt><mn>2</mn></msqrt><mo>≈</mo><mn>0.707</mn></math> through (-3 dB). Above that it falls by 20 dB for every factor of ten in frequency (6 dB per octave). The second-order filter in this tool falls twice as fast:</p>
+                    <div class="formula-box"><math display="block"><mi mathvariant="normal">∣</mi><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi><mo>=</mo><mfrac><mn>1</mn><msqrt><mrow><msup><mrow><mo fence="true">(</mo><mn>1</mn><mo>−</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup><mo fence="true">)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo fence="true">(</mo><mfrac><mrow><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub></mrow><mi>Q</mi></mfrac><mo fence="true">)</mo></mrow><mn>2</mn></msup></mrow></msqrt></mfrac></math></div>
                     <ul>
-                        <li><strong>Audio Engineering:</strong> Equalizers, crossovers, effects (reverb, chorus),
-                            noise reduction, mastering. Every sound you hear through speakers has been filtered.</li>
-                        <li><strong>Telecommunications:</strong> Channel separation in cellular networks, noise
-                            suppression in voice calls, signal recovery in fiber optics.</li>
-                        <li><strong>Medical Devices:</strong> ECG monitors filter out muscle noise and power line
-                            interference. MRI machines use sophisticated filtering for image reconstruction.</li>
-                        <li><strong>Photography:</strong> UV filters, polarizing filters, neutral density filters.
-                            Digital post-processing is essentially filtering in multiple dimensions.</li>
-                        <li><strong>Radar &amp; Sonar:</strong> Doppler filtering separates moving targets from clutter.
-                            Matched filters optimize detection of known signals in noise.</li>
-                        <li><strong>Control Systems:</strong> Low-pass filters smooth sensor readings in robotics
-                            and autonomous vehicles. Prevents high-frequency noise from causing instability.</li>
-                        <li><strong>Digital Signal Processing:</strong> MP3/AAC compression uses filter banks to
-                            divide audio into frequency bands. Video compression similarly uses spatial filtering.</li>
-                        <li><strong>Finance:</strong> Moving averages are low-pass filters that smooth out price
-                            data to identify trends.</li>
+                        <li><strong>Audio:</strong> taking out hiss, or sending only the bass below about 200 Hz to a subwoofer</li>
+                        <li><strong>Images:</strong> blur; a Gaussian blur is a low-pass filter</li>
+                        <li><strong>Sampling:</strong> removing everything above half the sampling rate before a signal is digitized</li>
+                        <li><strong>Sensors:</strong> calming a jumpy reading</li>
+                        <li><strong>Communication:</strong> limiting the bandwidth of a channel, and demodulation</li>
                     </ul>
-                </div>
-                <div class="explanation-card">
-                    <h3>Advanced Topics</h3>
-                    <p><strong>Filter Families and Approximations:</strong></p>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>High-pass filter</h3></summary>
+                    <p>The mirror image of the low-pass filter: it keeps fast changes and removes slow drift and any constant level. What is left are the edges of the signal. An ideal one has <math><mi>H</mi><mo>=</mo><mn>0</mn></math> below <math><msub><mi>f</mi><mi>c</mi></msub></math> and <math><mi>H</mi><mo>=</mo><mn>1</mn></math> above it. First order:</p>
+                    <div class="formula-box"><math display="block"><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>j</mi><mtext> </mtext><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub></mrow><mrow><mn>1</mn><mo>+</mo><mi>j</mi><mtext> </mtext><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub></mrow></mfrac></math><math display="block"><mi mathvariant="normal">∣</mi><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi><mo>=</mo><mfrac><mrow><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub></mrow><msqrt><mrow><mn>1</mn><mo>+</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow></msqrt></mfrac></math></div>
+                    <p>It passes 71% at the cutoff (-3 dB). Below the cutoff it falls by 20 dB per factor of ten; the second-order filter in this tool by 40 dB.</p>
                     <ul>
-                        <li><strong>Butterworth:</strong> Maximally flat passband, no ripples. Moderate roll-off.
-                            Good general-purpose filter.</li>
-                        <li><strong>Chebyshev:</strong> Sharper roll-off than Butterworth but has ripples in
-                            passband (Type I) or stopband (Type II). Better selectivity.</li>
-                        <li><strong>Elliptic (Cauer):</strong> Sharpest roll-off for given order but has ripples
-                            in both passband and stopband. Most selective.</li>
-                        <li><strong>Bessel:</strong> Linear phase response (constant group delay), preserves waveform
-                            shape. Used when phase distortion must be minimized.</li>
+                        <li><strong>Audio:</strong> a rumble filter removes air conditioning, traffic and handling noise below about 80 to 100 Hz</li>
+                        <li><strong>Images:</strong> finding edges, sharpening, evening out the lighting</li>
+                        <li><strong>Amplifiers:</strong> blocking a constant voltage while the signal passes (AC coupling)</li>
+                        <li><strong>Sensors:</strong> removing drift</li>
+                        <li><strong>Seismology:</strong> taking out slow ground motion to see an earthquake</li>
                     </ul>
-                    <p style="margin-top: 1rem;"><strong>Digital Filter Implementation:</strong></p>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>Band-pass filter</h3></summary>
+                    <p>Keeps a range around the center frequency <math><msub><mi>f</mi><mi>c</mi></msub></math> and removes what is below and above, like tuning a radio to one station.</p>
+                    <div class="formula-box"><math display="block"><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>j</mi><mtext> </mtext><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>Q</mi></mrow><mrow><mn>1</mn><mo>+</mo><mi>j</mi><mtext> </mtext><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>Q</mi><mo>−</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow></mfrac></math><math display="block"><mi>Q</mi><mo>=</mo><mfrac><msub><mi>f</mi><mi>c</mi></msub><mrow><mi>B</mi><mi>W</mi></mrow></mfrac></math></div>
+                    <p>The gain is largest at <math><msub><mi>f</mi><mi>c</mi></msub></math>. The edges <math><msub><mi>f</mi><mi>L</mi></msub></math> and <math><msub><mi>f</mi><mi>H</mi></msub></math>, where 71% comes through, lie one bandwidth apart: <math><msub><mi>f</mi><mi>H</mi></msub><mo>−</mo><msub><mi>f</mi><mi>L</mi></msub><mo>=</mo><mi>B</mi><mi>W</mi></math>. For a narrow band they are close to <math><msub><mi>f</mi><mi>c</mi></msub><mo>−</mo><mi>B</mi><mi>W</mi><mi mathvariant="normal">/</mi><mn>2</mn></math> and <math><msub><mi>f</mi><mi>c</mi></msub><mo>+</mo><mi>B</mi><mi>W</mi><mi mathvariant="normal">/</mi><mn>2</mn></math>.</p>
                     <ul>
-                        <li><strong>FIR (Finite Impulse Response):</strong> Always stable, can have linear phase,
-                            but require more computation. Use convolution with filter coefficients.</li>
-                        <li><strong>IIR (Infinite Impulse Response):</strong> More efficient, mimic analog filters,
-                            but can be unstable and have non-linear phase. Use recursive equations.</li>
-                        <li><strong>FFT-based:</strong> Very efficient for long filters. Transform to frequency domain,
-                            multiply by filter response, transform back.</li>
+                        <li><strong>Radio:</strong> picking one FM station, about 0.2 MHz wide, out of the band from 88 to 108 MHz</li>
+                        <li><strong>Audio:</strong> each slider of an equalizer is a band-pass filter</li>
+                        <li><strong>Medicine:</strong> separating alpha, beta and theta waves in an EEG, or cleaning an ECG</li>
+                        <li><strong>Speech:</strong> isolating the resonances of the vocal tract</li>
+                        <li><strong>Measurement:</strong> finding the power in one frequency band</li>
+                        <li><strong>Optics:</strong> a color filter passes one band of light</li>
                     </ul>
-                </div>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>Band-stop filter (notch filter)</h3></summary>
+                    <p>Removes a narrow range and leaves everything else alone. At the center nothing comes through.</p>
+                    <div class="formula-box"><math display="block"><mi>H</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>1</mn><mo>−</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow><mrow><mn>1</mn><mo>+</mo><mi>j</mi><mtext> </mtext><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>Q</mi><mo>−</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow></mfrac></math><math display="block"><mi>Q</mi><mo>=</mo><mfrac><msub><mi>f</mi><mi>c</mi></msub><mrow><mi>B</mi><mi>W</mi></mrow></mfrac></math></div>
+                    <p>A higher <math><mi>Q</mi></math> makes the notch narrower. Far from <math><msub><mi>f</mi><mi>c</mi></msub></math> the gain is 1.</p>
+                    <ul>
+                        <li><strong>Mains hum:</strong> removing 50 or 60 Hz and its multiples from recordings and measurements</li>
+                        <li><strong>Live sound:</strong> stopping the one frequency at which a microphone feeds back</li>
+                        <li><strong>Communication:</strong> removing a single interfering signal</li>
+                        <li><strong>Medicine:</strong> cleaning mains hum out of an EEG or ECG</li>
+                        <li><strong>Radar:</strong> hiding echoes from things that do not move</li>
+                        <li><strong>Images:</strong> removing a regular pattern of stripes</li>
+                    </ul>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>Cutoff, Q, slope and phase</h3></summary>
+                    <dl class="wave-list">
+                        <div>
+                            <dt>Cutoff frequency</dt>
+                            <dd>The border between passing and blocking. By convention it is where half the power is left. Half the power means <math><mn>1</mn><mi mathvariant="normal">/</mi><msqrt><mn>2</mn></msqrt><mo>≈</mo><mn>0.707</mn></math> of the amplitude, or
+                                <math display="block"><mn>20</mn><msub><mrow><mi>log</mi><mo>⁡</mo></mrow><mn>10</mn></msub><mfrac><mn>1</mn><msqrt><mn>2</mn></msqrt></mfrac><mo>≈</mo><mo>−</mo><mn>3.01</mn><mtext> dB</mtext></math></dd>
+                        </div>
+                        <div>
+                            <dt>Quality factor Q, or resonance</dt>
+                            <dd>For a band filter it says how narrow the band is. Below 1 the filter is broad and gentle, above 10 it is very selective. A low-pass or high-pass filter with a high Q has a peak at its cutoff, which synthesizers use for their typical sound.
+                                <math display="block"><mi>Q</mi><mo>=</mo><mfrac><msub><mi>f</mi><mi>c</mi></msub><mrow><mi>B</mi><mi>W</mi></mrow></mfrac><mo>=</mo><mfrac><msub><mi>f</mi><mi>c</mi></msub><mrow><msub><mi>f</mi><mi>H</mi></msub><mo>−</mo><msub><mi>f</mi><mi>L</mi></msub></mrow></mfrac></math></dd>
+                        </div>
+                        <div>
+                            <dt>Slope, or roll-off</dt>
+                            <dd>How fast the gain falls beyond the cutoff. An <span class="nowrap"><math><mi>n</mi></math>th-order</span> filter falls by <math><mi>n</mi><mo>×</mo><mn>20</mn></math> dB per factor of ten, which is <math><mi>n</mi><mo>×</mo><mn>6</mn></math> dB per octave. A steeper filter needs more parts or more computing and shifts the phase more.</dd>
+                        </div>
+                        <div>
+                            <dt>Phase shift</dt>
+                            <dd>A filter also delays each frequency by a different amount, and that changes the shape of the wave. For a first-order low-pass filter the shift is -45° at the cutoff and approaches -90° far above it. Filters with linear phase, such as many FIR filters, delay all frequencies equally and keep the shape.
+                                <math display="block"><mi>ϕ</mi><mo stretchy="false">(</mo><mi>f</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mi>arctan</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>f</mi><mi mathvariant="normal">/</mi><msub><mi>f</mi><mi>c</mi></msub><mo stretchy="false">)</mo></math></dd>
+                        </div>
+                    </dl>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>What you trade when you design a filter</h3></summary>
+                    <ul>
+                        <li><strong>Steep or simple:</strong> a steeper slope needs a higher order, so more parts or more computing.</li>
+                        <li><strong>Amplitude or phase:</strong> a flat gain often costs an uneven delay, and the other way round.</li>
+                        <li><strong>Sharp in frequency or calm in time:</strong> a very selective filter keeps ringing after each jump. Raise Q in the tool to see it.</li>
+                        <li><strong>Analog or digital:</strong> analog filters need no sampling but drift with temperature. Digital filters are exact but need a sampled signal.</li>
+                    </ul>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>Where filters are used</h3></summary>
+                    <ul>
+                        <li><strong>Audio:</strong> equalizers, crossovers, noise reduction and effects. Every loudspeaker you hear has filters in it.</li>
+                        <li><strong>Phones and networks:</strong> keeping channels apart and removing background noise from calls.</li>
+                        <li><strong>Medicine:</strong> ECG monitors remove muscle noise and mains hum. MRI scanners filter while they build an image.</li>
+                        <li><strong>Photography:</strong> UV and color filters on the lens; blur and sharpening afterwards.</li>
+                        <li><strong>Radar and sonar:</strong> Doppler filters separate moving targets from the background. Matched filters find a known signal in noise.</li>
+                        <li><strong>Control:</strong> robots and vehicles smooth their sensor readings, so noise does not make them shake.</li>
+                        <li><strong>Compression:</strong> MP3 and AAC split sound into frequency bands. Video compression does the same with images.</li>
+                        <li><strong>Finance:</strong> a moving average is a low-pass filter that shows the trend.</li>
+                    </ul>
+                </details>
+                <details class="explanation-card">
+                    <summary><h3>Filter families and digital filters</h3></summary>
+                    <ul>
+                        <li><strong>Butterworth:</strong> the flattest pass band without ripples, with a medium slope. A good first choice.</li>
+                        <li><strong>Chebyshev:</strong> steeper, but with ripples in the pass band (type I) or the stop band (type II).</li>
+                        <li><strong>Elliptic (Cauer):</strong> the steepest for its order, with ripples in both bands.</li>
+                        <li><strong>Bessel:</strong> an almost constant delay, so the shape of the wave survives.</li>
+                    </ul>
+                    <p>In software there are three common ways to build one:</p>
+                    <ul>
+                        <li><strong>FIR (finite impulse response):</strong> always stable and able to delay all frequencies equally, but it needs more computing.</li>
+                        <li><strong>IIR (infinite impulse response):</strong> cheap and close to analog filters. It can become unstable, and its phase is not linear. This tool uses one.</li>
+                        <li><strong>FFT:</strong> go to frequencies, multiply by the response, come back. Fast for long filters.</li>
+                    </ul>
+                </details>
             </div>
         </section>
 <section class="tool-notes" data-search-block="">
+<div>
 <h2>Read more</h2>
 <ul><li><a href="/articles/statistics_notes/time_series/frequency_domain_analysis.html">Frequency-Domain Analysis</a></li></ul>
+</div>
 </section>
     </main>
     <footer>
@@ -844,17 +539,6 @@
     <script src="../shared/base.js"></script>
     <script src="filter-math.js"></script>
     <script src="app.js"></script>
-    <script type="text/x-mathjax-config">
-        MathJax.Hub.Config({
-            jax: ["input/TeX", "output/HTML-CSS"],
-            extensions: ["tex2jax.js"],
-            "HTML-CSS": { preferredFont: "TeX", availableFonts: ["STIX","TeX"] },
-            tex2jax: { inlineMath: [["$", "$"]], displayMath: [["$$","$$"]], processEscapes: true, ignoreClass: "tex2jax_ignore|dno" },
-            TeX: { noUndefined: { attributes: { mathcolor: "red", mathbackground: "#FFEEEE", mathsize: "90%" } } },
-            messageStyle: "none"
-        });
-    </script>
-    <script async="" id="MathJax-script" src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-MML-AM_CHTML" type="text/javascript"></script>
 </body>
 
 </html>

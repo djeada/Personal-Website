@@ -18,7 +18,7 @@ The page is written for beginners:
 1. **What is moment of inertia?** I is the spinning version of mass (τ = Iα next to F = ma).
    - A ball on a light arm can be dragged with the pointer or moved with the arrow keys. Its area grows with its mass.
    - r² is drawn as a square rotating with the arm.
-   - "Twist both" races the ball against a faint 1 kg ball at 0.50 m under the same 1 N·m torque.
+   - "Twist both" races the ball against the grey starting ball, 1 kg at 0.50 m, under the same 1 N·m torque.
    - The panel explains why distance counts twice (a = rα and τ = rF), then goes from one ball to Σmr² to ∫r²dm.
 2. **Explore a body.** The sidebar holds experiments, body, axis and view controls.
    - Drag any 3D view to turn the shared camera; arrow keys work too. A click without a drag picks a piece.

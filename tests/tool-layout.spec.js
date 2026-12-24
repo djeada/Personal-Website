@@ -295,7 +295,8 @@ test("Covariance Lab scales for the full ellipse and plot-wide fit line", async 
 test("Covariance Lab shows the complete sample calculation", async ({ page }) => {
   await page.goto("/tools/correlation_visualizer/", { waitUntil: "domcontentloaded" });
   await page.locator("#dataset-points").fill("1, 2\n2, 4\n3, 5");
-  await page.locator(".draw-button").click();
+  // The chart, the tables and the worked steps follow the box by themselves.
+  await expect(page.locator(".calculation-table tbody tr")).toHaveCount(3);
 
   const calculation = await page.evaluate(() => {
     const points = [
@@ -324,8 +325,8 @@ test("Covariance Lab shows the complete sample calculation", async ({ page }) =>
       contributionRows: document.querySelectorAll(".calculation-table tbody tr").length,
       headings: [...document.querySelectorAll(".calculation-step h3")].map((heading) => heading.textContent),
       optionalChecked: [...document.querySelectorAll(".optional-measures-panel input")].map((input) => input.checked),
-      optionalCardVisible: Boolean(document.querySelector(".optional-results-card")),
-      spearmanGuideHidden: document.querySelector("#spearman-visual-guide").hidden,
+      optionalValues: [...document.querySelectorAll(".optional-measures-panel b")].map((value) => value.textContent),
+      rankSectionHidden: document.querySelector("#rank-section").hidden,
       hasMathJaxLoader: Boolean(document.querySelector('script[src*="mathjax@3"]')),
       workedText: document.querySelector("#calculation-content").textContent,
     };
@@ -363,37 +364,35 @@ test("Covariance Lab shows the complete sample calculation", async ({ page }) =>
   expect(calculation.steps).toBe(7);
   expect(calculation.contributionRows).toBe(3);
   expect(calculation.optionalChecked).toEqual([false, false, false]);
-  expect(calculation.optionalCardVisible).toBe(false);
-  expect(calculation.spearmanGuideHidden).toBe(true);
+  expect(calculation.optionalValues).toEqual(["", "", ""]);
+  expect(calculation.rankSectionHidden).toBe(true);
   expect(calculation.headings).toContain("Build and average the cross-products");
   expect(calculation.headings).toContain("Measure residual error and explained variation");
   expect(calculation.headings).toContain("Turn the covariance matrix into the plotted ellipse");
   expect(calculation.hasMathJaxLoader).toBe(true);
-  expect(calculation.workedText).toContain("Inspect all 3 point contributions");
+  expect(calculation.workedText).toContain("All 3 points in the sums");
 
-  const canvasHeightBeforeSpearman = await page.locator("#canvas").evaluate((canvas) => canvas.height);
+  await page.locator(".optional-measures-panel summary").click();
   await page.locator("#measure-spearman").check();
-  await expect(page.locator("#canvas")).toHaveAttribute("data-spearman-enabled", "true");
-  const rankVisualization = await page.locator("#canvas").evaluate((canvas) => ({
-    enabled: canvas.dataset.spearmanEnabled,
+  await expect(page.locator("#rank-canvas")).toBeVisible();
+  await expect(page.locator("#rank-canvas")).toHaveAttribute("data-rank-points", "[[1,1],[2,2],[3,3]]");
+  const rankVisualization = await page.locator("#rank-canvas").evaluate((canvas) => ({
     value: Number(canvas.dataset.spearman),
-    points: JSON.parse(canvas.dataset.rankPoints),
     height: canvas.height,
     label: canvas.getAttribute("aria-label"),
   }));
-  expect(rankVisualization.enabled).toBe("true");
   expect(rankVisualization.value).toBeCloseTo(1, 12);
-  expect(rankVisualization.points).toEqual([[1, 1], [2, 2], [3, 3]]);
-  expect(rankVisualization.height).toBeGreaterThan(canvasHeightBeforeSpearman);
-  expect(rankVisualization.label).toContain("Spearman rank-versus-rank plot");
-  await expect(page.locator("#plot-legend")).toContainText("Rank fit (Spearman panel)");
+  expect(rankVisualization.height).toBeGreaterThan(200);
+  expect(rankVisualization.label).toContain("Rank plot");
+  await expect(page.locator(".rank-plot h2")).toContainText("the same points as ranks");
   await expect(page.locator("#spearman-visual-guide")).toBeVisible();
   await expect(page.locator("#spearman-visual-guide")).toContainText("positions instead of measurements");
-  await expect(page.locator("#spearman-visual-guide")).toContainText("(x₁, y₁) = (1, 2)");
+  await expect(page.locator("#spearman-visual-guide")).toContainText("(x1, y1) = (1, 2)");
   await expect(page.locator("#spearman-visual-guide")).toContainText("(Rx,1, Ry,1) = (1, 1)");
   await expect(page.locator(".rank-mapping-table tbody tr")).toHaveCount(3);
   await page.locator("#preset-select").selectOption("monotonic-curve");
-  await expect(page.locator("#input-message")).toContainText("Spearman is 1");
+  await expect(page.locator("#plot-note")).toContainText("Spearman is 1");
+  await expect(page.locator("#rank-canvas")).toHaveAttribute("data-rank-points", /\[11,11\]/);
   const monotonicComparison = await page.evaluate(() => {
     const points = document.querySelector("#dataset-points").value
       .trim()
@@ -405,7 +404,7 @@ test("Covariance Lab shows the complete sample calculation", async ({ page }) =>
     const summary = window.CovarianceLabDebug.summarize(points, { spearman: true });
     return {
       pearson: summary.r,
-      spearman: Number(document.querySelector("#canvas").dataset.spearman),
+      spearman: Number(document.querySelector("#rank-canvas").dataset.spearman),
       guide: document.querySelector("#spearman-visual-guide").textContent,
     };
   });
@@ -417,9 +416,7 @@ test("Covariance Lab shows the complete sample calculation", async ({ page }) =>
   await page.locator("#measure-kendall").check();
   await page.locator("#measure-distance").check();
   await expect(page.locator(".optional-measure-step")).toHaveCount(3);
-  await expect(page.locator(".optional-results-card")).toContainText("Spearman ρₛ");
-  await expect(page.locator(".optional-results-card")).toContainText("Kendall τᵦ");
-  await expect(page.locator(".optional-results-card")).toContainText("Distance ℛ");
+  await expect(page.locator(".optional-measures-panel b")).toHaveText(["1.00", "1.00", /^0\.\d\d$/]);
   await expect(page.locator(".calculation-step")).toHaveCount(10);
   await expect(page.locator('[data-measure="spearman"]')).toContainText("average rank");
   await expect(page.locator('[data-measure="spearman"]')).toContainText("Shortcut check");
@@ -430,6 +427,7 @@ test("Covariance Lab shows the complete sample calculation", async ({ page }) =>
 test("Covariance Lab contains wide formulas and tables on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/tools/correlation_visualizer/", { waitUntil: "domcontentloaded" });
+  await page.locator(".optional-measures-panel summary").click();
   await page.locator("#measure-spearman").check();
   await page.locator("#measure-kendall").check();
   await page.locator("#measure-distance").check();

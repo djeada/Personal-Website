@@ -3,8 +3,7 @@ const { test, expect } = require("@playwright/test");
 const tool = "/tools/data_structures/";
 
 async function open(page) {
-  await page.goto(tool, { waitUntil: "domcontentloaded" });
-  await page.selectOption("#animation-speed", "260");
+  await page.goto(`${tool}?speed=100`, { waitUntil: "domcontentloaded" });
 }
 
 async function run(page, structure, operation, primary = "", secondary = "") {
@@ -221,7 +220,8 @@ test("absolute-positioned drawings do not overlap each other", async ({ page }) 
         for (let j = i + 1; j < boxes.length; j += 1) {
           const a = boxes[i];
           const b = boxes[j];
-          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits += 1;
+          // Cells of a row share the line between them.
+          if (a.left < b.right - 1.5 && b.left < a.right - 1.5 && a.top < b.bottom - 1.5 && b.top < a.bottom - 1.5) hits += 1;
         }
       }
       return hits;
@@ -248,9 +248,10 @@ test("highlight colours stay legible in both themes", async ({ page, context }) 
     return { color: style.color, background: style.backgroundColor };
   });
 
-  const luminance = (rgb) => {
-    const [r, g, b] = rgb.match(/\d+/g).map(Number);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  // rgb(12, 34, 56) or, for a mixed colour, color(srgb 0.1 0.2 0.3).
+  const luminance = (text) => {
+    const [r, g, b] = text.match(/[\d.]+/g).map((part) => Number(part) / (text.startsWith("color") ? 1 : 255));
+    return 0.299 * r + 0.587 * g + 0.114 * b;
   };
   // Light theme: dark ink on a light fill. Dark theme: the other way round.
   expect(luminance(light.color)).toBeLessThan(luminance(light.background));
@@ -475,3 +476,260 @@ test.describe("disjoint set (Union-Find)", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("one step at a time", () => {
+  const current = (page) => page.locator("#step-list .is-current");
+  const caption = (page) => page.locator("#comparison-bubble");
+  const cells = (page) => page.locator("#structure-visual .selectable > span:not(.type-badge)").allTextContents();
+  const done = (page) => expect(page.locator("#animation-status")).toHaveText(/complete/, { timeout: 10_000 });
+
+  test("the lab opens with a search that plays once and ends with its result", async ({ page }) => {
+    await page.goto(`${tool}?speed=250`);
+    await expect(page.locator("#result-banner")).toHaveClass(/is-running/);
+    await done(page);
+    await expect(page.locator("#result-title")).toHaveText("Found 15");
+    await expect(page.locator("#step-list li")).toHaveCount(5);
+    await expect(current(page)).toHaveText("Slot 4: 15 is the value. Stop here.");
+    await expect(caption(page)).toHaveText("Slot 4: 15 is the value. Stop here.");
+    await expect(page.locator("#replay-animation")).toHaveText("Replay");
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  test("who prefers less motion gets the result at once, and can still step back", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(tool);
+    await expect(page.locator("#result-title")).toHaveText("Found 15", { timeout: 500 });
+    await page.click("#step-back");
+    await expect(current(page)).toHaveText("Slot 3: 3 is not 15.");
+    await page.selectOption("#structure-select", "disjointSet");
+    await expect(page.locator(".dsu-view")).toHaveAttribute("data-state", "done", { timeout: 500 });
+  });
+
+  test("an address that asks for a certain moment does not start playing", async ({ page }) => {
+    await page.goto(`${tool}?structure=bst&op=add&a=65`);
+    await page.waitForTimeout(300);
+    await expect(page.locator("#result-banner")).toHaveClass(/is-idle/);
+    await expect(page.locator("#result-title")).toHaveText("Press Run insert.");
+    await expect(page.locator("#value-input")).toHaveValue("65");
+  });
+
+  test("back, forward, the list and the arrow keys all show the data of that step", async ({ page }) => {
+    await open(page);
+    await run(page, "array", "remove", "19");
+    expect(await cells(page)).toEqual(["12", "7", "3", "15", "8"]);
+    await page.click("#step-back");
+    expect(await cells(page)).toEqual(["12", "7", "19", "3", "15", "8"]);
+    await expect(page.locator("#structure-visual .is-gone")).toHaveText("19");
+    await expect(page.locator("#result-state")).toHaveText("Step 3 of 4");
+    await page.keyboard.press("ArrowLeft");
+    await expect(current(page)).toHaveText("Slot 1: 7 is not 19.");
+    await page.keyboard.press("ArrowRight");
+    await expect(current(page)).toHaveText("Slot 2: 19 is the value.");
+    await page.locator("#step-list button").first().click();
+    await expect(page.locator("#structure-visual .animation-focus")).toHaveText("12");
+    await expect(page.locator("#step-back")).toHaveAttribute("aria-disabled", "true");
+    await page.locator("#step-list button").last().click();
+    await expect(page.locator("#result-title")).toHaveText("Removed 19");
+    // In a field the arrow keys move the cursor and nothing else.
+    await page.focus("#value-input");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#result-title")).toHaveText("Removed 19");
+  });
+
+  test("a run that is interrupted, or looked at halfway, still counts", async ({ page }) => {
+    await page.goto(`${tool}?structure=stack&speed=5000`);
+    await page.click('[data-operation="add"]');
+    await page.fill("#value-input", "one");
+    await page.click("#execute-operation");
+    await page.fill("#value-input", "two");
+    await page.click("#execute-operation");
+    await page.click("#step-forward");
+    expect(await cells(page)).toEqual(["main", "parse", "eval", "return", "one", "two"]);
+    await page.click("#step-back");
+    await page.click('[data-operation="remove"]');
+    await page.click("#execute-operation");
+    await expect(page.locator("#structure-visual .is-gone")).toHaveText("two");
+    await expect(page.locator("#trace-list li").first()).toHaveText("Pushed two.");
+  });
+
+  test("play can be paused and goes on from the same step", async ({ page }) => {
+    await page.goto(`${tool}?structure=heap&speed=300`);
+    await expect(page.locator("#result-state")).toHaveText("Step 2 of 5");
+    await page.click("#replay-animation");
+    await expect(page.locator("#replay-animation")).toHaveText("Play");
+    const at = await page.locator("#result-state").textContent();
+    await page.waitForTimeout(700);
+    await expect(page.locator("#result-state")).toHaveText(at);
+    await page.click("#replay-animation");
+    await done(page);
+    await page.click("#replay-animation");
+    await expect(page.locator("#result-state")).toHaveText("Step 1 of 5");
+  });
+
+  test("the Disjoint Set steps back and forward through its frames too", async ({ page }) => {
+    await page.goto(`${tool}?structure=dsu&preset=redundant&run=3`);
+    const snapshot = () => page.evaluate(() => window.DisjointSetLab.snapshot());
+    const frames = [];
+    for (let k = 0; k < 4; k += 1) {
+      await page.click("#step-forward");
+      frames.push(await snapshot());
+    }
+    expect(frames.at(-1).answer).toBe("1-4");
+    await expect(current(page)).toHaveText(/already connected, union returns False/);
+    for (const wanted of frames.slice(0, 3).reverse()) {
+      await page.click("#step-back");
+      expect(await snapshot()).toEqual(wanted);
+    }
+    await page.locator("#step-list button").nth(3).click();
+    expect(await snapshot()).toEqual(frames[3]);
+    for (let k = 0; k < 40 && await page.locator("#step-back").getAttribute("aria-disabled") === "false"; k += 1) await page.click("#step-back");
+    const start = await snapshot();
+    expect([start.state, start.components, start.cursor]).toEqual(["idle", 5, 0]);
+  });
+});
+
+test("Run leaves the page where it is when the drawing is in view, and never hides it under the menu bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  await run(page, "bst", "search", "80");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  for (const viewport of [{ width: 1366, height: 520 }, { width: 390, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => scrollTo(0, 0));
+    await run(page, "bst", "search", "20");
+    // The page scrolls smoothly, so wait until it has arrived.
+    await expect.poll(() => page.evaluate(() => {
+      const stage = document.querySelector("#visual-stage").getBoundingClientRect();
+      return Math.min(stage.top - document.querySelector("nav").getBoundingClientRect().bottom, innerHeight - stage.bottom);
+    })).toBeGreaterThanOrEqual(-1);
+  }
+});
+
+test("rare settings are folded away, and a chosen type is checked instead of guessed", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#value-type")).toBeHidden();
+  await page.click("#lab-options summary");
+  await page.selectOption("#value-type", "number");
+  await page.click('[data-operation="add"]');
+  await page.fill("#value-input", "abc");
+  await page.click("#execute-operation");
+  await expect(page.locator("#input-error")).toBeVisible();
+  await expect(page.locator("#result-title")).toHaveText("abc is not a number.");
+  await expect(page.locator("#structure-visual .selectable")).toHaveCount(6);
+  await page.fill("#value-input", "007");
+  await expect(page.locator("#input-error")).toBeHidden();
+  await page.click("#execute-operation");
+  await expect(page.locator("#result-title")).toHaveText("Appended 7 in slot 6");
+});
+
+test("the type of a value is written under it only when types are mixed", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".type-badge")).toHaveCount(0);
+  await run(page, "array", "add", "seven");
+  await expect(page.locator(".type-badge")).toHaveText(["number", "number", "number", "number", "number", "number", "string"]);
+  await page.selectOption("#structure-select", "map");
+  await expect(page.locator(".type-badge")).toHaveCount(0);
+});
+
+test("an empty structure says so for every operation, and fills again", async ({ page }) => {
+  await open(page);
+  for (const [key, ...taking] of [["stack", "remove"], ["queue", "remove"], ["heap", "special"]]) {
+    await page.selectOption("#structure-select", key);
+    await page.click(`[data-operation="${taking[0]}"]`);
+    for (let left = await page.locator("#structure-visual .selectable[data-index]").count(); left > 0; left -= 1) await page.click("#execute-operation");
+    await page.click("#execute-operation");
+    await expect(page.locator("#result-title")).toHaveText(new RegExp("is empty$"));
+    await expect(page.locator("#structure-visual .empty-state")).toBeVisible();
+    await run(page, key, "add", "5");
+  }
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (const key of ["array", "linkedList", "deque", "hashTable", "set", "map", "bst", "graph", "trie"]) {
+    await page.selectOption("#structure-select", key);
+    await page.evaluate((graph) => {
+      cancelAnimation();
+      state = graph ? { nodes: [], edges: [] } : [];
+      setHighlight({});
+      render();
+    }, key === "graph");
+    await expect(page.locator("#structure-visual .empty-state")).toBeVisible();
+    for (const operation of ["search", "remove", "special", "add"]) {
+      await page.click(`[data-operation="${operation}"]`);
+      await page.click("#execute-operation");
+      await expect(page.locator("#animation-status")).toHaveText(/complete|Waiting for input/, { timeout: 6000 });
+    }
+    await expect(page.locator("#structure-visual .selectable").first()).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a clicked item can be read and changed, but not into a double", async ({ page }) => {
+  await open(page);
+  await page.selectOption("#structure-select", "heap");
+  await expect(page.locator("#edit-value-input")).toBeHidden();
+  await page.locator(".tree-node", { hasText: /^12$/ }).click();
+  await expect(page.locator("#selected-label")).toHaveText("12 at index 3: parent 7, child 20");
+  await page.fill("#edit-value-input", "1");
+  await page.click("#update-selected");
+  await expect(page.locator(".tree-node").first()).toHaveText("1");
+  await page.selectOption("#structure-select", "bst");
+  await page.locator(".tree-node", { hasText: /^40$/ }).click();
+  await page.fill("#edit-value-input", "50");
+  await page.click("#update-selected");
+  await expect(page.locator("#edit-error")).toHaveText("50 is already in there.");
+  await page.fill("#edit-value-input", "41");
+  await page.press("#edit-value-input", "Enter");
+  await expect(page.locator(".tree-node", { hasText: /^41$/ })).toHaveCount(1);
+  await page.click("#clear-selected");
+  await expect(page.locator("#edit-value-input")).toBeHidden();
+});
+
+test("on a phone the editor opens under the drawing, with both in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await page.locator("#structure-visual .selectable").nth(1).click();
+  await expect(page.locator("#update-selected")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#structure-visual .is-selected")).toBeInViewport({ ratio: 1 });
+});
+
+test("opening the options leaves the button that opened them in place", async ({ page }) => {
+  await open(page);
+  const summary = page.locator("#lab-options summary");
+  const before = await summary.boundingBox();
+  await summary.click();
+  await expect(page.locator("#animation-speed")).toBeVisible();
+  expect(await summary.boundingBox()).toEqual(before);
+  await summary.click();
+  await expect(page.locator("#animation-speed")).toBeHidden();
+});
+
+for (const [width, height] of [[390, 844], [820, 1180], [1366, 768], [1920, 1080], [2560, 1440]]) {
+  test(`at ${width} px every drawing fits its stage and no text is cut`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const box = await page.locator("#visual-stage").boundingBox();
+    expect(box.y + box.height, "the drawing is on the first screen").toBeLessThanOrEqual(height);
+    const keys = await page.evaluate(() => Array.from(document.querySelectorAll("#structure-select option")).map((o) => o.value));
+    const cutTexts = () => page.evaluate(() => {
+      const visual = document.querySelector("#structure-visual");
+      const found = [];
+      if (visual.scrollWidth > visual.clientWidth + 1) found.push("the drawing is too wide");
+      if (visual.scrollHeight > visual.clientHeight + 1) found.push(`the drawing is too high: ${visual.scrollHeight} in ${visual.clientHeight}`);
+      for (const node of document.querySelectorAll(".operation-tab, .execute-action, .transport button, .utility-row button, .field-label, .selectable > span, .result-stats dt, .result-stats dd, .ds-tool select")) {
+        if (!node.offsetParent || node.closest("details:not([open])") || getComputedStyle(node).display === "inline") continue;
+        if (node.scrollWidth > node.clientWidth + 1) found.push(node.textContent.trim());
+      }
+      return found;
+    });
+    for (const key of keys) {
+      await page.selectOption("#structure-select", key);
+      expect(await cutTexts(), key).toEqual([]);
+    }
+    await page.selectOption("#structure-select", "map");
+    await page.click("#lab-options summary");
+    await page.locator("#structure-visual .selectable").first().click();
+    expect(await cutTexts(), "with the options and the editor open").toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}

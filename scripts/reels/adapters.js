@@ -159,6 +159,8 @@ function readGraphs() {
 const ADAPTERS = {
     data_structures: {
         path: "/tools/data_structures/",
+        // The page plays by itself on a normal visit; this tells it that a recorder is driving.
+        init: () => { window.__reelDraws = 0; },
         stage: "#visual-stage",
         drive: "clock",
         fit: "inner",
