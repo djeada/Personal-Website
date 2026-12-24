@@ -24,7 +24,7 @@
         })();
     </script>
 
-    <meta content="See how covariance, Pearson and Spearman correlation change as you move the data. Includes a regression line, residuals and covariance ellipses." name="description" />
+    <meta content="Drag the points of a scatter plot and see covariance, Pearson and Spearman correlation follow. With a regression line, residuals and covariance ellipses." name="description"/>
     <meta content="correlation, covariance, regression, residuals, statistics, scatter plot, Adam Djellouli" name="keywords" />
     <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.5.0/themes/prism.min.css" rel="stylesheet" />
@@ -41,12 +41,12 @@
     <link href="https://adamdjellouli.com/tools/correlation_visualizer/" rel="canonical" />
     <script src="../shared/mathjax-config.js"></script>
     <script async="" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Correlation and Covariance Visualizer (Pearson, Spearman)", "url": "https://adamdjellouli.com/tools/correlation_visualizer/", "description": "See how covariance, Pearson and Spearman correlation change as you move the data. Includes a regression line, residuals and covariance ellipses.", "inLanguage": "en"}</script>
+    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Correlation and Covariance Visualizer (Pearson, Spearman)", "url": "https://adamdjellouli.com/tools/correlation_visualizer/", "description": "Drag the points of a scatter plot and see covariance, Pearson and Spearman correlation follow. With a regression line, residuals and covariance ellipses.", "inLanguage": "en"}</script>
     <meta content="Correlation and Covariance Visualizer (Pearson, Spearman)" property="og:title"/>
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/correlation_visualizer/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="See how covariance, Pearson and Spearman correlation change as you move the data. Includes a regression line, residuals and covariance ellipses." property="og:description" />
+    <meta content="Drag the points of a scatter plot and see covariance, Pearson and Spearman correlation follow. With a regression line, residuals and covariance ellipses." property="og:description"/>
     <meta content="summary_large_image" name="twitter:card"/>
     
 <meta content="https://adamdjellouli.com/resources/social/tools/correlation_visualizer.jpg" property="og:image"/></head>
@@ -105,62 +105,113 @@
         <section class="correlation-visualizer">
             <header class="main-header">
                 <h1>Correlation and Covariance</h1>
-                <p>Plot paired data, fit a regression line, and see how individual points affect the correlation.</p>
+                <p>Drag the points and watch correlation, covariance and the best line follow.</p>
             </header>
             <div class="lab-layout">
-                <aside aria-label="Dataset controls" class="controls-panel">
-                    <div class="control-group">
-                        <label for="dataset-points">x,y pairs</label>
+                <div aria-labelledby="r-title" class="result-panel" role="group">
+                    <h2 id="r-title">Correlation r</h2>
+                    <p class="r-row"><strong id="r-value">0.39</strong><span class="r-was" id="r-was"></span></p>
+                    <p class="r-reading" id="r-reading">Moderate, positive</p>
+                    <div aria-hidden="true" class="r-scale" id="r-scale">
+                        <i class="r-fill"></i><i class="r-before"></i><i class="r-now"></i>
+                        <span>−1</span><span>0</span><span>1</span>
+                    </div>
+                    <p class="r-meaning" id="r-meaning">When x goes up, y often goes up.</p>
+                    <dl class="r-facts">
+                        <div>
+                            <dt>Best line</dt>
+                            <dd id="fact-line">y = 2.29x + 47.4</dd>
+                        </div>
+                        <div>
+                            <dt>R²</dt>
+                            <dd id="fact-r2">0.15</dd>
+                        </div>
+                        <div>
+                            <dt>Covariance</dt>
+                            <dd id="fact-covariance">12.2</dd>
+                        </div>
+                    </dl>
+                </div>
+                <div class="visual-panel">
+                    <div class="plot-pick">
+                        <label for="preset-select">Example</label>
+                        <select id="preset-select">
+                            <option selected="" value="study-hours">Study time and test score</option>
+                            <option value="positive-linear">Positive linear relationship</option>
+                            <option value="negative-linear">Negative linear relationship</option>
+                            <option value="near-zero">Near-zero linear correlation</option>
+                            <option value="curved">Curved relationship</option>
+                            <option value="monotonic-curve">Always rising, but not straight</option>
+                            <option value="outlier-leverage">Outlier changes correlation</option>
+                            <option value="clusters">Clustered groups</option>
+                            <option disabled="" value="custom">Your data</option>
+                        </select>
+                        <p id="plot-note">14 students. Drag the ringed point up to the others and watch r.</p>
+                    </div>
+                    <div class="canvas-container main-plot">
+                        <canvas aria-describedby="point-info key-help" aria-label="Scatter plot with points you can move" id="canvas" role="application" tabindex="0"></canvas>
+                    </div>
+                    <div class="point-bar">
+                        <div>
+                            <p id="point-info">Point 14: (8.5, 31). Without it, r would be 0.95.</p>
+                            <p class="point-help point-help-mouse">Click an empty spot to add a point. <span id="key-help">Arrow keys move the ringed point, Page Up and Page Down pick another.</span></p>
+                            <p class="point-help point-help-touch">Tap an empty spot to add a point.</p>
+                        </div>
+                        <div class="point-actions">
+                            <button id="add-point" type="button">Add point</button>
+                            <button id="remove-point" type="button">Remove point</button>
+                            <button disabled="" id="undo" type="button">Undo</button>
+                        </div>
+                    </div>
+                    <div aria-label="Show or hide" class="plot-legend" id="plot-legend" role="group">
+                        <span class="legend-title">Show</span>
+                        <label class="legend-toggle"><input checked="" id="show-regression" type="checkbox" /><i class="legend-line regression-line"></i>Best line</label>
+                        <label class="legend-toggle"><input checked="" id="show-mean-lines" type="checkbox" /><i class="legend-line mean-line"></i>Means</label>
+                        <label class="legend-toggle"><input checked="" id="show-quadrants" type="checkbox" /><i class="legend-swatch quadrant-swatch"></i>Quadrants</label>
+                        <label class="legend-toggle"><input id="show-ellipse" type="checkbox" /><i class="legend-line ellipse-line"></i>Ellipse</label>
+                        <label class="legend-toggle"><input id="show-residual-lines" type="checkbox" /><i class="legend-line residual-line"></i>Errors</label>
+                        <label class="legend-toggle"><input checked="" id="show-residuals" type="checkbox" /><i class="legend-swatch residual-swatch"></i>Residual plot</label>
+                    </div>
+                    <div class="sub-plot" id="residual-plot">
+                        <h3>Residuals</h3>
+                        <p>How far each point lies above or below the best line.</p>
+                        <div class="canvas-container">
+                            <canvas aria-label="Residual plot: the distance of every point from the best line" id="residual-canvas" role="img"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <aside aria-label="Data and options" class="controls-panel">
+                    <div class="data-group">
+                        <label for="dataset-points">Data: one x, y pair per line</label>
                         <textarea aria-describedby="input-message" id="dataset-points" rows="6" spellcheck="false"></textarea>
+                        <p class="input-hint" id="input-message" role="status">14 points. You can paste two columns from a spreadsheet.</p>
                     </div>
-                    <div class="control-grid">
-                        <label class="checkbox-control" for="show-regression">
-                            <input checked="" id="show-regression" type="checkbox" />
-                            Regression line
-                        </label>
-                        <label class="checkbox-control" for="show-mean-lines">
-                            <input checked="" id="show-mean-lines" type="checkbox" />
-                            Mean lines
-                        </label>
-                        <label class="checkbox-control" for="show-quadrants">
-                            <input checked="" id="show-quadrants" type="checkbox" />
-                            Quadrants
-                        </label>
-                        <label class="checkbox-control" for="show-ellipse">
-                            <input checked="" id="show-ellipse" type="checkbox" />
-                            Ellipse
-                        </label>
-                        <label class="checkbox-control" for="show-residuals">
-                            <input checked="" id="show-residuals" type="checkbox" />
-                            Residual plot
-                        </label>
-                        <label class="checkbox-control" for="show-residual-lines">
-                            <input id="show-residual-lines" type="checkbox" />
-                            Residual lines
-                        </label>
-                        <label class="checkbox-control" for="show-labels">
-                            <input id="show-labels" type="checkbox" />
-                            Point labels
-                        </label>
-                    </div>
-                    <fieldset class="optional-measures-panel">
-                        <legend>Additional correlation measures</legend>
-                        <label class="checkbox-control" for="measure-spearman">
+                    <details class="fold optional-measures-panel">
+                        <summary>More measures</summary>
+                        <label class="measure-row">
                             <input id="measure-spearman" type="checkbox" />
-                            <span>Spearman ρ<sub>s</sub> + rank plot</span>
+                            <span>Spearman ρ<small>Uses the order of the values. Adds a rank plot.</small></span>
+                            <b id="value-spearman"></b>
                         </label>
-                        <label class="checkbox-control" for="measure-kendall">
+                        <label class="measure-row">
                             <input id="measure-kendall" type="checkbox" />
-                            <span>Kendall τ<sub>b</sub></span>
+                            <span>Kendall τ<small>Compares the order of every pair of points.</small></span>
+                            <b id="value-kendall"></b>
                         </label>
-                        <label class="checkbox-control" for="measure-distance">
+                        <label class="measure-row">
                             <input id="measure-distance" type="checkbox" />
-                            <span>Distance correlation ℛ</span>
+                            <span>Distance correlation<small>Also finds curves. Goes from 0 to 1.</small></span>
+                            <b id="value-distance"></b>
                         </label>
-                    </fieldset>
-                    <button class="draw-button primary" type="button">Update plots</button>
-                    <p class="input-hint" id="input-message" role="status">Enter x,y pairs, one pair per line or as a flat list of numbers.</p>
-                    <details class="generator-panel">
+                    </details>
+                    <details class="fold drawing-panel">
+                        <summary>Drawing options</summary>
+                        <label class="measure-row">
+                            <input id="show-labels" type="checkbox" />
+                            <span>Point numbers<small>The number of the line in the data box.</small></span>
+                        </label>
+                    </details>
+                    <details class="fold generator-panel">
                         <summary>Generate a dataset</summary>
                         <div class="generator-grid">
                             <label for="generate-shape">Shape</label>
@@ -171,8 +222,8 @@
                                 <option value="curved">Curved</option>
                                 <option value="clusters">Clusters</option>
                             </select>
-                            <label for="generate-count">n</label>
-                            <input id="generate-count" max="120" min="5" step="1" type="number" value="32" />
+                            <label for="generate-count">Points</label>
+                            <input id="generate-count" inputmode="numeric" max="120" min="5" step="1" type="number" value="32" />
                             <label for="generate-center-x">Center x</label>
                             <input id="generate-center-x" max="500" min="-500" step="1" type="number" value="50" />
                             <label for="generate-center-y">Center y</label>
@@ -187,37 +238,33 @@
                         <button class="secondary-button" id="generate-button" type="button">Generate</button>
                     </details>
                 </aside>
-                <div class="visual-panel">
-                    <div class="plot-pick">
-                        <label for="preset-select">Example dataset</label>
-                        <select id="preset-select">
-                            <option value="positive-linear">Positive linear relationship</option>
-                            <option value="negative-linear">Negative linear relationship</option>
-                            <option value="near-zero">Near-zero linear correlation</option>
-                            <option value="curved">Curved relationship</option>
-                            <option value="monotonic-curve">Strong monotonic, weak linear (Spearman demo)</option>
-                            <option value="outlier-leverage">Outlier changes correlation</option>
-                            <option value="clusters">Clustered groups</option>
-                            <option disabled="" value="custom">Custom data</option>
-                        </select>
-                    </div>
-                    <div aria-label="Plot legend" class="plot-legend" id="plot-legend"></div>
-                    <div class="canvas-container">
-                        <canvas aria-label="Scatter plot and residual plot" id="canvas" role="img"></canvas>
-                    </div>
-                    <section aria-live="polite" class="spearman-visual-guide" hidden="" id="spearman-visual-guide"></section>
-                    <div aria-live="polite" class="stats-grid" id="stats-grid"></div>
-                </div>
             </div>
+            <p class="quiet-status" id="live-status" role="status"></p>
+            <div class="rank-section" hidden="" id="rank-section">
+                <div class="rank-plot">
+                    <h2>Spearman: the same points as ranks</h2>
+                    <p id="rank-caption"></p>
+                    <div class="canvas-container">
+                        <canvas aria-label="Rank plot: the rank of y against the rank of x" id="rank-canvas" role="img"></canvas>
+                    </div>
+                </div>
+                <div class="spearman-visual-guide" id="spearman-visual-guide"></div>
+            </div>
+            <div class="stats-grid" id="stats-grid"></div>
             <section aria-labelledby="worked-calculation-heading" class="calculation-section">
                 <div class="calculation-header">
                     <div>
                         <h2 id="worked-calculation-heading">How every result is calculated</h2>
-                        <p>The values below update with the points above. This tool treats the entered pairs as a <strong>sample</strong>, so variance and covariance use <strong>n − 1</strong>. Open the contribution table to inspect every term in the sums.</p>
+                        <p>The numbers below follow the points above. The points are treated as a <strong>sample</strong>, so variance and covariance divide by <strong>n − 1</strong>.</p>
                     </div>
-                    <span class="sample-badge">Sample statistics</span>
                 </div>
-                <div aria-live="polite" class="calculation-content" id="calculation-content"></div>
+                <div class="calculation-content" id="calculation-content">
+                    <div class="calculation-steps" id="calculation-steps"></div>
+                    <details class="contribution-details" id="contribution-details" open="">
+                        <summary id="contribution-title">Every point in the sums</summary>
+                        <div class="calculation-table-wrap" id="contribution-table" tabindex="0"></div>
+                    </details>
+                </div>
             </section>
             <section aria-label="Relationship summary" class="teaching-panel">
                 <div>
@@ -323,8 +370,10 @@
             </section>
         </section>
 <section class="tool-notes" data-search-block="">
+<div>
 <h2>Read more</h2>
 <ul><li><a href="/articles/statistics_notes/joint_distributions_and_covariance/correlation.html">Correlation</a></li><li><a href="/articles/statistics_notes/joint_distributions_and_covariance/covariance.html">Covariance</a></li><li><a href="/articles/statistics_notes/regression/simple_linear_regression.html">Simple Linear Regression</a></li><li><a href="/articles/stanford_machine_learning/02_linear_regression.html">Linear Regression in Depth</a></li></ul>
+</div>
 </section>
     </main>
     <footer>
@@ -390,6 +439,7 @@
         <script src="/app.js"></script>
     </footer>
     <script src="../shared/base.js"></script>
+    <script src="correlation-math.js"></script>
     <script src="app.js"></script>
 </body>
 

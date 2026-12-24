@@ -868,7 +868,7 @@ document.addEventListener('DOMContentLoaded', () => {
         initiallyOpen: group.open,
         cards: Array.from(group.querySelectorAll('.tool-card')).map(card => ({
             card,
-            text: card.textContent.toLocaleLowerCase()
+            text: `${card.textContent} ${group.querySelector('h2').textContent}`.toLocaleLowerCase()
         }))
     }));
     groups.forEach(({

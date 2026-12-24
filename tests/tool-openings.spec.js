@@ -97,7 +97,8 @@ for (const [name, action] of [
   ["neural_oracle", "[data-choice='0']"],
   ["quiz_app", "#startButton"],
   ["flash_cards", "#startButton"],
-  ["cyrillic_quest", ".transliteration-input >> nth=0"],
+  ["cyrillic_quest", "#answer"],
+  ["data_structures", "#step-forward"],
   ["strip_chatgpt_fluff", "#process"],
   ["latex_renderer", "#render-btn"],
 ]) {
@@ -108,15 +109,15 @@ for (const [name, action] of [
   });
 }
 
-test("Cyrillic Quest starts without a message and without empty statistics", async ({ page }) => {
+test("Cyrillic Quest starts with one word, without a message and without empty statistics", async ({ page }) => {
   await open(page, "cyrillic_quest");
-  const first = page.locator(".transliteration-input").first();
-  await expect(first).toBeVisible();
+  const answer = page.locator("#answer");
+  await expect(answer).toBeFocused();
+  await expect(page.locator(".transliteration-input")).toHaveCount(1);
   await expect(page.locator(".toast")).toHaveCount(0);
   await expect(page.locator("#correct-count")).toBeHidden();
-  await first.fill("yabloko");
-  await first.press("Enter");
+  await answer.fill("kot");
+  await answer.press("Enter");
   await expect(page.locator("#correct-count")).toBeVisible();
-  await expect(page.locator(".result-message").first()).toHaveText("Correct, apple");
-  await expect(page.locator(".transliteration-input").nth(1)).toBeFocused();
+  await expect(page.locator("#feedback")).toHaveText("Correct. kot means cat.");
 });

@@ -53,8 +53,10 @@
         step: 0,
         carry: 0
     };
+    const PRIMER_ANGLE = 0.2;
     const primer = {
-        angle: -0.4,
+        angle: PRIMER_ANGLE,
+        side: 1,
         t: 0,
         twisting: false
     };
@@ -308,7 +310,7 @@
         $("insight-title").textContent = story ? "Why it changed" : "What this body tells you";
         $("live-insight").textContent = data.exact.total === 0 ?
             "An ideal thin rod has zero inertia about its own length. A real rod’s finite thickness gives a nonzero value; choose another axis to run this idealized model." :
-            story || `I depends on both mass and where it sits relative to the axis. This body behaves as if all ${num(c.mass, 2)} kg sat ${num(k, 3)} m from the axis (its radius of gyration, k = √(I/M)).${c.offset !== 0 ? ` Of its I, ${num(data.exact.shift)} kg·m² comes from shifting the axis away from the center.` : ""}`;
+            story || `I depends on both mass and where it sits relative to the axis. This body behaves as if all ${num(c.mass, 2)} kg sat ${num(k, 3)} m from the axis (its radius of gyration, k = √(I/M)).${c.offset !== 0 ? ` Of its I, ${num(data.exact.shift)} kg·m² comes from shifting the axis away from the center.` : ""}`;
         const formulas = {
             rod: "ML²/12",
             disk: "MR²/2",
@@ -498,20 +500,23 @@
         ctx.beginPath();
         ctx.arc(axisPoint.x, axisPoint.y, 2, 0, 2 * Math.PI);
         ctx.fill();
-        if (c.offset !== 0) {
+        if (c.offset !== 0 && labels) {
             line([cm, {
                 x: a[0],
                 y: 0,
                 z: a[2]
             }], tint(C.axis, 0.6), 1, null, [4, 5]);
-            const mid = project({
-                x: (cm.x + a[0]) / 2,
-                y: cm.y / 2,
-                z: (cm.z + a[2]) / 2
-            });
+            // The distance stands beside the axis, on the side away from the center.
             ctx.font = '12px "IBM Plex Mono", monospace';
+            const text = `d = ${num(Math.abs(c.offset), 2)} m`,
+                tw = ctx.measureText(text).width,
+                beside = axisPoint.x < project(cm).x ? axisPoint.x - tw - 16 : axisPoint.x + 16,
+                tx = clamp(beside, 8, w - tw - 8),
+                ty = axisPoint.y + (tx === beside ? 0 : 22); // no room beside it: below it
+            ctx.fillStyle = tint(C.panel, 0.85);
+            ctx.fillRect(tx - 4, ty - 11, tw + 8, 20);
             ctx.fillStyle = C.axis;
-            ctx.fillText(`d = ${num(Math.abs(c.offset), 2)} m`, mid.x + 6, mid.y + 16);
+            ctx.fillText(text, tx, ty + 4);
         }
         if (!labels) return;
         ctx.font = '12px "IBM Plex Mono", monospace';
@@ -616,8 +621,13 @@
         s.ctx.font = '13px "IBM Plex Mono", monospace';
         const text = `r⊥ = ${num(Math.sqrt(p.r2), 2)} m`,
             tw = s.ctx.measureText(text).width;
-        const lx = clamp((q.x + f.x) / 2 + 10, 12, s.w - tw - 12),
-            ly = clamp((q.y + f.y) / 2 - 12, 40, s.h - 30);
+        // Beside the middle of the line, on its upper side, and never on top of the piece itself.
+        const long = Math.hypot(q.x - f.x, q.y - f.y) || 1,
+            nx = (q.y - f.y) / long * (q.x < f.x ? -1 : 1),
+            ny = -Math.abs(q.x - f.x) / long,
+            off = Math.abs(nx) * (tw / 2 + 5) + Math.abs(ny) * 11 + 10;
+        const lx = clamp((q.x + f.x) / 2 + nx * off - tw / 2, 12, s.w - tw - 12),
+            ly = clamp((q.y + f.y) / 2 + ny * off + 4, 40, s.h - 30);
         s.ctx.fillStyle = tint(C.panel, 0.85);
         s.ctx.fillRect(lx - 5, ly - 15, tw + 10, 22);
         s.ctx.fillStyle = C.white;
@@ -739,166 +749,284 @@
     };
     const tall = height => Math.max(height, Math.min(height * 1.7, window.innerHeight * 0.55));
 
-    function primerGeometry(w, h) {
-        const ax = w * 0.42,
-            ay = h * 0.5,
-            px = Math.min(w * 0.4, h * 0.46) / (1.2 * Math.SQRT2);
-        return {
-            ax,
-            ay,
-            px
-        };
-    }
-
     function drawPrimer(ctx, w, h) {
         const {
             r,
             m
-        } = primerValues(), {
-            ax,
-            ay,
-            px
-        } = primerGeometry(w, h);
+        } = primerValues(), layout = M.primerLayout(w, h), {
+            x: ax,
+            y: ay,
+            reach
+        } = layout;
         ctx.fillStyle = C.panel;
         ctx.fillRect(0, 0, w, h);
         const I = m * r * r,
-            Iref = 0.25;
-        const angle = primer.angle - (primer.twisting || primer.t > 0 ? 0.5 * (1 / I) * primer.t ** 2 : 0);
-        const refAngle = primer.angle - (primer.twisting || primer.t > 0 ? 0.5 * (1 / Iref) * primer.t ** 2 : 0);
-        const R = r * px,
-            ball = 9 * Math.sqrt(m);
-
-        const rr = 0.5 * px,
-            rx = ax + rr * Math.cos(refAngle),
-            ry = ay + rr * Math.sin(refAngle);
-        ctx.setLineDash([3, 5]);
-        ctx.strokeStyle = tint(C.muted, 0.35);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(ax, ay, rr, 0, 2 * Math.PI);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.strokeStyle = tint(C.muted, 0.45);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(rx, ry);
-        ctx.stroke();
-        ctx.fillStyle = tint(C.muted, 0.45);
-        ctx.beginPath();
-        ctx.arc(rx, ry, 9, 0, 2 * Math.PI);
-        ctx.fill();
-
-        ctx.setLineDash([4, 6]);
-        ctx.strokeStyle = tint(C.cyan, 0.35);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(ax, ay, R, 0, 2 * Math.PI);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(angle);
-        ctx.fillStyle = tint(C.gold, 0.14);
-        ctx.strokeStyle = C.gold;
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(0, -R, R, R);
-        ctx.strokeRect(0, -R, R, R);
-        ctx.restore();
-        const bx = ax + R * Math.cos(angle),
-            by = ay + R * Math.sin(angle);
-        ctx.strokeStyle = C.text;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-        const sq = {
-            x: ax + (R / 2) * Math.cos(angle) + (R / 2) * Math.sin(angle),
-            y: ay + (R / 2) * Math.sin(angle) - (R / 2) * Math.cos(angle)
-        };
-        ctx.font = `600 ${R > 60 ? 15 : 12}px "IBM Plex Sans", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.fillStyle = C.gold;
-        const area = `r² = ${num(r * r, 2)} m²`,
-            tip = {
-                x: Math.sin(angle),
-                y: -Math.cos(angle)
-            };
-        if (ctx.measureText(area).width < R * 0.9) ctx.fillText(area, sq.x, sq.y + 5);
-        else {
-            /* Too small to hold its label, so the label stands beyond the far side of the square. */
-            ctx.textAlign = tip.x > 0.3 ? "left" : tip.x < -0.3 ? "right" : "center";
-            ctx.fillText(area, sq.x + tip.x * (R / 2 + 9), sq.y + tip.y * (R / 2 + 13) + 4);
-            ctx.textAlign = "center";
-        }
-        ctx.fillStyle = C.cyan;
-        ctx.beginPath();
-        ctx.arc(bx, by, ball, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.font = '600 13px "IBM Plex Sans", sans-serif';
-        ctx.fillStyle = C.text;
-        /* The mass stands beyond the ball, on the line of the arm, clear of the label below the arm. */
-        const cos = Math.cos(angle),
+            Iref = M.PRIMER.start ** 2,
+            spinning = primer.twisting || primer.t > 0;
+        const turned = inertia => primer.angle - (spinning ? 0.5 * (1 / inertia) * primer.t ** 2 : 0);
+        const angle = turned(I),
+            refAngle = turned(Iref);
+        const R = M.armLength(r, reach),
+            start = R * M.PRIMER.start / r,
+            ball = 12 * Math.sqrt(m),
+            cos = Math.cos(angle),
             sin = Math.sin(angle);
-        ctx.textAlign = cos >= 0 ? "left" : "right";
-        ctx.fillText(`${num(m, 1)} kg`, bx + cos * (ball + 9), by + sin * (ball + 13) + 4);
-        ctx.textAlign = "center";
-        ctx.font = '13px "IBM Plex Sans", sans-serif';
-        ctx.fillStyle = C.muted;
-        /* On a short arm the label moves further below, clear of the ring that marks the axis. */
-        const away = R < 90 ? 26 : 16,
-            mid = {
-                x: ax + (R / 2) * Math.cos(angle) - away * Math.sin(angle),
-                y: ay + (R / 2) * Math.sin(angle) + away * Math.cos(angle)
-            };
-        ctx.fillText(`r = ${num(r, 2)} m`, mid.x, mid.y + 4);
-        ctx.textAlign = "left";
-        ctx.strokeStyle = C.axis;
-        ctx.lineWidth = 2;
+        primer.side = M.squareSide(angle, primer.side);
+        const side = primer.side;
+        const font = (size, weight = 400) => `${weight} ${size}px "IBM Plex Sans", system-ui, sans-serif`;
+        const circle = (x, y, radius) => {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        };
+        const segment = (x1, y1, x2, y2) => {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        };
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(ax, ay, 7, 0, 2 * Math.PI);
+        ctx.rect(0, 0, layout.scene.width, layout.scene.height);
+        ctx.clip();
+
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = tint(C.muted, 0.45);
+        circle(ax, ay, start);
+        ctx.stroke();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = tint(C.cyan, 0.5);
+        circle(ax, ay, R);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        /* The square on the arm, in tiles as large as the square of the starting ball. */
+        if (!primer.twisting) {
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate(angle);
+            ctx.scale(1, -side);
+            ctx.fillStyle = tint(C.gold, 0.16);
+            ctx.fillRect(0, 0, R, R);
+            ctx.fillStyle = tint(C.gold, 0.16);
+            ctx.fillRect(0, 0, Math.min(start, R), Math.min(start, R));
+            ctx.strokeStyle = tint(C.gold, 0.55);
+            for (let line = start; line < R - 1; line += start) {
+                segment(line, 0, line, R);
+                segment(0, line, R, line);
+            }
+            if (start > R + 1) {
+                ctx.setLineDash([3, 5]);
+                ctx.strokeRect(0, 0, start, start);
+                ctx.setLineDash([]);
+            }
+            ctx.strokeStyle = C.gold;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, 0, R, R);
+            ctx.restore();
+        }
+
+        const rx = ax + start * Math.cos(refAngle),
+            ry = ay + start * Math.sin(refAngle);
+        ctx.strokeStyle = ctx.fillStyle = tint(C.muted, 0.6);
+        ctx.lineWidth = 2;
+        segment(ax, ay, rx, ry);
+        circle(rx, ry, 12);
+        ctx.fill();
+
+        const bx = ax + R * cos,
+            by = ay + R * sin;
+        ctx.strokeStyle = C.text;
+        ctx.lineWidth = 4;
+        segment(ax, ay, bx, by);
+        ctx.fillStyle = C.cyan;
+        circle(bx, by, ball);
+        ctx.fill();
+        ctx.strokeStyle = C.axis;
+        ctx.fillStyle = C.panel;
+        ctx.lineWidth = 2.5;
+        circle(ax, ay, 9);
+        ctx.fill();
         ctx.stroke();
         ctx.fillStyle = C.axis;
-        ctx.beginPath();
-        ctx.arc(ax, ay, 2.2, 0, 2 * Math.PI);
+        circle(ax, ay, 3);
         ctx.fill();
-        ctx.font = '12px "IBM Plex Sans", sans-serif';
-        ctx.fillText("axis (seen end-on)", 12, 20);
-        ctx.fillStyle = tint(C.muted, 0.8);
-        ctx.fillText("faint: starting ball, 1 kg at 0.50 m", 12, h - 14);
 
-        const top = 34,
-            height = h - 76,
-            x = w - 40,
-            fillH = height * Math.min(1, I / 5.76);
-        ctx.fillStyle = tint(C.muted, 0.12);
-        ctx.fillRect(x, top, 18, height);
-        ctx.fillStyle = C.cyan;
-        ctx.fillRect(x, top + height - fillH, 18, fillH);
-        const refY = top + height - height * Iref / 5.76;
-        ctx.strokeStyle = C.muted;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(x - 6, refY);
-        ctx.lineTo(x + 24, refY);
+        /* Labels. The outline keeps them readable on top of a line. */
+        const label = (string, x, y, color, face, align = "center") => {
+            ctx.font = face;
+            ctx.textAlign = align;
+            ctx.textBaseline = "middle";
+            const half = ctx.measureText(string).width / 2,
+                at = align === "center" ? clamp(x, half + 6, layout.scene.width - half - 6) : x;
+            ctx.strokeStyle = tint(PAL.background, 0.8);
+            ctx.lineWidth = 4;
+            ctx.lineJoin = "round";
+            ctx.strokeText(string, at, y);
+            ctx.fillStyle = color;
+            ctx.fillText(string, at, y);
+        };
+        const sized = (string, face) => {
+            ctx.font = face;
+            return {
+                width: ctx.measureText(string).width,
+                height: 15
+            };
+        };
+        const length = `r = ${num(r, 2)} m`,
+            weight = `${num(m, 1)} kg`;
+        const at = M.primerLabels({
+            x: ax,
+            y: ay,
+            angle,
+            side,
+            arm: R,
+            ball,
+            grey: {
+                x: rx,
+                y: ry
+            },
+            bounds: layout.scene
+        }, sized(length, font(14, 500)), sized(weight, font(14, 600)));
+        if (!primer.twisting) {
+            const area = `${num(r * r, 2)} m²`,
+                bold = font(16, 600);
+            // In a small square the ball needs a corner, so the label moves away from it.
+            const small = sized(area, font(14, 600)).width > R * 0.84,
+                along = small ? 0.42 : 0.5,
+                across = small ? 0.58 : 0.5;
+            const middle = {
+                x: ax + R * (along * cos + across * side * sin),
+                y: ay + R * (along * sin - across * side * cos)
+            };
+            if (sized(`r² = ${area}`, bold).width < R * 0.86) label(`r² = ${area}`, middle.x, middle.y, C.gold, bold);
+            else if (small) label("r²", middle.x, middle.y, C.gold, bold);
+            else {
+                label("r²", middle.x, middle.y - 10, C.gold, bold);
+                label(area, middle.x, middle.y + 10, C.gold, font(14, 600));
+            }
+            label(length, at.length.x, at.length.y, C.text, font(14, 500));
+        }
+        label(weight, at.mass.x, at.mass.y, C.cyan, font(14, 600));
+        ctx.strokeStyle = C.axis;
+        ctx.lineWidth = 2;
+        circle(18, 17, 5);
         ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = C.text;
-        ctx.textAlign = "center";
-        ctx.font = '600 13px "IBM Plex Sans", sans-serif';
-        ctx.fillText("I", x + 9, top - 10);
-        ctx.font = '12px "IBM Plex Mono", monospace';
-        ctx.fillText(num(I, 2), x + 9, top + height + 16);
-        ctx.textAlign = "left";
+        label("axis", 30, 17, C.axis, font(13), "left");
+        ctx.restore();
+
+        drawComparison(ctx, layout, [
+            ["distance", r / M.PRIMER.start, C.gold, `${num(r, 2)} m`],
+            ["mass", m, C.cyan, `${num(m, 1)} kg`],
+            ["inertia I", I / Iref, C.text, `${num(I, 3)}`]
+        ], font);
         views.primerHit = {
             bx,
             by,
             ax,
             ay,
-            px,
-            ball
+            reach,
+            ball,
+            edge: layout.scene
         };
+        $("primer-canvas").dataset.scene = JSON.stringify({
+            ax,
+            ay,
+            bx,
+            by,
+            reach,
+            unit: typeScale()
+        });
+    }
+
+    /* How many starting balls: a block for each, for the distance, the mass and the inertia. */
+    function drawComparison(ctx, {
+        wide,
+        panel
+    }, rows, font) {
+        const end = M.comparisonEnd(Math.max(...rows.map(row => row[1]))),
+            every = end > 8 ? 4 : 1;
+        const times = value => `×${Number(num(value, 2))}`;
+        ctx.textBaseline = "middle";
+        ctx.strokeStyle = tint(C.muted, 0.3);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (wide) {
+            ctx.moveTo(panel.x + 0.5, 0);
+            ctx.lineTo(panel.x + 0.5, panel.height);
+        } else {
+            ctx.moveTo(0, panel.y + 0.5);
+            ctx.lineTo(panel.width, panel.y + 0.5);
+        }
+        ctx.stroke();
+        ctx.fillStyle = C.text;
+        ctx.font = font(13, 600);
+        ctx.textAlign = "left";
+        ctx.fillText("Compared with the grey ball", panel.x + 14, panel.y + 18);
+        ctx.fillStyle = C.muted;
+        ctx.font = font(13);
+        if (!wide) ctx.textAlign = "right";
+        ctx.fillText("1 kg at 0.50 m", wide ? panel.x + 14 : panel.width - 14, panel.y + (wide ? 37 : 18));
+        const blocks = (value, draw) => {
+            for (let from = 0; from < value - 1e-9; from++) draw(from, Math.min(1, value - from));
+        };
+        // Below a few pixels per block, the gaps between them would eat the bar.
+        if (wide) {
+            const top = 76,
+                bottom = panel.height - 52,
+                unit = (bottom - top) / end,
+                left = panel.x + 40,
+                column = (panel.width - 40 - 12) / 3,
+                bar = Math.min(64, column * 0.68);
+            ctx.font = '12px "IBM Plex Mono", ui-monospace, monospace';
+            for (let n = 0; n <= end; n += every) {
+                const y = Math.round(bottom - n * unit) + 0.5;
+                ctx.strokeStyle = tint(C.muted, n ? 0.16 : 0.5);
+                ctx.beginPath();
+                ctx.moveTo(left, y);
+                ctx.lineTo(panel.x + panel.width - 12, y);
+                ctx.stroke();
+                ctx.fillStyle = C.muted;
+                ctx.textAlign = "right";
+                if (n) ctx.fillText(`×${n}`, left - 6, y);
+            }
+            rows.forEach(([name, value, color, amount], i) => {
+                const middle = left + column * (i + 0.5),
+                    gap = unit > 9 ? 2 : 1;
+                ctx.fillStyle = color;
+                blocks(value, (from, size) => ctx.fillRect(middle - bar / 2, bottom - (from + size) * unit + (size === 1 ? gap / 2 : 0), bar, size * unit - (size === 1 ? gap : gap / 2)));
+                ctx.textAlign = "center";
+                ctx.font = font(16, 600);
+                ctx.strokeStyle = C.panel;
+                ctx.lineWidth = 6;
+                ctx.strokeText(times(value), middle, bottom - value * unit - 13);
+                ctx.fillText(times(value), middle, bottom - value * unit - 13);
+                ctx.fillStyle = C.text;
+                ctx.font = font(13, 500);
+                ctx.fillText(name, middle, bottom + 16);
+                ctx.fillStyle = C.muted;
+                ctx.font = '12px "IBM Plex Mono", ui-monospace, monospace';
+                ctx.fillText(amount, middle, bottom + 35);
+            });
+            return;
+        }
+        const left = 84,
+            right = panel.width - 52,
+            unit = (right - left) / end;
+        rows.forEach(([name, value, color], i) => {
+            const y = panel.y + 46 + i * 28,
+                gap = unit > 9 ? 2 : 1;
+            ctx.textAlign = "left";
+            ctx.fillStyle = C.text;
+            ctx.font = font(13, 500);
+            ctx.fillText(name, 14, y);
+            ctx.fillStyle = tint(C.muted, 0.12);
+            ctx.fillRect(left, y - 9, right - left, 18);
+            ctx.fillStyle = color;
+            blocks(value, (from, size) => ctx.fillRect(left + from * unit, y - 9, size * unit - gap, 18));
+            ctx.font = font(14, 600);
+            ctx.fillText(times(value), left + value * unit + 6, y);
+        });
     }
 
     function renderPrimer() {
@@ -910,7 +1038,7 @@
         $("primer-insight").textContent = Math.abs(I - 0.25) < 1e-9 ?
             "This is the starting ball: 1 kg at 0.50 m. Drag it out to 1.00 m and watch the square: twice the distance, four times the area, four times the inertia." :
             `Compared with the starting ball (1 kg at 0.50 m): distance ×${num(k, 2)} makes r² ×${num(k * k, 2)}${m !== 1 ? `, and mass ×${num(m, 1)} multiplies that again` : ""}. So I is ×${num(I / 0.25, 2)}: the same twist speeds its spin up ${num(I / 0.25, 2)}× ${I > 0.25 ? "more slowly" : "faster"}.`;
-        if (!primer.twisting && primer.t === 0) $("primer-race").textContent = "Twisting applies the same 1 N·m torque to your ball and to the faint starting ball (1 kg at 0.50 m).";
+        if (!primer.twisting && primer.t === 0) $("primer-race").textContent = "Twisting applies the same 1 N·m torque to your ball and to the grey starting ball (1 kg at 0.50 m).";
         if (views.primer) views.primer.redraw();
         $("primer-canvas").setAttribute("aria-label", `A ${num(m, 1)} kilogram ball ${num(r, 2)} meters from the axis. The square of side r has area ${num(r * r, 2)} square meters. Moment of inertia ${num(I)} kilogram meters squared. Drag the ball or use the arrow keys.`);
     }
@@ -955,14 +1083,24 @@
             const x = (e.clientX - rect.left) / typeScale() - g.ax,
                 y = (e.clientY - rect.top) / typeScale() - g.ay;
             primer.angle = Math.atan2(y, x);
-            setPrimer(Math.hypot(x, y) / g.px, null);
+            setPrimer(M.armRadius(Math.hypot(x, y), g.reach), null);
         };
+        // A finger on the ball drags it in every direction. Elsewhere it scrolls the page.
+        canvas.addEventListener("touchstart", e => {
+            const rect = canvas.getBoundingClientRect(),
+                g = views.primerHit,
+                touch = e.touches[0];
+            if (e.touches.length === 1 && Math.hypot((touch.clientX - rect.left) / typeScale() - g.bx, (touch.clientY - rect.top) / typeScale() - g.by) <= g.ball + 26) e.preventDefault();
+        }, {
+            passive: false
+        });
         canvas.addEventListener("pointerdown", e => {
             const rect = canvas.getBoundingClientRect(),
                 g = views.primerHit;
             const x = (e.clientX - rect.left) / typeScale(),
                 y = (e.clientY - rect.top) / typeScale();
-            if (Math.hypot(x - g.bx, y - g.by) > g.ball + 26 && Math.hypot(x - g.ax, y - g.ay) > 1.25 * g.px) return;
+            if (x > g.edge.width || y > g.edge.height) return;
+            if (Math.hypot(x - g.bx, y - g.by) > g.ball + 26 && Math.hypot(x - g.ax, y - g.ay) > g.reach + 12) return;
             dragging = true;
             canvas.classList.add("dragging");
             if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
@@ -1011,8 +1149,9 @@
             primerLoop.start();
         });
         $("primer-reset").addEventListener("click", () => {
-            primer.angle = -0.4;
-            setPrimer(0.5, 1);
+            primer.angle = PRIMER_ANGLE;
+            primer.side = 1;
+            setPrimer(1, 1);
         });
     }
 
@@ -1253,7 +1392,7 @@
         let body = `<msup><msub><mi>r</mi><mo>⊥</mo></msub><mn>2</mn></msup><mi mathvariant="normal">Δ</mi><mi>m</mi>`;
         for (let level = L - 1; level >= 0; level--) body = sigma(level, body);
         const ints = "∫".repeat(L);
-        $("nest-formula").innerHTML = `<math display="block" aria-label="I is approximately ${L} nested sums of r perpendicular squared delta m, which become ${L} integrals"><mi>I</mi><mo>≈</mo>${body}<mspace width="1em"></mspace><mover><mo>⟶</mo><mtext>pieces shrink</mtext></mover><mspace width="1em"></mspace><mo>${ints}</mo><msup><msub><mi>r</mi><mo>⊥</mo></msub><mn>2</mn></msup><mi>d</mi><mi>m</mi></math><p class="optics-caption">Read it from the inside out: ${nest.slice().reverse().map((n, i) => `${i === 0 ? "first" : "then"} add ${n.children} to get ${n.result}`).join(", ")}. ${L === 1 ? "A line needs only one sum." : `Each Σ becomes one ∫: ${L === 2 ? "a double" : "a triple"} integral.`}</p>`;
+        $("nest-formula").innerHTML = `<div class="nest-steps"><math display="block" aria-label="I is approximately ${L} nested sums of r perpendicular squared delta m, which become ${L} integrals"><mi>I</mi><mo>≈</mo>${body}</math><math display="block" aria-hidden="true"><mover><mo>⟶</mo><mtext>pieces shrink</mtext></mover><mspace width="1em"></mspace><mo>${ints}</mo><msup><msub><mi>r</mi><mo>⊥</mo></msub><mn>2</mn></msup><mi>d</mi><mi>m</mi></math></div><p class="optics-caption">Read it from the inside out: ${nest.slice().reverse().map((n, i) => `${i === 0 ? "first" : "then"} add ${n.children} to get ${n.result}`).join(", ")}. ${L === 1 ? "A line needs only one sum." : `Each Σ becomes one ∫: ${L === 2 ? "a double" : "a triple"} integral.`}</p>`;
         const names = L === 1 ? ["added pieces"] : L === 2 ? [`finished ${nest[0].child}s`, `this ${nest[0].child}`] : [`finished ${nest[0].child}s`, `this ${nest[0].child}`, `this ${nest[1].child}`];
         $("build-legend").innerHTML = names.map((name, i) => `<span><i class="lab-dot" style="background:${LEVEL_COLORS[L][i]}"></i>${name}</span>`).join("") + `<span><i class="lab-dot" style="background:${C.faint}"></i>not added yet</span><span><i class="lab-dot ring"></i>newest piece</span>`;
         const rows = [4, 8, 16].map(n => {
@@ -1590,10 +1729,16 @@
                 point: a
             } = M.axis(c);
         const extent = bound(c) + Math.abs(c.offset);
-        const s = makeScene(ctx, w, h, c, {
+        // Two lines of text stand above the picture.
+        const top = 46;
+        ctx.fillStyle = C.panel;
+        ctx.fillRect(0, 0, w, top);
+        ctx.save();
+        ctx.translate(0, top);
+        const s = makeScene(ctx, w, h - top, c, {
             axisView: true,
             center: a,
-            scale: Math.min(w, h) * 0.42 / Math.max(0.8, extent)
+            scale: Math.min(w, h - top) * 0.45 / Math.max(0.8, extent)
         });
         const angle = orbitAngle;
         outline(s, c, 0, true);
@@ -1613,14 +1758,6 @@
                 y: 0,
                 z: a[2]
             }, cmNow], C.gold, 2.5);
-            const mid = s.project({
-                x: (a[0] + cmNow.x) / 2,
-                y: cmNow.y / 2,
-                z: (a[2] + cmNow.z) / 2
-            });
-            ctx.font = '600 12px "IBM Plex Sans", sans-serif';
-            ctx.fillStyle = C.gold;
-            ctx.fillText(`d = ${num(Math.abs(c.offset), 2)} m`, mid.x + 8, mid.y - 6);
         }
 
         const tipLocal = M.farthestPoint({
@@ -1649,11 +1786,12 @@
         ctx.fill();
         drawAxis(s, c, false, cmNow);
         drawCM(s, cmNow);
+        ctx.restore();
         ctx.font = '12px "IBM Plex Sans", sans-serif';
         ctx.fillStyle = C.gold;
-        ctx.fillText(c.offset !== 0 ? "① center goes around the axis (M d²)" : "d = 0: the center stays on the axis", 12, 20);
+        ctx.fillText(c.offset !== 0 ? `① center goes around the axis at d = ${num(Math.abs(c.offset), 2)} m` : "d = 0: the center stays on the axis", 12, 20);
         ctx.fillStyle = C.cyan;
-        ctx.fillText("② body turns about its own center (I_CM)", 12, 38);
+        ctx.fillText("② body turns about its own center", 12, 38);
     }
 
     const orbitLoop = UI.createLoop(dt => {
@@ -1692,13 +1830,13 @@
             series: [{
                 xs,
                 ys,
-                label: "I = I_CM + M d²",
+                label: "total I",
                 color: C.text,
                 width: 2.5
             }, {
                 xs: [-2, 2],
                 ys: [centered, centered],
-                label: "I_CM",
+                label: "I about its own center",
                 color: C.cyan,
                 dash: [5, 5]
             }],
@@ -1741,7 +1879,7 @@
         $("offcenter-bar-cm").style.width = `${total > 0 ? 100 * centered / total : 0}%`;
         $("offcenter-bar-shift").style.width = `${total > 0 ? 100 * shift / total : 0}%`;
         $("offcenter-insight").textContent = c.offset === 0 ?
-            `The axis goes through the center of mass, so the center does not travel at all: I = I_CM = ${num(total)} kg·m². Drag d, or the dot on the curve, to move the axis.` :
+            `The axis goes through the center of mass, so the center does not travel and adds nothing: I = ${num(total)} kg·m². Drag d, or the dot on the curve, to move the axis.` :
             `The ${M.SHAPES[c.shape].name.toLowerCase()} is unchanged; only the axis moved. Its center now circles the axis at ${num(Math.abs(c.offset), 2)} m, which adds ${num(shift)} kg·m²: ${num(total > 0 ? 100 * shift / total : 0, 0)}% of the total I.${centered > 0 ? ` Spinning it is now ${num(total / centered, 2)}× harder than about its center.` : ""}`;
         if (views.shift) views.shift.redraw();
         if (views.orbit) views.orbit.redraw();
@@ -2079,9 +2217,13 @@
             }
         });
         views.primer = UI.setupCanvas($("primer-canvas"), {
-            aspect: 1.3,
-            minHeight: 280,
-            maxHeight: tall(440),
+            // As high as the first screen allows. The style sheet reserves the same height.
+            aspect: width => {
+                const u = typeScale();
+                return width / (width / u < 560 ? clamp(width * 1.14, 360 * u, 470 * u) : Math.max(330 * u, Math.min(width * 0.58, window.innerHeight - 392 * u)));
+            },
+            minHeight: 330,
+            maxHeight: 2000,
             draw: scaled(drawPrimer)
         });
         views.specimen = UI.setupCanvas($("specimen"), {

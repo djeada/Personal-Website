@@ -68,21 +68,23 @@ test("matrix navigation and edits during playback work on a phone", async ({ pag
   expect(errors).toEqual([]);
 });
 
-for (const [tool, field, invalid] of [
-  ["spread_visualizer", "#dataset-a", "1, 3, nope, 4"],
-  ["correlation_visualizer", "#dataset-points", "1,2\n3,4\n5,6\n7"],
+for (const [tool, field, invalid, message, reason] of [
+  ["spread_visualizer", "#dataset-a", "1, 3, nope, 4", "#message-a", '"nope" is not a number.'],
+  ["correlation_visualizer", "#dataset-points", "1,2\n3,4\n5,6\n7", "#input-message", "Line 4 has only one number."],
 ]) {
   test(`${tool} rejects malformed data and recovers with a generated dataset`, async ({ page }) => {
     await page.goto(`/tools/${tool}/`, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#stats-grid")).not.toBeEmpty();
+    const lastGood = await page.locator("#stats-grid").textContent();
     await page.locator(field).fill(invalid);
-    await page.locator(".draw-button").click();
-    await expect(page.locator("#preset-select")).toHaveValue("custom");
     await expect(page.locator(field)).toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#stats-grid")).toBeEmpty();
+    await expect(page.locator(message)).toContainText(reason);
+    expect(await page.locator("#stats-grid").textContent()).toBe(lastGood);
     await page.locator(".generator-panel summary").click();
     await page.locator("#generate-button").click();
     await expect(page.locator(field)).not.toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#stats-grid")).not.toBeEmpty();
+    await expect(page.locator("#stats-grid")).not.toHaveText(lastGood);
+    await expect(page.locator("#preset-select")).toHaveValue("custom");
   });
 }
 
@@ -149,6 +151,40 @@ test.describe("logic gates", () => {
     await page.locator("#input1").click();
     await expect(output).toHaveText("1");
   });
+
+  for (const width of [390, 1366]) {
+    test(`circuits carry the signal from every input to every output at ${width}px`, async ({ page }) => {
+      const { CIRCUITS, outputs, rows } = require("../src/tools/logic_gates/circuits.js");
+      await page.setViewportSize({ width, height: 768 });
+      await page.goto("/tools/logic_gates/", { waitUntil: "domcontentloaded" });
+      for (const [key, circuit] of Object.entries(CIRCUITS)) {
+        await page.locator(`[data-circuit="${key}"]`).click();
+        await expect(page.locator(".gate-choice[aria-pressed=true], .circuit-choice[aria-pressed=true]")).toHaveText([circuit.name]);
+        const stage = await page.locator("#gateDiagram").evaluate((svg) => {
+          const box = svg.getBoundingClientRect();
+          const texts = [...svg.querySelectorAll("text")].map((text) => text.getBoundingClientRect());
+          const inside = (rect) => rect.left >= box.left - 1 && rect.right <= box.right + 1 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
+          const smallest = Math.min(...[...svg.querySelectorAll("text")].map((text) => parseFloat(getComputedStyle(text).fontSize) * text.getScreenCTM().a));
+          return { inside: texts.every(inside), smallest, bottom: box.bottom };
+        });
+        expect(stage.inside, `${key}: all text inside the picture`).toBe(true);
+        expect(stage.smallest).toBeGreaterThanOrEqual(10);
+        if (width === 1366) expect(stage.bottom).toBeLessThanOrEqual(768);
+        for (const { inputs } of rows(circuit.inputs.length, () => [])) {
+          for (const [index, wanted] of inputs.entries()) {
+            const input = page.locator(`#input${index + 1}`);
+            if (await input.getAttribute("aria-pressed") !== String(wanted)) await input.click();
+          }
+          const expected = outputs(circuit, inputs).map((value) => (value ? "1" : "0"));
+          await expect(page.locator(".gate-lamp .port-value")).toHaveText(expected);
+          await expect(page.locator("#truthTable tr.is-current td")).toHaveText([...inputs.map((value) => (value ? "1" : "0")), ...expected]);
+        }
+      }
+      await page.locator('[data-gate="XOR"]').click();
+      await expect(page.locator("#gateOutput")).toHaveCount(1);
+      await expect(page.locator(".circuit-choice[aria-pressed=true]")).toHaveCount(0);
+    });
+  }
 
   test("resizing the window keeps the inputs", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -222,7 +258,7 @@ test("mean and standard deviation: bars have the height the density axis says", 
   await page.goto("/tools/spread_visualizer/");
   await page.evaluate(() => { window.__drawn = []; });
   await page.locator("#dataset-a").fill("42, 44, 45, 46, 48, 49, 50, 51, 52, 54, 55, 56, 58");
-  await page.locator(".draw-button").click();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const area = await page.evaluate(() => {
     const last = window.__drawn;
     const ticks = last.filter((item) => item.name === "fillText" && /^[\d.]+$/.test(item.args[0]));
@@ -232,7 +268,9 @@ test("mean and standard deviation: bars have the height the density axis says", 
       const [low, high] = [pairs[0], pairs.find((pair) => pair[0] > pairs[0][0])];
       return Math.abs((high[1] - low[1]) / (high[0] - low[0]));
     };
-    const bars = last.filter((item) => item.name === "fillRect" && item.colour.startsWith("rgba") && item.args[3] > 1);
+    // The axes are drawn first, so the bars of the last picture come after its last axis name.
+    const start = last.findLastIndex((item) => item.name === "fillText" && item.args[0] === "Density");
+    const bars = last.slice(start).filter((item) => item.name === "fillRect" && item.colour.startsWith("rgba") && item.args[3] > 1);
     const base = ({ args }) => Math.round(args[1] + args[3]);
     const first = bars.filter((item) => item.colour === bars[0].colour && base(item) === base(bars[0]));
     // Each bar is drawn 2 px narrower than its bin.

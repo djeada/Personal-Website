@@ -1,10 +1,3 @@
-.decomposition-tool {
-    max-width: 1320px;
-    margin: 0 auto;
-    padding: 16px 18px 38px;
-    text-align: left;
-}
-
 .decomposition-tool p {
     padding-inline: 0;
     letter-spacing: 0;
@@ -50,25 +43,35 @@
     text-decoration-color: var(--g-gold);
 }
 
+.decomposition-tool>section:where(:not(.tool-notes)) {
+    padding-block: 0;
+}
+
+.is-hidden {
+    display: none !important;
+}
+
+/* ---------- Modes ---------- */
+
 .mode-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     padding: 0;
-    background: transparent;
     border: 1px solid var(--g-rule-strong);
 }
 
 body.tool-page .mode-tabs button.mode-tab:not(#dark-mode-button):not(#navbar-toggle) {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0 10px;
     width: 100%;
-    min-height: 0;
-    padding: 12px 14px;
-    text-align: center;
+    min-height: 44px;
+    padding: 9px 12px 7px;
     border: 0 !important;
-    border-left: 1px solid var(--g-rule) !important;
+    border-left: 1px solid var(--g-rule-strong) !important;
     border-bottom: 2px solid transparent !important;
 }
 
@@ -80,93 +83,344 @@ body.tool-page .mode-tabs button.mode-tab.active:not(#dark-mode-button):not(#nav
     border-bottom-color: var(--g-gold) !important;
 }
 
-.mode-tab strong,
-.mode-tab span {
-    display: block;
-}
-
 .mode-tab strong {
     font-family: var(--g-font-display);
-    font-size: var(--type-md);
+    font-size: var(--type-base);
     font-weight: 600;
-    line-height: 1.15;
     color: inherit;
 }
 
 .mode-tab span {
-    font-size: var(--type-xs);
+    font-size: var(--type-sm);
     font-weight: 400;
-    line-height: 1.25;
     color: var(--g-ink-3);
 }
 
-.decomposition-tool>section:where(:not(.tool-notes)) {
-    padding-block: 0;
-}
+/* ---------- Layout: input, plot, results ---------- */
 
 .lab-layout {
-    display: grid;
-    grid-template-columns: minmax(290px, 27%) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    gap: 16px;
-}
+    /* The page above the plot, its heading and its legend. The rest of the window is for the drawing. */
+    --plot-height: clamp(21rem, calc(100svh - 24.5rem), 46rem);
 
-.lab-layout>.visual-panel {
-    grid-column: 2;
-    grid-row: 1 / 3;
+    display: grid;
+    grid-template: "input plot results" auto / 17rem minmax(0, 1fr) 19rem;
+    gap: 12px;
 }
 
 .side-rail {
-    display: grid;
-    gap: 12px;
+    grid-area: input;
     min-width: 0;
 }
 
-.panel {
-    padding: 14px;
-    background: var(--g-clasp), var(--g-panel);
-    border: 1px solid var(--g-rule);
+/* The plot takes the height that the panels beside it leave. */
+.visual-panel {
+    display: flex;
+    flex-direction: column;
+    grid-area: plot;
 }
 
-.concept-grid article {
-    background: var(--g-panel);
-    border: 1px solid var(--g-rule);
+.results-panel {
+    grid-area: results;
 }
 
-.decomposition-tool .visual-panel {
+body.tool-page .decomposition-tool .panel {
     min-width: 0;
+    padding: 0 !important;
 }
 
-.decomposition-tool .canvas-container {
-    box-sizing: content-box;
-    width: auto;
-    min-height: 420px;
+.side-rail>.panel {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+}
+
+body.tool-page .decomposition-tool .panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 16px;
+    margin: 0;
+    padding: 11px 16px 10px;
+}
+
+.decomposition-tool .panel-header :is(h2, p) {
+    margin: 0;
+}
+
+.decomposition-tool .panel-header p {
+    font-size: var(--type-sm);
+    line-height: 1.45;
+    color: var(--g-ink-3);
+}
+
+.visual-panel .panel-header p {
+    color: var(--g-ink-2);
+}
+
+/* ---------- Plot ---------- */
+
+#decomposition-canvas {
+    display: block;
+    flex: 1 0 var(--plot-height);
+    width: 100%;
+    min-height: 0;
     background: var(--g-canvas);
+    touch-action: manipulation;
 }
 
-.panel-header {
+#decomposition-canvas:focus-visible {
+    outline: 2px solid var(--g-accent);
+    outline-offset: -2px;
+}
+
+/* For screen readers. The same text stands under "How to use it". */
+.decomposition-tool .plot-keys {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 4px;
+    min-height: 44px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--g-rule);
+}
+
+body.tool-page main .legend-row button.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-height: 36px;
+    padding: 4px 8px;
+    color: var(--g-ink) !important;
+    background: none !important;
+    border: 0 !important;
+}
+
+body.tool-page main .legend-row button.legend-item:hover {
+    color: var(--g-accent) !important;
+}
+
+body.tool-page main .legend-row button.legend-item[aria-pressed="false"] {
+    color: var(--g-ink-3) !important;
+    text-decoration: line-through;
+}
+
+.legend-swatch {
+    flex: none;
+    width: 18px;
+    border-top: 3px solid;
+}
+
+.legend-swatch.is-dash {
+    border-top-style: dashed;
+}
+
+.legend-swatch.is-thin {
+    border-top-width: 1px;
+}
+
+.legend-swatch.is-dot {
+    width: 10px;
+    height: 10px;
+    background: currentcolor;
+    border: 0;
+    border-radius: 50% !important;
+}
+
+[aria-pressed="false"]>.legend-swatch {
+    opacity: 0.35;
+}
+
+/* ---------- Input ---------- */
+
+.input-panel>:not(.panel-header) {
+    margin-inline: 16px;
+}
+
+.matrix-editor {
     display: grid;
-    gap: 4px;
-    margin-bottom: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-block: 14px 0;
+    padding: 0 10px;
+    border: solid var(--g-ink-3);
+    border-width: 0 1px;
 }
 
-.panel-header h2 {
-    margin: 0;
-}
-
-.decomposition-tool .step-label {
-    margin: 0;
-    font-family: var(--g-font-sans);
+.matrix-cell-label {
+    display: grid;
+    gap: 3px;
+    font-family: var(--g-font-mono);
     font-size: var(--type-xs);
-    font-weight: 500;
-    color: var(--g-gold);
+    font-weight: 400;
+    color: var(--g-ink-3);
 }
 
-body.tool-page .story-strip {
+body.tool-page .decomposition-tool .matrix-cell-label input[type="text"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    font-family: var(--g-font-mono) !important;
+    font-size: var(--type-base);
+    font-weight: 500;
+    text-align: center;
+}
+
+/* The list of points takes the height that is left. */
+.dataset-editor {
     display: grid;
+    flex: 1 1 auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    margin-block: 12px 0;
+}
+
+.dataset-editor label {
+    margin: 0;
+    font-size: var(--type-sm);
+    color: var(--g-ink-2);
+}
+
+body.tool-page .dataset-editor textarea {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 8rem !important;
+    margin: 0;
+    padding: 8px 12px;
+    font-family: var(--g-font-mono) !important;
+    font-size: var(--type-sm);
+    line-height: 1.5;
+    resize: none;
+}
+
+body.tool-page .decomposition-tool .rail-label {
+    margin-block: 14px 6px;
+    font-family: var(--g-font-sans);
+    font-size: var(--type-sm);
+    font-weight: 600;
+    color: var(--g-ink-2);
+}
+
+.preset-bar,
+.actions-row {
+    display: flex;
+    gap: 6px;
+}
+
+.decomposition-tool .view-row {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--g-rule);
+}
+
+.decomposition-tool :is(.preset-bar, .actions-row) button {
+    flex: 1 1 0;
+    width: auto;
+    margin: 0;
+    padding-inline: 4px;
+    white-space: nowrap;
+}
+
+.decomposition-tool .status-message {
+    min-height: 1.4em;
+    margin-block: 8px;
+    font-size: var(--type-sm);
+    line-height: 1.4;
+    color: var(--g-ink-3);
+}
+
+/* ---------- Results ---------- */
+
+.result-grid {
+    display: grid;
+    padding: 0 16px;
+}
+
+body.tool-page .result-grid .result-card {
+    min-width: 0;
+    padding: 14px 0;
+    background: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--g-rule) !important;
+}
+
+body.tool-page .result-grid .result-card:last-child {
+    border-bottom: 0 !important;
+}
+
+.decomposition-tool .result-card h3 {
+    margin: 0 0 6px;
+    font-family: var(--g-font-sans);
+    font-size: var(--type-sm);
+    font-weight: 600;
+    text-align: left;
+    color: var(--g-ink-2) !important;
+}
+
+.decomposition-tool .result-card :is(pre, p) {
+    margin: 0;
+    line-height: 1.6;
+}
+
+.decomposition-tool .result-card p {
+    font-size: var(--type-sm);
+    color: var(--g-ink-2);
+}
+
+.decomposition-tool .result-card pre {
+    padding: 0;
+    overflow-x: auto;
+    font-family: var(--g-font-mono);
+    font-size: var(--type-base);
+    color: var(--g-ink);
+    background: none;
+    border: 0;
+}
+
+.metric-list div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: var(--type-base);
+    line-height: 1.6;
+    color: var(--g-ink-2);
+}
+
+.metric-list strong {
+    font-family: var(--g-font-mono);
+    font-weight: 500;
+    color: var(--g-ink);
+}
+
+/* ---------- Below the plot ---------- */
+
+.tool-math-pro .decomposition-tool .teaching-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 18px 40px;
+    margin-top: 12px;
+    padding: 0 18px 18px;
+}
+
+body.tool-math .teaching-panel>.story-strip {
+    display: grid;
+    grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 10px;
+    margin-inline: -18px;
     padding: 12px 18px;
     background: var(--g-panel-2);
     border-bottom: 1px solid var(--g-rule);
@@ -175,7 +429,6 @@ body.tool-page .story-strip {
 .story-strip div {
     display: grid;
     gap: 2px;
-    min-width: 0;
     text-align: center;
 }
 
@@ -210,236 +463,102 @@ body.tool-page .story-strip {
     transform: rotate(45deg);
 }
 
-.decomposition-tool .plot-note {
-    margin: 0;
-    padding: 10px 0;
+.tool-math-pro .decomposition-tool .teaching-panel .plot-note {
+    margin-top: 8px;
     font-size: var(--type-sm);
-    line-height: 1.4;
-    color: var(--g-ink-2);
-}
-
-.panel-header p {
-    margin: 0;
-    font-size: var(--type-sm);
-    line-height: 1.4;
     color: var(--g-ink-3);
 }
 
-.matrix-editor {
+.metrics-column {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding: 0 10px;
-    border-left: 1px solid var(--g-ink-3);
-    border-right: 1px solid var(--g-ink-3);
+    align-content: start;
+    gap: 10px;
 }
 
-.matrix-cell-label {
-    display: grid;
-    gap: 3px;
+.tool-math-pro .decomposition-tool .teaching-panel .inline-formula {
+    justify-self: start;
     font-family: var(--g-font-mono);
-    font-size: var(--type-xs);
-    font-weight: 400;
-    color: var(--g-ink-3);
-}
-
-body.tool-page .matrix-cell-label input {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    min-height: 46px;
-    font-family: var(--g-font-mono) !important;
-    font-size: var(--type-base);
     font-weight: 500;
-    text-align: center;
-}
-
-.dataset-editor {
-    display: grid;
-    gap: 8px;
-}
-
-.dataset-editor label {
-    margin: 0;
-    font-size: var(--type-xs);
-    font-weight: 600;
-    color: var(--g-ink-3);
-}
-
-.dataset-editor textarea {
-    min-height: 152px;
-    line-height: 1.45;
-}
-
-.is-hidden {
-    display: none !important;
-}
-
-.preset-bar,
-.actions-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.preset-bar {
-    margin-top: 16px;
-}
-
-.actions-row {
-    margin-top: 10px;
-}
-
-.status-message {
-    min-height: 1.35em;
-    margin: 10px 0 0;
-    font-size: var(--type-sm);
-    color: var(--g-ink-3);
-}
-
-.status-message.is-error {
-    font-weight: 600;
-    color: var(--g-rose);
-}
-
-.status-message.is-success {
-    font-weight: 600;
-    color: var(--g-verdigris);
-}
-
-#decomposition-canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    min-height: 420px;
-    touch-action: manipulation;
-    border: 0;
-}
-
-.legend-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    min-height: 48px;
-    margin: 0;
-    padding: 12px 0 0;
-    font-size: var(--type-sm);
-    color: var(--g-ink-2);
-}
-
-.legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.legend-swatch {
-    width: 18px;
-    height: 2px;
-}
-
-.result-grid {
-    display: grid;
-    padding-inline: 0;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: 12px;
-}
-
-.result-card {
-    overflow-wrap: anywhere;
-    min-width: 0;
-    padding: 12px 14px;
-    background: var(--g-panel-2);
-    border: 1px solid var(--g-rule);
-}
-
-.result-card h3 {
-    margin: 0 0 8px;
-    font-family: var(--g-font-sans);
-    font-size: var(--type-sm);
-    font-weight: 600;
-    text-align: left;
-    color: var(--g-ink-2) !important;
-}
-
-.result-card pre,
-.result-card p {
-    margin: 0;
-    line-height: 1.55;
-    color: var(--g-ink-2);
-}
-
-.result-card pre {
-    padding: 0;
-    overflow-x: auto;
-    font-family: var(--g-font-mono);
-    font-size: var(--type-sm);
-    white-space: pre-wrap;
     color: var(--g-ink);
 }
 
-.metric-list {
-    display: grid;
-    gap: 6px;
+/* ---------- The three decompositions ---------- */
+
+.concept-guide {
+    margin-top: 40px;
 }
 
-.metric-list div {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 6px;
-    color: var(--g-ink-3);
-    border-bottom: 1px solid var(--g-rule);
-}
-
-.metric-list div:last-child {
-    padding-bottom: 0;
-    border-bottom: 0;
-}
-
-.metric-list strong {
-    font-family: var(--g-font-mono);
-    font-weight: 500;
+.decomposition-tool .concept-guide>h2 {
+    margin: 0 0 16px;
+    font-family: var(--g-font-display);
+    font-size: var(--type-lg);
+    font-weight: 600;
+    text-align: left;
     color: var(--g-ink);
 }
 
 .concept-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin-top: 16px;
 }
 
-.concept-grid article {
-    padding: 18px;
+body.tool-math .concept-grid article {
+    padding: 18px 20px 20px;
 }
 
-.concept-grid h2 {
-    margin: 0 0 6px;
-    font-family: var(--g-font-display);
-    font-size: var(--type-md);
-    font-weight: 600;
+body.tool-math .concept-grid article+article {
+    border-left: 0 !important;
+}
+
+.decomposition-tool .concept-grid :is(h3, p) {
+    margin: 0;
     text-align: left;
 }
 
-.concept-grid p {
-    margin: 0;
-    font-size: var(--type-sm);
-    line-height: 1.5;
+.decomposition-tool .concept-grid h3 {
+    font-family: var(--g-font-display);
+    font-size: var(--type-md);
+    font-weight: 600;
+    color: var(--g-ink);
+}
+
+.decomposition-tool .concept-grid p {
+    font-size: var(--type-base);
+    line-height: 1.6;
     color: var(--g-ink-2);
 }
 
-@media (max-width: 980px) {
+.decomposition-tool .concept-grid .concept-formula {
+    margin-block: 6px 10px;
+    font-size: var(--type-md);
+    color: var(--g-ink);
+}
 
-    .lab-layout,
-    .concept-grid {
-        grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1180px) {
+    .lab-layout {
+        --plot-height: clamp(20rem, 56vw, 34rem);
+
+        grid-template: "plot plot" auto "input results" auto / 19rem minmax(0, 1fr);
     }
 
-    .lab-layout>.visual-panel {
-        grid-column: auto;
-        grid-row: auto;
+    body.tool-page .dataset-editor textarea {
+        height: 11rem;
+    }
+
+    .decomposition-tool .concept-grid article {
+        padding-inline: 16px;
+    }
+
+    body.tool-page main :is(.legend-row button.legend-item, .actions-row button, .preset-bar button) {
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 680px) {
+    .lab-layout {
+        --plot-height: clamp(20rem, 92vw, 26rem);
+
+        grid-template: "plot" auto "input" auto "results" auto / minmax(0, 1fr);
     }
 
     .tool-hero {
@@ -447,27 +566,41 @@ body.tool-page .matrix-cell-label input {
         align-items: start;
     }
 
-    #decomposition-canvas,
-    .canvas-container {
-        min-height: 380px;
-    }
-}
-
-@media (max-width: 560px) {
-    .decomposition-tool {
+    body.tool-page .decomposition-tool .panel-header {
         padding-inline: 12px;
-    }
-
-    body.tool-page .mode-tabs button.mode-tab:not(#dark-mode-button):not(#navbar-toggle) {
-        padding-inline: 5px;
     }
 
     .mode-tab span {
         display: none;
     }
 
-    body.tool-page .story-strip {
-        gap: 5px;
+    .input-panel>:not(.panel-header) {
+        margin-inline: 12px;
+    }
+
+    .result-grid {
+        padding-inline: 12px;
+    }
+
+    .legend-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 2px 4px;
+    }
+
+    body.tool-page main .legend-row button.legend-item {
+        justify-content: flex-start;
+        text-align: left;
+    }
+
+    .tool-math-pro .decomposition-tool .teaching-panel {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 12px 14px;
+    }
+
+    body.tool-math .teaching-panel>.story-strip {
+        gap: 6px;
+        margin-inline: -12px;
         padding-inline: 8px;
     }
 
@@ -479,23 +612,12 @@ body.tool-page .matrix-cell-label input {
         font-size: var(--type-xs);
     }
 
-    .decomposition-tool button {
-        width: 100%;
+    .concept-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-}
-
-.decomposition-tool .side-rail,
-.decomposition-tool .input-panel> :is(.preset-bar, .actions-row, .status-message, .dataset-editor) {
-    margin-inline: 0;
-    padding-inline: 0;
-}
-
-.decomposition-tool .input-panel :is(.preset-bar, .actions-row) button {
-    flex: 1;
-    padding-inline: 6px;
-}
-
-.decomposition-tool .matrix-cell-label input[type="text"] {
-    font-size: var(--type-base);
+    body.tool-math .concept-grid article+article {
+        border-top: 0 !important;
+        border-left: 1px solid var(--g-rule) !important;
+    }
 }

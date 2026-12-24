@@ -1,6 +1,19 @@
 "use strict";
 
+/*
+ * One toolbar, one drawing, one account of what happened.
+ *
+ * operations.js works an operation out as a list of steps before anything moves. This file shows
+ * those steps one at a time: showStep() puts the data of a step on the page, and playing, going
+ * back and going forward all end up there. The Disjoint Set has its own frames, further down.
+ *
+ * Recorders and tests drive the page through the top-level names state, render, setHighlight and
+ * cancelAnimation, through window.DisjointSetLab, and through the address:
+ *   ?structure=graph  ?structure=dsu&preset=tall&run=1&step=4&play=all&speed=260  ?op=union&a=1&b=2
+ */
 
+const Ops = window.StructureOperations;
+const FILMED = "__reelDraws" in window;
 
 const structureSelect = document.getElementById("structure-select");
 const valueInput = document.getElementById("value-input");
@@ -8,61 +21,66 @@ const secondaryInput = document.getElementById("secondary-input");
 const valueLabel = document.getElementById("value-label");
 const secondaryLabel = document.getElementById("secondary-label");
 const valueTypeSelect = document.getElementById("value-type");
-const specialAction = document.getElementById("special-action");
-const complexityList = document.getElementById("complexity-list");
-const structureName = document.getElementById("structure-name");
-const structureSummary = document.getElementById("structure-summary");
-const sizePill = document.getElementById("size-pill");
-const visual = document.getElementById("structure-visual");
-const bestFor = document.getElementById("best-for");
-const watchOut = document.getElementById("watch-out");
-const memoryNote = document.getElementById("memory-note");
-const traceList = document.getElementById("trace-list");
-const modelView = document.getElementById("model-view");
-const selectedCard = document.getElementById("selected-card");
-const selectedType = document.getElementById("selected-type");
-const selectedLabel = document.getElementById("selected-label");
-const editValueInput = document.getElementById("edit-value-input");
-const editSecondaryInput = document.getElementById("edit-secondary-input");
-const updateSelectedButton = document.getElementById("update-selected");
-const clearSelectedButton = document.getElementById("clear-selected");
-const operationPlan = document.getElementById("operation-plan");
-const comparisonList = document.getElementById("comparison-list");
-const lastOperation = document.getElementById("last-operation");
-const lastTouched = document.getElementById("last-touched");
-const lastMeasured = document.getElementById("last-measured");
-const lastGrowth = document.getElementById("last-growth");
-const operationBar = document.getElementById("operation-bar");
-const randomizeButton = document.getElementById("randomize");
-const resetButton = document.getElementById("reset");
-const operationButtons = Array.from(document.querySelectorAll("[data-operation]"));
-const visualStage = document.getElementById("visual-stage");
-const animationStatus = document.getElementById("animation-status");
-const animationSpeed = document.getElementById("animation-speed");
-const replayAnimationButton = document.getElementById("replay-animation");
-const executeOperationButton = document.getElementById("execute-operation");
-const commandPreview = document.getElementById("command-preview");
+const typeField = document.getElementById("type-field");
+const traversalSelect = document.getElementById("graph-traversal");
+const traversalField = document.getElementById("traversal-field");
 const primaryField = document.getElementById("primary-field");
 const secondaryField = document.getElementById("secondary-field");
+const inputError = document.getElementById("input-error");
+const operationButtons = Array.from(document.querySelectorAll("[data-operation]"));
+const executeOperationButton = document.getElementById("execute-operation");
+const algorithmName = document.getElementById("algorithm-name");
+const algorithmDetail = document.getElementById("algorithm-detail");
+
+const visualStage = document.getElementById("visual-stage");
+const visual = document.getElementById("structure-visual");
+const animationStatus = document.getElementById("animation-status");
+const comparisonBubble = document.getElementById("comparison-bubble");
+const sizePill = document.getElementById("size-pill");
+const stepBackButton = document.getElementById("step-back");
+const stepForwardButton = document.getElementById("step-forward");
+const replayAnimationButton = document.getElementById("replay-animation");
+const randomizeButton = document.getElementById("randomize");
+const resetButton = document.getElementById("reset");
+const animationSpeed = document.getElementById("animation-speed");
+
 const resultBanner = document.getElementById("result-banner");
-const resultIcon = document.getElementById("result-icon");
 const resultState = document.getElementById("result-state");
 const resultTitle = document.getElementById("result-title");
 const resultDetail = document.getElementById("result-detail");
 const resultSteps = document.getElementById("result-steps");
 const resultValue = document.getElementById("result-value");
-const comparisonBubble = document.getElementById("comparison-bubble");
-const algorithmName = document.getElementById("algorithm-name");
-const algorithmDetail = document.getElementById("algorithm-detail");
-const traversalSelect = document.getElementById("graph-traversal");
-const traversalField = document.getElementById("traversal-field");
-const typeField = document.getElementById("type-field");
+const resultGrowth = document.getElementById("result-growth");
+const stepList = document.getElementById("step-list");
 
-let animationRun = 0;
-let lastAnimationTargets = [];
-let lastOutcome = null;
+const selectedCard = document.getElementById("selected-card");
+const selectedLabel = document.getElementById("selected-label");
+const selectedFields = document.getElementById("selected-fields");
+const editValueLabel = document.getElementById("edit-value-label");
+const editValueInput = document.getElementById("edit-value-input");
+const editSecondaryField = document.getElementById("edit-secondary-field");
+const editSecondaryInput = document.getElementById("edit-secondary-input");
+const editError = document.getElementById("edit-error");
+const updateSelectedButton = document.getElementById("update-selected");
+const clearSelectedButton = document.getElementById("clear-selected");
 
-
+const structureName = document.getElementById("structure-name");
+const structureSummary = document.getElementById("structure-summary");
+const bestFor = document.getElementById("best-for");
+const watchOut = document.getElementById("watch-out");
+const memoryNote = document.getElementById("memory-note");
+const complexityList = document.getElementById("complexity-list");
+const comparisonTitle = document.getElementById("comparison-title");
+const comparisonList = document.getElementById("comparison-list");
+const modelView = document.getElementById("model-view");
+const commandPreview = document.getElementById("command-preview");
+const operationPlan = document.getElementById("operation-plan");
+const traceList = document.getElementById("trace-list");
+const lastOperation = document.getElementById("last-operation");
+const lastTouched = document.getElementById("last-touched");
+const lastMeasured = document.getElementById("last-measured");
+const lastGrowth = document.getElementById("last-growth");
+const operationBar = document.getElementById("operation-bar");
 
 const DSU_PRESETS = {
     redundant: {
@@ -94,277 +112,351 @@ const DSU_PRESETS = {
     }
 };
 
+/* tabs: the short names on the buttons, in the order add, search, remove, special.
+   operations: name, cost at best, on average, at worst, and why. */
 const STRUCTURES = {
     array: {
         name: "Array",
         kind: "array",
-        summary: "Contiguous indexed storage with fast random access.",
-        best: "Index-heavy reads, compact memory, cache-friendly scans.",
-        caution: "Insertion or deletion near the front shifts many elements.",
-        memory: "O(n) contiguous slots.",
+        summary: "A row of numbered slots, side by side in memory.",
+        best: "Reading by position, and going through all items in order.",
+        caution: "Adding or removing near the front moves every item behind it.",
+        memory: "O(n): one slot for each item, with nothing in between.",
         initial: ["12", "7", "19", "3", "15", "8"],
         findValue: "15",
         sampleValues: ["4", "11", "20", "6", "17"],
         secondaryLabel: "Index",
-        specialLabel: "Access",
+        secondValue: "2",
+        tabs: ["Append", "Search", "Remove", "Access"],
         operations: {
-            add: ["Append", "O(1)", "O(1)", "O(n)", "Dynamic arrays occasionally resize."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Best case finds the first element."],
-            remove: ["Remove", "O(1)", "O(n)", "O(n)", "Deleting by value may scan, then shift."],
-            special: ["Access", "O(1)", "O(1)", "O(1)", "Direct address calculation by index."]
+            add: ["Append", "O(1)", "O(1)", "O(n)", "A full array has to be copied to a bigger place now and then."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "At best the first slot holds the value."],
+            remove: ["Remove", "O(1)", "O(n)", "O(n)", "Finding the value takes a scan, and then the items behind it move."],
+            special: ["Access", "O(1)", "O(1)", "O(1)", "The place of a slot is worked out from its index."]
         }
     },
     linkedList: {
         name: "Linked List",
         kind: "list",
-        summary: "Nodes connected by pointers, optimized for local insertion.",
-        best: "Frequent insertions when you already have the node reference.",
-        caution: "Search and random access require pointer chasing.",
-        memory: "O(n) nodes plus pointer overhead.",
+        summary: "Nodes that each point to the next one.",
+        best: "Many insertions and removals at a place you already hold.",
+        caution: "There is no way to jump into the middle: every search starts at the head.",
+        memory: "O(n), plus one pointer for each node.",
         initial: ["8", "13", "21", "34", "55"],
         findValue: "34",
         sampleValues: ["5", "89", "2", "144"],
         secondaryLabel: "After",
-        specialLabel: "Head",
+        tabs: ["Append", "Search", "Remove", "Read head"],
         operations: {
-            add: ["Append", "O(1)", "O(1)", "O(1)", "With a tail pointer, append is constant."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Traversal starts at the head."],
-            remove: ["Remove", "O(1)", "O(n)", "O(n)", "Removal is cheap after the previous node is known."],
-            special: ["Read head", "O(1)", "O(1)", "O(1)", "The head pointer gives immediate access."]
+            add: ["Append", "O(1)", "O(1)", "O(1)", "The list keeps a pointer to its last node."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "The search starts at the head and follows the pointers."],
+            remove: ["Remove", "O(1)", "O(n)", "O(n)", "Finding the node takes time. Taking it out changes one pointer."],
+            special: ["Read head", "O(1)", "O(1)", "O(1)", "The head pointer leads straight to the first node."]
         }
     },
     stack: {
         name: "Stack",
         kind: "stack",
-        summary: "Last-in, first-out access for nested work.",
-        best: "Undo history, recursion frames, parsing, backtracking.",
-        caution: "Only the top item is meant to be accessed directly.",
-        memory: "O(n) items.",
+        summary: "Last in, first out: only the top can be reached.",
+        best: "Undo, function calls, brackets that must match, going back a step.",
+        caution: "Only the top item can be reached directly.",
+        memory: "O(n): one place for each item.",
         initial: ["main", "parse", "eval", "return"],
         findValue: "parse",
         sampleValues: ["call", "save", "undo", "frame"],
         secondaryLabel: "Unused",
-        specialLabel: "Peek",
+        tabs: ["Push", "Search", "Pop", "Peek"],
         operations: {
-            add: ["Push", "O(1)", "O(1)", "O(1)", "Add to the top."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Stacks are not built for lookup."],
-            remove: ["Pop", "O(1)", "O(1)", "O(1)", "Remove from the top."],
-            special: ["Peek", "O(1)", "O(1)", "O(1)", "Read the top without removing it."]
+            add: ["Push", "O(1)", "O(1)", "O(1)", "The new item goes on top."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "A stack is not made for looking things up."],
+            remove: ["Pop", "O(1)", "O(1)", "O(1)", "The top item comes off."],
+            special: ["Peek", "O(1)", "O(1)", "O(1)", "The top is read and stays where it is."]
         }
     },
     queue: {
         name: "Queue",
         kind: "queue",
-        summary: "First-in, first-out access for ordered work.",
-        best: "Schedulers, buffers, breadth-first search frontiers.",
-        caution: "Searching inside the queue defeats the main abstraction.",
-        memory: "O(n) items.",
+        summary: "First in, first out, like people waiting in line.",
+        best: "Work that is done in the order it arrives, and breadth-first search.",
+        caution: "Items in the middle can only be found by looking at all before them.",
+        memory: "O(n): one place for each item.",
         initial: ["A", "B", "C", "D", "E"],
         findValue: "D",
         sampleValues: ["F", "G", "H", "I"],
         secondaryLabel: "Unused",
-        specialLabel: "Peek",
+        tabs: ["Enqueue", "Search", "Dequeue", "Peek"],
         operations: {
-            add: ["Enqueue", "O(1)", "O(1)", "O(1)", "Add at the back."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Best case finds the front item."],
-            remove: ["Dequeue", "O(1)", "O(1)", "O(1)", "Remove from the front."],
-            special: ["Peek", "O(1)", "O(1)", "O(1)", "Read the front item."]
+            add: ["Enqueue", "O(1)", "O(1)", "O(1)", "The new item goes to the back."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "At best the front item is the one."],
+            remove: ["Dequeue", "O(1)", "O(1)", "O(1)", "The front item leaves."],
+            special: ["Peek", "O(1)", "O(1)", "O(1)", "The front is read and stays where it is."]
         }
     },
     deque: {
         name: "Deque",
         kind: "deque",
-        summary: "Double-ended queue with fast operations at both ends.",
-        best: "Sliding windows, work stealing, monotonic queues.",
-        caution: "Middle lookup is still linear.",
-        memory: "O(n) items.",
+        summary: "A queue that is open at both ends.",
+        best: "Sliding windows, and work that is taken from both ends.",
+        caution: "Finding an item in the middle still takes a scan.",
+        memory: "O(n): one place for each item.",
         initial: ["4", "9", "16", "25", "36"],
         findValue: "25",
         sampleValues: ["49", "64", "81", "100"],
-        secondaryLabel: "End (front / back)",
-        specialLabel: "Pop front",
+        secondaryLabel: "End: front or back",
+        tabs: ["Push", "Search", "Remove", "Pop front"],
         operations: {
-            add: ["Push", "O(1)", "O(1)", "O(1)", "Type front or back to pick the end; both are constant time."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Lookup is a scan unless indexed separately."],
-            remove: ["Remove value", "O(1)", "O(n)", "O(n)", "Removing a middle value requires search."],
-            special: ["Pop front", "O(1)", "O(1)", "O(1)", "Remove from the opposite end."]
+            add: ["Push", "O(1)", "O(1)", "O(1)", "Type front or back to pick the end. Both take one step."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "The search goes from the front to the back."],
+            remove: ["Remove value", "O(1)", "O(n)", "O(n)", "A value in the middle has to be found first."],
+            special: ["Pop front", "O(1)", "O(1)", "O(1)", "The front item leaves."]
         }
     },
     hashTable: {
         name: "Hash Table",
         kind: "buckets",
-        summary: "Keys are hashed into buckets for fast lookup.",
-        best: "Dictionaries, indexes, caches, membership tests.",
-        caution: "Bad hashing or high load causes collisions.",
-        memory: "O(n + m) for entries and buckets.",
+        summary: "A formula turns each value into the number of its bucket.",
+        best: "Finding an item by its exact value, whatever the size.",
+        caution: "Two values can land in the same bucket. Full tables get slow.",
+        memory: "O(n + m) for n entries and m buckets.",
         initial: ["red", "blue", "green", "gold", "cyan"],
         findValue: "gold",
         sampleValues: ["violet", "black", "white", "lime"],
         secondaryLabel: "Value",
-        specialLabel: "Analyze load",
+        tabs: ["Insert", "Look up", "Delete", "Load"],
         operations: {
-            add: ["Insert", "O(1)", "O(1)", "O(n)", "Worst case is many collisions."],
-            search: ["Lookup", "O(1)", "O(1)", "O(n)", "Hash then scan one bucket."],
-            remove: ["Delete", "O(1)", "O(1)", "O(n)", "Same path as lookup."],
-            special: ["Analyze load", "O(n)", "O(n)", "O(n)", "Count entries and report the current load factor."]
+            add: ["Insert", "O(1)", "O(1)", "O(n)", "At worst every value is in the same bucket."],
+            search: ["Lookup", "O(1)", "O(1)", "O(n)", "Work out the bucket, then look only there."],
+            remove: ["Delete", "O(1)", "O(1)", "O(n)", "The same way as a lookup."],
+            special: ["Load check", "O(n)", "O(n)", "O(n)", "Every entry is counted once."]
         }
     },
     set: {
         name: "Set",
         kind: "buckets",
-        summary: "Unique values with fast membership tests.",
-        best: "Deduplication, visited flags, membership filters.",
-        caution: "Order is not the main contract in hash-based sets.",
-        memory: "O(n) values plus hash table overhead.",
+        summary: "Each value at most once, with a quick answer to: is it in there?",
+        best: "Removing doubles, and remembering what was seen before.",
+        caution: "The values have no order you can rely on.",
+        memory: "O(n), plus the buckets.",
         initial: ["dog", "cat", "owl", "fox", "bee"],
         findValue: "fox",
         sampleValues: ["ant", "eel", "yak", "cow"],
         secondaryLabel: "Unused",
-        specialLabel: "Toggle",
+        tabs: ["Add", "Has", "Delete", "Toggle"],
         operations: {
-            add: ["Add", "O(1)", "O(1)", "O(n)", "Insert only if absent."],
-            search: ["Has", "O(1)", "O(1)", "O(n)", "Membership is the primary operation."],
-            remove: ["Delete", "O(1)", "O(1)", "O(n)", "Remove if present."],
-            special: ["Toggle", "O(1)", "O(1)", "O(n)", "Delete if present, otherwise add."]
+            add: ["Add", "O(1)", "O(1)", "O(n)", "A value that is already there is not stored again."],
+            search: ["Check", "O(1)", "O(1)", "O(n)", "This is what a set is made for."],
+            remove: ["Delete", "O(1)", "O(1)", "O(n)", "The value goes if it is there."],
+            special: ["Toggle", "O(1)", "O(1)", "O(n)", "Delete the value if it is there, add it if not."]
         }
     },
     map: {
         name: "Map",
         kind: "buckets",
-        summary: "Key-value lookup with fast updates by key.",
-        best: "Associative arrays, memoization, object indexes.",
-        caution: "Keys must be stable and hash/equality behavior matters.",
-        memory: "O(n) key-value entries plus buckets.",
-        initial: [{
-            key: "id",
-            value: "42"
-        }, {
-            key: "name",
-            value: "Ada"
-        }, {
-            key: "role",
-            value: "admin"
-        }],
+        summary: "Pairs of key and value, found by the key.",
+        best: "Looking up something by name, and remembering results.",
+        caution: "A key must not change after it was stored.",
+        memory: "O(n) pairs, plus the buckets.",
+        initial: [{ key: "id", value: "42" }, { key: "name", value: "Ada" }, { key: "role", value: "admin" }],
         findValue: "name",
         sampleValues: ["team", "lang", "score", "city"],
+        specialValue: "name",
         secondaryLabel: "Value",
-        specialLabel: "Get",
+        secondValue: "blue",
+        tabs: ["Set", "Has key", "Delete", "Get"],
         operations: {
-            add: ["Set", "O(1)", "O(1)", "O(n)", "Add or update a key."],
-            search: ["Has key", "O(1)", "O(1)", "O(n)", "Check key membership."],
-            remove: ["Delete", "O(1)", "O(1)", "O(n)", "Delete by key."],
-            special: ["Get", "O(1)", "O(1)", "O(n)", "Return the value for a key."]
+            add: ["Set", "O(1)", "O(1)", "O(n)", "Stores a new key, or changes the value of a known one."],
+            search: ["Key check", "O(1)", "O(1)", "O(n)", "Checks whether the key is there."],
+            remove: ["Delete", "O(1)", "O(1)", "O(n)", "Removes the key and its value."],
+            special: ["Get", "O(1)", "O(1)", "O(n)", "Returns the value of a key."]
         }
     },
     bst: {
         name: "Binary Search Tree",
         kind: "tree",
-        summary: "Ordered binary tree with smaller values left and larger values right.",
-        best: "Ordered data, range queries, sorted traversal.",
-        caution: "Unbalanced trees degrade to linked-list behavior.",
-        memory: "O(n) nodes plus child pointers.",
+        summary: "Smaller keys are on the left of a node, bigger ones on the right.",
+        best: "Data that stays in order, and questions such as: all keys from 20 to 40.",
+        caution: "Keys that arrive already in order make one long chain, as slow as a list.",
+        memory: "O(n) nodes with two pointers each.",
         initial: ["50", "30", "70", "20", "40", "60", "80"],
         findValue: "60",
         sampleValues: ["10", "35", "65", "90"],
         secondaryLabel: "Unused",
-        specialLabel: "In-order",
+        tabs: ["Insert", "Search", "Delete", "In order"],
         operations: {
-            add: ["Insert", "O(1)", "O(log n)", "O(n)", "Balanced shape keeps paths short."],
-            search: ["Search", "O(1)", "O(log n)", "O(n)", "Compare and discard half the tree each level."],
-            remove: ["Delete", "O(1)", "O(log n)", "O(n)", "Deletion may replace with successor."],
-            special: ["Traverse", "O(n)", "O(n)", "O(n)", "In-order traversal emits sorted values."]
+            add: ["Insert", "O(1)", "O(log n)", "O(n)", "Paths stay short while the tree is balanced."],
+            search: ["Search", "O(1)", "O(log n)", "O(n)", "Each comparison rules out one whole side."],
+            remove: ["Delete", "O(1)", "O(log n)", "O(n)", "A node with two children is replaced by the next bigger key."],
+            special: ["Traverse", "O(n)", "O(n)", "O(n)", "Every node is visited once, in order."]
         }
     },
     heap: {
         name: "Heap",
         kind: "heap",
-        summary: "Complete tree where the minimum stays at the root.",
-        best: "Priority queues, scheduling, top-k problems.",
-        caution: "Search for arbitrary values is linear.",
-        memory: "O(n) array-backed tree.",
+        summary: "A tree in which every parent is smaller than its children.",
+        best: "Always taking the smallest item next, such as the most urgent task.",
+        caution: "Only the smallest item is quick to find.",
+        memory: "O(n): the tree is stored in one array.",
         initial: ["3", "7", "5", "12", "10", "18", "9", "20"],
         findValue: "10",
         sampleValues: ["1", "6", "14", "2"],
         secondaryLabel: "Unused",
-        specialLabel: "Extract min",
+        tabs: ["Insert", "Search", "Remove", "Extract min"],
         operations: {
-            add: ["Insert", "O(1)", "O(log n)", "O(log n)", "Bubble up to restore heap order."],
-            search: ["Search", "O(1)", "O(n)", "O(n)", "Heap order does not support binary search."],
-            remove: ["Remove value", "O(1)", "O(n)", "O(n)", "Find the value, swap, then heapify."],
-            special: ["Extract min", "O(1)", "O(log n)", "O(log n)", "Remove root and sink replacement."]
+            add: ["Insert", "O(1)", "O(log n)", "O(log n)", "The new item swaps upwards until its parent is smaller."],
+            search: ["Search", "O(1)", "O(n)", "O(n)", "The order does not tell on which side a value is."],
+            remove: ["Remove value", "O(1)", "O(n)", "O(n)", "The value has to be found first. The repair is short."],
+            special: ["Extract min", "O(1)", "O(log n)", "O(log n)", "The last item moves to the root and swaps downwards."]
         }
     },
     graph: {
         name: "Graph",
         kind: "graph",
-        summary: "Vertices connected by edges for relationship-heavy data.",
-        best: "Networks, dependencies, routes, recommendations.",
-        caution: "Traversal cost depends on both vertices and edges.",
-        memory: "O(V + E) with adjacency lists.",
+        summary: "Vertices, and edges that connect them.",
+        best: "Networks, routes, and everything where the connections matter.",
+        caution: "A search has to look at vertices and at edges.",
+        memory: "O(V + E): a list of neighbours for each vertex.",
         initial: {
             nodes: ["A", "B", "C", "D", "E", "F"],
-            edges: [
-                ["A", "B"],
-                ["A", "C"],
-                ["B", "D"],
-                ["C", "E"],
-                ["D", "F"]
-            ]
+            edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "E"], ["D", "F"]]
         },
         findValue: "F",
         sampleValues: ["G", "H", "I", "J"],
+        specialValue: "E",
+        secondValue: "F",
         secondaryLabel: "Connect to",
-        specialLabel: "Add edge",
+        tabs: ["Add vertex", "Search", "Remove", "Add edge"],
         operations: {
-            add: ["Add vertex", "O(1)", "O(1)", "O(1)", "Create an adjacency-list entry."],
-            search: ["BFS search", "O(1)", "O(V + E)", "O(V + E)", "Visit reachable vertices level by level."],
-            remove: ["Remove vertex", "O(V)", "O(V + E)", "O(V + E)", "Delete incident edges too."],
-            special: ["Add edge", "O(1)", "O(1)", "O(1)", "Append neighbor references."]
+            add: ["Add vertex", "O(1)", "O(1)", "O(1)", "A new vertex with an empty list of neighbours."],
+            search: ["BFS search", "O(1)", "O(V + E)", "O(V + E)", "Visits everything one edge away, then two edges away, and so on."],
+            remove: ["Remove vertex", "O(V)", "O(V + E)", "O(V + E)", "Its edges have to go too."],
+            special: ["Add edge", "O(1)", "O(1)", "O(1)", "Each end goes into the list of the other."]
         }
     },
     disjointSet: {
         name: "Disjoint Set",
         kind: "dsu",
-        summary: "Union-Find: each group is a tree of parent pointers, named by its root.",
-        best: "Groups that only merge: connectivity, component counts, the edge that closes a cycle, Kruskal.",
-        caution: "It cannot split a group or return the path between two elements; compare roots, never parents.",
-        memory: "O(n): one parent array and one size array.",
-        initial: dsuPresetState("redundant"),
+        summary: "Also called Union-Find. Each group is a tree of parent pointers, named by its root.",
+        best: "Groups that only ever merge: is there a connection, how many groups are left, which edge closes a cycle.",
+        caution: "It cannot split a group or tell the path between two elements.",
+        memory: "O(n): one array for the parents and one for the sizes.",
+        initial: null,
         sampleValues: ["1", "2", "3", "4", "5"],
         secondaryLabel: "Second element",
-        specialLabel: "Connected",
-        tabLabels: {
-            add: "Union",
-            search: "Find",
-            remove: "Make set"
-        },
+        secondValue: "3",
+        tabs: ["Union", "Find", "Make set", "Connected"],
         operations: {
-            add: ["Union", "O(1)", "~O(1)", "O(log n)", "Find both roots, hang the smaller tree under the larger."],
-            search: ["Find", "O(1)", "~O(1)", "O(log n)", "Walk up to the root, then point the whole path at it."],
+            add: ["Union", "O(1)", "~O(1)", "O(log n)", "Find both roots and hang the smaller tree under the bigger one."],
+            search: ["Find", "O(1)", "~O(1)", "O(log n)", "Walk up to the root, then let the whole path point at it."],
             remove: ["Make set", "O(1)", "O(1)", "O(1)", "A new element is its own parent: one more group."],
-            special: ["Connected", "O(1)", "~O(1)", "O(log n)", "Connected exactly when both finds return the same root."]
+            special: ["Connected", "O(1)", "~O(1)", "O(log n)", "Two elements are connected when both have the same root."]
         }
     },
     trie: {
         name: "Trie",
         kind: "trie",
-        summary: "Prefix tree for strings, one character per edge.",
-        best: "Autocomplete, dictionaries, prefix lookup.",
-        caution: "Can use more memory than hash sets for sparse strings.",
-        memory: "O(total characters).",
+        summary: "A tree of letters. Words with the same start share a path.",
+        best: "Completing words while someone types, and dictionaries.",
+        caution: "Many short, different words need more memory than a set.",
+        memory: "O(all letters): at most one node for each letter.",
         initial: ["car", "cat", "cart", "dog", "dot"],
         findValue: "cart",
         sampleValues: ["care", "door", "can", "dove"],
         secondaryLabel: "Prefix",
-        specialLabel: "Prefix",
+        secondValue: "ca",
+        tabs: ["Insert", "Search", "Delete", "Prefix"],
         operations: {
-            add: ["Insert word", "O(k)", "O(k)", "O(k)", "k is word length."],
-            search: ["Search word", "O(k)", "O(k)", "O(k)", "Follow one edge per character."],
-            remove: ["Delete word", "O(k)", "O(k)", "O(k)", "Unmark and prune unused suffix nodes."],
-            special: ["Prefix search", "O(k)", "O(k + m)", "O(k + m)", "Find prefix then list m completions."]
+            add: ["Insert word", "O(k)", "O(k)", "O(k)", "k is the number of letters in the word."],
+            search: ["Search word", "O(k)", "O(k)", "O(k)", "One step for each letter."],
+            remove: ["Delete word", "O(k)", "O(k)", "O(k)", "Letters that no other word needs go too."],
+            special: ["Prefix search", "O(k)", "O(k + m)", "O(k + m)", "Find the start, then collect the m words below it."]
         }
     }
 };
+
+/* What the operation on the chosen tab does, before it runs. */
+const ALGORITHMS = {
+    array: {
+        add: ["Append to an array", "Write the value into the first free slot behind the last item."],
+        search: ["Linear scan", "Compare from slot 0 on, and stop at the first match."],
+        remove: ["Scan, then close the gap", "Find the value, take it out, and move everything behind it one slot forward."],
+        special: ["Direct access", "Work out the place of the slot from its index, without looking at any other."]
+    },
+    linkedList: {
+        add: ["Append at the tail", "Let the last node point to a new one, and remember the new tail."],
+        search: ["Follow the pointers", "Start at the head and go from node to node until the value or the end is reached."],
+        remove: ["Unlink a node", "Find the node, then let the one before it point to the one behind it."],
+        special: ["Read the head", "The list always knows its first node."]
+    },
+    stack: {
+        add: ["Push", "Put the item on top. Everything below stays where it is."],
+        search: ["Scan from the top", "Compare downwards from the top until the value is found."],
+        remove: ["Pop", "Take the top item off. It is always the one that came last."],
+        special: ["Peek", "Read the top item and leave it there."]
+    },
+    queue: {
+        add: ["Enqueue", "Put the item at the back, behind everything that waits."],
+        search: ["Scan from the front", "Compare from the front to the back until the value is found."],
+        remove: ["Dequeue", "Take the front item. It is always the one that waited longest."],
+        special: ["Peek", "Read the front item and leave it there."]
+    },
+    deque: {
+        add: ["Push at either end", "Type front or back. Both ends take one step."],
+        search: ["Scan from the front", "Compare from the front to the back until the value is found."],
+        remove: ["Scan, then close the gap", "Find the value, take it out, and move the items behind it forward."],
+        special: ["Pop the front", "Take the front item, as a queue does."]
+    },
+    hashTable: {
+        add: ["Hashing with chains", "Work out the bucket from the letters, look through its chain, and add the value at the end."],
+        search: ["Hashing with chains", "Work out the bucket from the letters, then look through that one chain."],
+        remove: ["Hashing with chains", "Work out the bucket, find the value in its chain, and take it out."],
+        special: ["Load factor", "Count the entries and divide by the number of buckets. A full table has long chains."]
+    },
+    set: {
+        add: ["Hashing with chains", "Look in the one bucket where the value belongs, and add it only if it is new."],
+        search: ["Hashing with chains", "Look only in the one bucket where the value belongs."],
+        remove: ["Hashing with chains", "Look in the one bucket where the value belongs, and take it out."],
+        special: ["Toggle", "Delete the value if it is there, add it if it is not."]
+    },
+    map: {
+        add: ["Set a key", "Work out the bucket from the key. Change its value if the key is known, add the pair if not."],
+        search: ["Look for a key", "Work out the bucket from the key, then look through that one chain."],
+        remove: ["Delete a key", "Find the key in its bucket and take out the pair."],
+        special: ["Get a value", "Find the key in its bucket and return the value next to it."]
+    },
+    bst: {
+        add: ["Insert as a leaf", "Go left for smaller and right for bigger keys until there is a free place."],
+        search: ["Binary search in a tree", "Compare at each node: smaller goes left, bigger goes right. The other side is skipped."],
+        remove: ["Delete with a successor", "Find the key. If it has two children, the next bigger key takes its place."],
+        special: ["In-order traversal", "Visit the left part, then the node, then the right part. The keys come out in order."]
+    },
+    heap: {
+        add: ["Insert and move up", "Add the item at the end, then swap it with its parent while it is smaller."],
+        search: ["Linear scan", "Only parents and children are in order, so every item may have to be compared."],
+        remove: ["Remove and repair", "Put the last item in the gap, then move it up or down until the order is right."],
+        special: ["Take the smallest", "Take the root, put the last item there, and swap it down with its smaller child."]
+    },
+    graph: {
+        add: ["Add a vertex", "Create a vertex with an empty list of neighbours."],
+        search: ["Breadth-first search (BFS)", "Visit the neighbours of the start first, then their neighbours. A queue keeps the order."],
+        remove: ["Remove a vertex", "Take the vertex out, and take it out of every list of neighbours."],
+        special: ["Add an edge", "Write each end into the other one's list of neighbours, unless it is there already."]
+    },
+    disjointSet: {
+        add: ["Union by size", "Find both roots and hang the smaller tree under the bigger one. The same root means already connected."],
+        search: ["Find with path compression", "Follow the parents up to the root, then let every node on the path point straight at it."],
+        remove: ["Make set", "Add an element that is its own parent, with size 1."],
+        special: ["Compare the roots", "Two elements are in the same group when find gives the same root for both."]
+    },
+    trie: {
+        add: ["Insert letter by letter", "Follow the letters that are there, add nodes for the rest, and mark the end of the word."],
+        search: ["Follow the letters", "One step for each letter. No other branch is looked at."],
+        remove: ["Unmark and tidy up", "Remove the mark at the last letter, and every node that no other word needs."],
+        special: ["Prefix search", "Follow the letters of the prefix, then collect every word below."]
+    }
+};
+const DEPTH_FIRST = ["Depth-first search (DFS)", "Follow one path as deep as it goes, then step back to the last fork. A stack keeps the way back."];
+const GRAPH_DFS_SEARCH = ["DFS search", "O(1)", "O(V + E)", "O(V + E)", "Follows one path to its end before it tries the next."];
+const OPERATIONS = ["add", "search", "remove", "special"];
 
 let currentKey = "array";
 let state = cloneInitial(STRUCTURES[currentKey].initial);
@@ -373,150 +465,44 @@ let highlight = {};
 let trace = [];
 let sampleCursor = 0;
 let selectedRef = null;
-let lastMetrics = {
-    label: "Load",
-    touched: 0,
-    measured: 0,
-    growth: "O(1)",
-    plan: ["Choose a structure and run an operation."]
-};
+let invalid = null;
+let lastMetrics = { label: "Load", touched: 0, measured: 0, growth: "O(1)", plan: [] };
+
+/* The operation on show. "reached" is the furthest step seen so far: later ones stay blank in the list. */
+let run = null;
+let stepIndex = 0;
+let playing = false;
+let playTimer = 0;
 
 function cloneInitial(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
 function normalizeValue(value) {
-    return String(value || "").trim();
+    return String(value ?? "").trim();
 }
 
-function inferType(value) {
-    if (value === null) return "null";
-    if (typeof value === "object") return "entry";
-    const text = String(value).trim();
-    if (!text) return "empty";
-    if (text === "true" || text === "false") return "boolean";
-    if (!Number.isNaN(Number(text)) && text !== "") return "number";
-    if ((text.startsWith("{") && text.endsWith("}")) || (text.startsWith("[") && text.endsWith("]"))) {
-        try {
-            JSON.parse(text);
-            return "json";
-        } catch (error) {
-            return "string";
-        }
-    }
-    return "string";
+function escapeHTML(value) {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
-function typedInputValue(rawValue) {
-    const value = normalizeValue(rawValue);
-    const type = valueTypeSelect.value;
-    if (type === "number") {
-        const number = Number(value);
-        return Number.isFinite(number) ? String(number) : "0";
-    }
-    if (type === "boolean") {
-        return /^(true|1|yes|y)$/i.test(value) ? "true" : "false";
-    }
-    if (type === "json") {
-        try {
-            return JSON.stringify(JSON.parse(value));
-        } catch (error) {
-            return "{}";
-        }
-    }
-    return value;
-}
-
-function typedOptionalValue(rawValue) {
-    if (!normalizeValue(rawValue)) return "";
-    return typedInputValue(rawValue);
-}
-
-function getPrimaryValue() {
-    const value = normalizeValue(valueInput.value) || nextSample();
-    return typedInputValue(value);
-}
-
-function getSecondaryValue() {
-    return normalizeValue(secondaryInput.value);
-}
-
-function nextSample() {
-    const config = STRUCTURES[currentKey];
-    const value = config.sampleValues[sampleCursor % config.sampleValues.length];
-    sampleCursor += 1;
-    valueInput.value = value;
-    return value;
-}
-
-function rawHash(value) {
-    const text = String(value);
-    let hash = 0;
-    for (let i = 0; i < text.length; i += 1) {
-        hash = (hash * 31 + text.charCodeAt(i)) % 9973;
-    }
-    return hash;
-}
-
-function hashValue(value, bucketCount) {
-    return rawHash(value) % bucketCount;
-}
-
-function bucketCountFor(key) {
-    return key === "hashTable" ? 7 : 6;
-}
-
-function hashExplanation(value, bucketCount) {
-    const hash = rawHash(value);
-    return `h("${value}") = ${hash}, ${hash} mod ${bucketCount} = ${hash % bucketCount}`;
-}
-
-function asEntryLabel(entry) {
-    if (typeof entry === "object") {
-        return `${entry.key}:${entry.value}`;
-    }
-    return String(entry);
-}
-
-function entryKey(entry) {
-    return typeof entry === "object" ? String(entry.key) : String(entry);
-}
-
-function numericValue(value) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : String(value).charCodeAt(0);
-}
-
-function isNumeric(value) {
-    const text = String(value).trim();
-    return text !== "" && Number.isFinite(Number(text));
-}
-
-
-
-
-function compareValues(a, b) {
-    if (isNumeric(a) && isNumeric(b)) {
-        const difference = Number(a) - Number(b);
-        return difference < 0 ? -1 : difference > 0 ? 1 : 0;
-    }
-    if (isNumeric(a) !== isNumeric(b)) return isNumeric(a) ? -1 : 1;
-    const left = String(a);
-    const right = String(b);
-    return left < right ? -1 : left > right ? 1 : 0;
+function reducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function addTrace(message) {
+    if (trace[0] === message) return;
     trace.unshift(message);
     trace = trace.slice(0, 8);
 }
 
-
-
-const GRAPH_DFS_SEARCH = ["DFS search", "O(1)", "O(V + E)", "O(V + E)", "Go deep through unvisited neighbors, backtrack at dead ends."];
-
 function graphTraversal() {
-    return traversalSelect && traversalSelect.value === "dfs" ? "dfs" : "bfs";
+    return traversalSelect.value === "dfs" ? "dfs" : "bfs";
 }
 
 function operationConfig(operation) {
@@ -524,107 +510,365 @@ function operationConfig(operation) {
     return STRUCTURES[currentKey].operations[operation] || STRUCTURES[currentKey].operations.add;
 }
 
+function algorithmFor(key, operation) {
+    const [name, detail] = key === "graph" && operation === "search" && graphTraversal() === "dfs" ? DEPTH_FIRST : ALGORITHMS[key][operation];
+    return { name, detail };
+}
+
 function structureSize() {
-    const config = STRUCTURES[currentKey];
-    if (config.kind === "dsu") return state.elements.length;
-    return config.kind === "graph" ? state.nodes.length : state.length;
+    const kind = STRUCTURES[currentKey].kind;
+    if (kind === "dsu") return state.elements.length;
+    return kind === "graph" ? state.nodes.length : state.length;
 }
 
-function measuredTouched(detail) {
-    return detail.touched !== undefined ? detail.touched : structureSize();
+/* Which inputs an operation reads. Only those are on show. */
+function fieldsFor(key, operation) {
+    const kind = STRUCTURES[key].kind;
+    if (kind === "dsu") return { primary: operation === "remove" ? "optional" : "required", secondary: ["add", "special"].includes(operation) ? "required" : null };
+    if (key === "graph") return { primary: operation === "search" ? "optional" : "required", secondary: operation === "special" ? "required" : null };
+    if (["array", "trie"].includes(key) && operation === "special") return { primary: null, secondary: "required" };
+    if (["stack", "queue"].includes(key) && operation === "remove") return { primary: null, secondary: null };
+    if (["linkedList", "stack", "queue", "deque", "hashTable", "bst", "heap"].includes(key) && operation === "special") return { primary: null, secondary: null };
+    if (key === "map" && operation === "add") return { primary: "required", secondary: "required" };
+    return { primary: "required", secondary: key === "deque" && operation === "add" ? "optional" : null };
 }
 
-function planForOperation(operation, primary, secondary) {
-    const config = STRUCTURES[currentKey];
-    const opName = operationConfig(operation)[0];
-    if (config.kind === "dsu") {
-        if (operation === "add") return [`find(${primary}) and find(${secondary}) walk up to their roots.`, "Same root: union returns False, the edge closes a cycle.", "Otherwise hang the smaller root under the larger and add the sizes."];
-        if (operation === "search") return [`Walk parent pointers from ${primary} up to the root.`, "On the way back, point every node on the path at the root.", "Return the root."];
-        if (operation === "special") return [`find(${primary}) and find(${secondary}).`, "Compare the two roots.", "The same root means connected."];
-        return ["Append the new element.", "parent[x] = x and size[x] = 1.", "One more component."];
-    }
-    if (config.kind === "graph") {
-        if (operation === "search" && graphTraversal() === "dfs") return [`Push ${state.nodes[0] || "the first vertex"} on the stack and mark it visited.`, `Follow the first unvisited neighbor; backtrack at dead ends until ${primary} is reached.`, "A visited neighbor that is not the parent closes a cycle."];
-        if (operation === "search") return [`Start BFS at ${state.nodes[0] || "the first vertex"}.`, `Expand the FIFO frontier until ${primary} is reached.`, "Stop immediately when the target is found."];
-        if (operation === "special") return [`Ensure vertices ${primary} and ${secondary} exist.`, "Check whether the edge already exists.", "Store neighbor references."];
-        if (operation === "remove") return [`Find vertex ${primary}.`, "Delete it from the vertex list.", "Remove all incident edges."];
-    }
-    if (config.kind === "trie") {
-        return [`Read one character at a time from ${primary}.`, "Follow or create one edge per character.", operation === "remove" ? "Unmark terminal and prune unused nodes." : "Stop at the terminal or prefix node."];
-    }
-    if (config.kind === "buckets" || currentKey === "map") {
-        return [`Hash ${primary} to choose a bucket.`, "Scan only the collision chain in that bucket.", `${opName} the matching entry if needed.`];
-    }
-    if (config.kind === "tree") {
-        return [`Compare ${primary} with the current node.`, "Move left or right according to ordering.", `${opName} when the target position is reached.`];
-    }
-    if (config.kind === "heap") {
-        return operation === "special" ? ["Remove the root.", "Move the last item to the root.", "Sink it until heap order is restored."] : [`Locate ${primary}.`, `${opName} the heap array.`, "Bubble or heapify to restore heap order."];
-    }
-    if (currentKey === "array" && operation === "special") return [`Compute address for index ${secondary || primary}.`, "Read the slot directly.", "No scan is needed."];
-    if (currentKey === "deque" && operation === "add") return [`Read the requested end: ${dequeEnd(secondaryInput.value)}.`, `Move that end pointer one slot outward.`, `Write ${primary} into the freed slot.`];
-    if (currentKey === "stack" && operation === "search") return ["Start at the top of the stack.", `Compare downward until ${primary} appears.`, "Report how far below the top it sat."];
-    if (currentKey === "linkedList") return ["Start at head.", "Follow next pointers in order.", `${opName} when the target node is reached.`];
-    return [`Use the ${config.name} access rule.`, `${opName} ${primary}.`, "Update the visible model and cost counters."];
+/* A chosen type only counts where a value is typed in that can have one. */
+function readsType(key, operation) {
+    return !["graph", "trie", "disjointSet"].includes(key) && Boolean(fieldsFor(key, operation).primary);
 }
 
-function setMetrics(operation, detail = {}) {
-    const op = operationConfig(operation);
-    lastMetrics = {
-        label: op[0],
-        touched: measuredTouched(detail),
-        measured: detail.measured || 0,
-        growth: op[2],
-        plan: detail.plan || planForOperation(operation, detail.primary || valueInput.value || "value", detail.secondary || secondaryInput.value || "secondary")
-    };
-}
-
-function setHighlight(next) {
-    highlight = next;
-}
+/* ---- the toolbar ---- */
 
 /* A value to start with: a new one to add, and a stored one to find or remove, so the first run shows a hit. */
 function suggestedValue(operation) {
     const config = STRUCTURES[currentKey];
-    return (["search", "remove"].includes(operation) && config.findValue) || config.sampleValues[0] || "";
+    return (["search", "remove"].includes(operation) && config.findValue) || (operation === "special" && config.specialValue) || config.sampleValues[0] || "";
 }
 
 /* Changing the operation swaps the suggestion, but never a value that was typed in. */
 function chooseOperation(operation) {
     const untouched = valueInput.value === suggestedValue(activeOperation || "search");
     if (untouched && STRUCTURES[currentKey].kind !== "dsu") valueInput.value = suggestedValue(operation);
+    clearInputError();
     setOperation(operation);
+    renderComplexity();
+    renderComparison();
+    if (!run && !(dsuFrame && currentKey === "disjointSet")) showAccount();
 }
 
 function setOperation(operation) {
     activeOperation = operation;
-    operationButtons.forEach((button) => {
-        button.classList.toggle("active", button.dataset.operation === operation);
-        button.setAttribute("aria-selected", String(button.dataset.operation === operation));
-    });
+    operationButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.operation === operation)));
     if (operation) updateCommandUI();
 }
 
+function updateStructureUI() {
+    const config = STRUCTURES[currentKey];
+    structureName.textContent = config.name;
+    structureSummary.textContent = config.summary;
+    bestFor.textContent = config.best;
+    watchOut.textContent = config.caution;
+    memoryNote.textContent = config.memory;
+    operationButtons.forEach((button) => {
+        button.querySelector("span").textContent = config.tabs[OPERATIONS.indexOf(button.dataset.operation)];
+    });
+    updateCommandUI();
+    renderComplexity();
+}
+
+function callText(operation) {
+    const fields = fieldsFor(currentKey, operation);
+    const args = [];
+    if (fields.primary) args.push(normalizeValue(valueInput.value));
+    if (fields.secondary) args.push(currentKey === "deque" ? Ops.dequeEnd(secondaryInput.value) : normalizeValue(secondaryInput.value));
+    return `${operationConfig(operation)[0].toLowerCase().replace(/\s+/g, "_")}(${args.filter((item) => item !== "").join(", ")})`;
+}
+
+function updateCommandUI() {
+    const config = STRUCTURES[currentKey];
+    const operation = activeOperation || "search";
+    const op = operationConfig(operation);
+    const fields = fieldsFor(currentKey, operation);
+    const dsu = config.kind === "dsu";
+    const graphSearch = currentKey === "graph" && operation === "search";
+    const subject = config.kind === "graph" ? "Vertex" : currentKey === "map" ? "Key" : config.kind === "trie" ? "Word" : "Value";
+
+    valueLabel.textContent = dsu ? {
+        add: "First element",
+        search: "Element to find",
+        remove: "New element",
+        special: "First element"
+    }[operation] : {
+        add: `${subject} to add`,
+        search: `${subject} to find`,
+        remove: `${subject} to remove`,
+        special: currentKey === "graph" ? "Edge from" : currentKey === "map" ? "Key to read" : `${subject} to toggle`
+    }[operation];
+    if (currentKey === "map" && operation === "add") valueLabel.textContent = "Key";
+    secondaryLabel.textContent = currentKey === "graph" ? "to vertex" : currentKey === "map" ? "Value to store" : currentKey === "trie" ? "Start of a word" : config.secondaryLabel;
+    valueInput.placeholder = graphSearch ? "empty: visit all" : dsu && operation === "remove" ? "empty: next number" : "";
+    secondaryInput.placeholder = currentKey === "deque" ? "back" : "";
+
+    primaryField.hidden = !fields.primary;
+    secondaryField.hidden = !fields.secondary;
+    traversalField.hidden = !graphSearch;
+    typeField.hidden = !readsType(currentKey, operation);
+    executeOperationButton.querySelector("span").textContent = `Run ${op[0].replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase())}`;
+
+    const algorithm = algorithmFor(currentKey, operation);
+    algorithmName.textContent = algorithm.name;
+    algorithmDetail.textContent = algorithm.detail;
+    commandPreview.innerHTML = `<code>${escapeHTML(callText(operation))}</code><span>${escapeHTML(op[4])}</span>`;
+}
+
+/* ---- checking the input ---- */
+
+function clearInputError() {
+    if (!invalid) return;
+    invalid = null;
+    inputError.hidden = true;
+    [primaryField, secondaryField].forEach((field) => field.classList.remove("is-invalid"));
+    [valueInput, secondaryInput].forEach((input) => input.removeAttribute("aria-invalid"));
+    showAccount();
+}
+
+function showInputError(field, input, title, detail) {
+    clearInputError();
+    invalid = { title, detail };
+    field.classList.add("is-invalid");
+    input.setAttribute("aria-invalid", "true");
+    inputError.hidden = false;
+    inputError.textContent = `${title} ${detail}`;
+    showAccount();
+    animationStatus.textContent = "Waiting for input";
+    input.focus();
+    return false;
+}
+
+/* The checked input of an operation, or false after saying what is missing. */
+function readInput(operation) {
+    const fields = fieldsFor(currentKey, operation);
+    const second = normalizeValue(secondaryInput.value);
+    let value = fields.primary ? normalizeValue(valueInput.value) : "";
+
+    if (fields.primary === "required" && !value) {
+        return showInputError(primaryField, valueInput, currentKey === "map" ? "Enter a key first." : currentKey === "trie" ? "Enter a word first." : currentKey === "graph" ? "Enter a vertex first." : "Enter a value first.", "Then run it again.");
+    }
+    if (value && readsType(currentKey, operation)) {
+        const typed = Ops.readTyped(value, valueTypeSelect.value);
+        if (typed.error) return showInputError(primaryField, valueInput, typed.error, "Change it, or set the input type to automatic under More options.");
+        value = typed.value;
+    }
+    if (fields.secondary === "required" && !second) {
+        const [title, detail] = {
+            array: ["Enter an index first.", state.length ? `Use a whole number from 0 to ${state.length - 1}.` : "The array is empty, so there is no slot to read."],
+            map: ["Enter the value to store.", "A map keeps a key and a value together."],
+            graph: ["Enter the second vertex.", "An edge connects two of them."],
+            trie: ["Enter the start of a word.", "One letter is enough."]
+        }[currentKey];
+        return showInputError(secondaryField, secondaryInput, title, detail);
+    }
+    if (currentKey === "array" && operation === "special") {
+        const index = Number(second);
+        if (!Number.isInteger(index) || index < 0 || index >= state.length) {
+            return showInputError(secondaryField, secondaryInput, `Index ${second} is outside the array.`, state.length ? `Use a whole number from 0 to ${state.length - 1}.` : "The array is empty, so there is no slot to read.");
+        }
+    }
+    return { value, second, traversal: graphTraversal() };
+}
+
+/* ---- running an operation ---- */
+
+function setMetrics(operation, detail = {}) {
+    const op = operationConfig(operation);
+    lastMetrics = {
+        label: op[0],
+        touched: detail.touched ?? structureSize(),
+        measured: detail.measured || 0,
+        growth: op[2],
+        plan: detail.plan || planForOperation(operation, detail.primary || valueInput.value || "value", detail.secondary || secondaryInput.value || "second value")
+    };
+}
+
+/* Marks in the drawing without an operation behind them. Whatever ran before is over. */
+function setHighlight(next) {
+    highlight = next || {};
+    run = null;
+}
+
+function performOperation(operation, opening = false) {
+    stopPlaying();
+    clearInputError();
+    const dsu = STRUCTURES[currentKey].kind === "dsu";
+    if (dsu && !dsuValidate(operation)) return;
+    if (!dsu) finishRun();
+    const input = dsu || readInput(operation);
+    if (!input) return;
+    if (activeOperation !== operation) setOperation(operation);
+    if (!opening) showStage();
+    if (dsu) {
+        dsuRunCommand(operation);
+        return;
+    }
+    const started = performance.now();
+    const result = Ops.record(currentKey, state, operation, input);
+    setMetrics(operation, {
+        touched: result.touched,
+        measured: performance.now() - started,
+        primary: input.value,
+        secondary: input.second
+    });
+    run = { operation, label: operationConfig(operation)[0], call: callText(operation), result, reached: 0, logged: false };
+    selectedRef = null;
+    playRun();
+}
+
+/* An unfinished operation still counts: its last step is the state everything goes on from. */
+function finishRun() {
+    if (!run) return;
+    stepIndex = run.result.steps.length - 1;
+    run.reached = stepIndex;
+    state = cloneInitial(run.result.after);
+    highlight = run.result.steps[stepIndex];
+    logRun();
+}
+
+function logRun() {
+    if (run.logged) return;
+    run.logged = true;
+    if (run.result.note) addTrace(run.result.note);
+    addTrace(run.result.trace);
+}
+
+/* ---- playing, back and forward ---- */
+
+function stepDelay(text) {
+    const interval = Number(animationSpeed.value) || 500;
+    return interval * Math.min(2.4, Math.max(0.8, text.length / 32));
+}
+
+function showStep(index) {
+    const steps = run.result.steps;
+    stepIndex = Math.max(0, Math.min(steps.length - 1, index));
+    run.reached = Math.max(run.reached, stepIndex);
+    highlight = steps[stepIndex];
+    state = cloneInitial(highlight.state);
+    if (stepIndex === steps.length - 1) {
+        playing = false;
+        logRun();
+    }
+    render();
+}
+
+function playRun() {
+    window.clearTimeout(playTimer);
+    if (reducedMotion()) {
+        run.reached = run.result.steps.length - 1;
+        showStep(run.reached);
+        return;
+    }
+    playing = true;
+    showStep(0);
+    queueNextStep();
+}
+
+function queueNextStep() {
+    window.clearTimeout(playTimer);
+    if (!playing) return;
+    playTimer = window.setTimeout(() => {
+        showStep(stepIndex + 1);
+        queueNextStep();
+    }, stepDelay(highlight.text));
+}
+
+function stopPlaying() {
+    window.clearTimeout(playTimer);
+    playing = false;
+    dsuStopTimer();
+}
+
+/* Stops the clock and nothing else: the recorders call it before they set up a scene. */
+function cancelAnimation() {
+    stopPlaying();
+    showAccount();
+}
+
+function canStep(direction) {
+    if (currentKey === "disjointSet") return direction < 0 ? dsuPast.length > 0 : dsuMore();
+    if (!run) return false;
+    return direction < 0 ? stepIndex > 0 : stepIndex < run.result.steps.length - 1;
+}
+
+function step(direction) {
+    if (!canStep(direction)) return;
+    stopPlaying();
+    if (currentKey === "disjointSet") {
+        if (direction < 0) dsuBack();
+        else dsuStep();
+    } else showStep(stepIndex + direction);
+}
+
+function goToStep(index) {
+    stopPlaying();
+    if (currentKey !== "disjointSet") {
+        if (run) showStep(index);
+        return;
+    }
+    if (!dsuFrame) return;
+    for (let moves = dsuFrame.total; moves > 0 && dsuFrame.index !== index + 1; moves -= 1) {
+        if (dsuFrame.index > index + 1 ? !dsuBack() : !dsuStep()) break;
+    }
+}
+
+function playOrPause() {
+    if (currentKey === "disjointSet") {
+        if (dsuPlaying) dsuStopTimer();
+        else if (dsuMore()) dsuPlay(dsuLastWasCommand && dsuPending.length > 0);
+        else dsuReplay();
+    } else if (!run) {
+        performOperation(activeOperation || "search");
+        return;
+    } else if (playing) {
+        stopPlaying();
+    } else if (canStep(1)) {
+        playing = true;
+        queueNextStep();
+    } else playRun();
+    showAccount();
+}
+
+/* The first thing to see is the lab at work: a search that changes nothing, or the queued edges of a Disjoint Set. */
+function playOpening() {
+    if (FILMED) return;
+    if (currentKey !== "disjointSet") {
+        performOperation("search", true);
+    } else dsuPlay(false);
+}
+
+/* After Run the drawing has to be in view. It only moves when it is not, and never under the menu bar. */
+function showStage() {
+    // A smooth scroll that is still under way would swallow this one, so it stops first.
+    window.scrollTo({ top: window.scrollY, behavior: "instant" });
+    visualStage.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/* ---- data to work on ---- */
+
 function resetState() {
-    cancelAnimation();
+    stopPlaying();
     const config = STRUCTURES[currentKey];
     state = config.kind === "dsu" ? dsuPresetState(dsuPresetKey) : cloneInitial(config.initial);
-    if (config.kind === "dsu") dsuResetPlayer();
+    dsuResetPlayer();
+    clearInputError();
     trace = [`Loaded ${config.kind === "dsu" ? `${config.name}: ${state.title}` : config.name}.`];
     setHighlight({});
     selectedRef = null;
     setOperation("search");
     sampleCursor = 0;
     valueInput.value = suggestedValue("search");
-    secondaryInput.value = "";
-    lastMetrics = {
-        label: "Load",
-        touched: structureSize(),
-        measured: 0,
-        growth: "O(1)",
-        plan: [`Loaded the default ${config.name} model.`]
-    };
-    showIdleResult();
+    secondaryInput.value = config.secondValue || "";
+    lastMetrics = { label: "Load", touched: structureSize(), measured: 0, growth: "O(1)", plan: [`Loaded the example for ${config.name}.`] };
     updateStructureUI();
     render();
 }
@@ -656,8 +900,6 @@ function distinctRandom(count, make) {
     return Array.from(seen);
 }
 
-
-
 function randomDataset(key) {
     const config = STRUCTURES[key];
     const count = randomInt(5, 8);
@@ -666,8 +908,6 @@ function randomDataset(key) {
         const vertices = Array.from({
             length: randomInt(5, 7)
         }, (unused, index) => String.fromCharCode(65 + index));
-        
-        
         const edges = vertices.slice(1).map((vertex, index) => [vertices[randomInt(0, index)], vertex]);
         for (let extra = randomInt(1, 2); extra > 0; extra -= 1) {
             const a = vertices[randomInt(0, vertices.length - 1)];
@@ -686,1444 +926,199 @@ function randomDataset(key) {
         }));
     }
     if (key === "trie") {
-        
         const stems = shuffled(TRIE_STEMS).slice(0, randomInt(2, 3));
         return distinctRandom(count, () => stems[randomInt(0, stems.length - 1)] + TRIE_TAILS[randomInt(0, TRIE_TAILS.length - 1)]);
     }
-    const numeric = cloneInitial(config.initial).every((value) => isNumeric(value));
+    const numeric = cloneInitial(config.initial).every((value) => Ops.isNumeric(value));
     if (numeric) return distinctRandom(count, () => String(randomInt(1, 99)));
     return shuffled(WORD_POOL).slice(0, count);
 }
 
+/* A search, or a removal, starts with a value that is in there. */
 function randomizeState() {
-    cancelAnimation();
+    stopPlaying();
+    clearInputError();
     const config = STRUCTURES[currentKey];
+    const operation = activeOperation || "search";
     state = randomDataset(currentKey);
-    if (config.kind === "heap") heapifyState();
-    if (config.kind === "dsu") dsuResetPlayer();
-    addTrace(`Randomized ${config.name} with ${structureSize()} ${structureSize() === 1 ? "item" : "items"}.`);
+    if (config.kind === "heap") Ops.heapify(state);
+    dsuResetPlayer();
+    addTrace(`Random data for ${config.name}: ${Ops.plural(structureSize(), "item")}.`);
     setHighlight({});
     selectedRef = null;
     sampleCursor = 0;
-    lastMetrics = {
-        label: "Randomize",
-        touched: structureSize(),
-        measured: 0,
-        growth: "O(n)",
-        plan: [`Generated a fresh ${config.name} dataset.`, "Rebuilt the visual model.", "Refreshed type metadata."]
-    };
-    showIdleResult();
+    lastMetrics = { label: "Random data", touched: structureSize(), measured: 0, growth: "O(n)", plan: [`Made a new example for ${config.name}.`] };
+    if (config.kind !== "dsu" && ["search", "remove"].includes(operation) && normalizeValue(valueInput.value)) {
+        const items = config.kind === "graph" ? state.nodes.slice(1) : state.map(Ops.entryKey);
+        valueInput.value = items[randomInt(0, items.length - 1)];
+        updateCommandUI();
+    }
     render();
 }
 
-function updateStructureUI() {
-    const config = STRUCTURES[currentKey];
-    structureName.textContent = config.name;
-    structureSummary.textContent = config.summary;
-    bestFor.textContent = config.best;
-    watchOut.textContent = config.caution;
-    memoryNote.textContent = config.memory;
-    const specialLabel = specialAction.querySelector("span");
-    if (specialLabel) specialLabel.textContent = config.specialLabel;
-    else specialAction.textContent = config.specialLabel;
-    const defaultTabs = {
-        add: "Add",
-        search: "Search",
-        remove: "Remove"
-    };
-    operationButtons.forEach((button) => {
-        const operation = button.dataset.operation;
-        const label = button.querySelector("span");
-        if (operation === "special" || !label) return;
-        label.textContent = (config.tabLabels && config.tabLabels[operation]) || defaultTabs[operation];
+/* ---- the account: result, numbers and the list of steps ---- */
+
+/* What the panel says right now, whichever structure is on show. */
+function accountNow() {
+    const growth = operationConfig(activeOperation || "search")[2];
+    if (invalid) return { tone: "is-failure", state: "Input required", title: invalid.title, detail: invalid.detail, steps: "0", value: "not run", growth };
+    if (currentKey === "disjointSet") {
+        if (!dsuFrame) return { tone: "is-idle", state: "Ready", title: state.title, detail: dsuIdleCaption(), steps: "-", value: "-", growth };
+        const frame = dsuFrame;
+        const cost = operationConfig(frame.operation)[2];
+        if (!frame.outcome) return { tone: "is-running", state: `Step ${frame.index} of ${frame.total}`, title: frame.opText, detail: "The caption above the drawing says what happens now.", steps: `${frame.index} / ${frame.total}`, value: "...", growth: cost };
+        const { tone, status, title, detail, steps, returned } = frame.outcome;
+        return { tone, state: status, title, detail, steps: String(steps), value: returned, growth: cost };
+    }
+    if (!run) {
+        return { tone: "is-idle", state: "Ready", title: `Press ${executeOperationButton.textContent.trim()}.`, detail: algorithmDetail.textContent, steps: "-", value: "-", growth };
+    }
+    const { result } = run;
+    const cost = operationConfig(run.operation)[2];
+    const last = result.steps.length - 1;
+    if (stepIndex < last) {
+        return { tone: "is-running", state: `Step ${stepIndex + 1} of ${last + 1}`, title: run.call, detail: "The result follows after the last step.", steps: String(highlight.cost), value: "...", growth: cost };
+    }
+    return { tone: result.tone, state: result.status, title: result.title, detail: result.detail, steps: String(result.touched), value: result.returned, growth: cost };
+}
+
+function showAccount() {
+    const account = accountNow();
+    resultBanner.className = `result-banner ${account.tone}`;
+    [[resultState, account.state], [resultTitle, account.title], [resultDetail, account.detail], [resultSteps, account.steps], [resultValue, account.value], [resultGrowth, account.growth]].forEach(([node, text]) => {
+        if (node.textContent !== text) node.textContent = text;
     });
-    editValueInput.disabled = config.kind === "dsu";
-    updateSelectedButton.disabled = config.kind === "dsu";
-    secondaryInput.placeholder = config.secondaryLabel;
-    valueInput.placeholder = config.kind === "map" ? "key" : "value";
-    editSecondaryInput.disabled = currentKey !== "map";
-    editSecondaryInput.placeholder = currentKey === "map" ? "map value" : "only used by maps";
-    updateCommandUI();
-    renderComplexity();
-}
 
-function updateCommandUI() {
-    const config = STRUCTURES[currentKey];
-    const operation = activeOperation || "search";
-    const op = operationConfig(operation);
-    const subject = config.kind === "map" ? "key" : config.kind === "graph" ? "vertex" : config.kind === "trie" ? "word" : "value";
-    const capitalized = subject[0].toUpperCase() + subject.slice(1);
-    const labels = {
-        add: `${capitalized} to add`,
-        search: `${capitalized} to find`,
-        remove: ["stack", "queue"].includes(currentKey) ? "Value (not required)" : `${capitalized} to remove`,
-        special: currentKey === "array" ? "Not used by access" : capitalized
-    };
-    valueLabel.textContent = labels[operation];
-    secondaryLabel.textContent = currentKey === "array" && operation === "special" ? "Index to access" : currentKey === "graph" && operation === "special" ? "Connect to vertex" : currentKey === "map" && operation === "add" ? "Value to store" : currentKey === "trie" && operation === "special" ? "Prefix to find" : config.secondaryLabel;
-    const graphSearch = currentKey === "graph" && operation === "search";
-    if (graphSearch) valueLabel.textContent = "Vertex to find (empty: visit all)";
-    valueInput.placeholder = graphSearch ? "empty = full traversal" : config.kind === "map" ? "key" : "value";
-    if (traversalField) traversalField.hidden = !graphSearch;
-    if (typeField) typeField.hidden = graphSearch;
-    const dsu = config.kind === "dsu";
+    const dsu = currentKey === "disjointSet";
     if (dsu) {
-        valueLabel.textContent = {
-            add: "First element (a)",
-            search: "Element to find",
-            remove: "New element (empty: next number)",
-            special: "First element (a)"
-        }[operation];
-        secondaryLabel.textContent = ["add", "special"].includes(operation) ? "Second element (b)" : "Not used";
-        valueInput.placeholder = operation === "remove" ? "next number" : "element";
-        if (typeField) typeField.hidden = true;
+        animationStatus.textContent = !dsuFrame ? "Ready" : dsuFrame.outcome ? `${operationConfig(dsuFrame.operation)[0]} complete` : `${operationConfig(dsuFrame.operation)[0]}, step ${dsuFrame.index} of ${dsuFrame.total}`;
+    } else {
+        const last = run ? run.result.steps.length - 1 : 0;
+        animationStatus.textContent = !run ? "Ready" : stepIndex < last ? `${run.label}, step ${stepIndex + 1} of ${last + 1}` : `${run.label} complete`;
     }
-    const needsSecondary = (currentKey === "array" && operation === "special") || (currentKey === "graph" && operation === "special") || (currentKey === "map" && operation === "add") || (currentKey === "trie" && operation === "special") || (dsu && ["add", "special"].includes(operation));
-    const optionalSecondary = currentKey === "deque" && operation === "add";
-    secondaryField.classList.toggle("is-required", needsSecondary);
-    /* Only the inputs that this operation reads are on show. */
-    secondaryField.hidden = !needsSecondary && !optionalSecondary;
-    primaryField.hidden = (["stack", "queue"].includes(currentKey) && ["remove", "special"].includes(operation)) || (["array", "deque", "heap", "bst", "hashTable", "trie"].includes(currentKey) && operation === "special");
-    if (typeField && primaryField.hidden) typeField.hidden = true;
-    executeOperationButton.querySelector("span").textContent = `Run ${op[0].replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase())}`;
-    if (resultBanner.classList.contains("is-idle")) showIdleResult();
-    const primary = valueInput.value || (graphSearch || (dsu && operation === "remove") ? "" : dsu ? "a" : "value");
-    const secondary = optionalSecondary ? dequeEnd(secondaryInput.value) : secondaryInput.value || (dsu ? "b" : config.secondaryLabel.toLowerCase());
-    const args = needsSecondary || optionalSecondary ? `${primary}, ${secondary}` : primary;
-    commandPreview.innerHTML = `<code>${escapeHTML(op[0].toLowerCase().replace(/\s+/g, "_"))}(${escapeHTML(args)})</code><span>${escapeHTML(op[4])}</span>`;
-    const algorithm = algorithmFor(currentKey, operation);
-    algorithmName.textContent = algorithm.name;
-    algorithmDetail.textContent = algorithm.detail;
+    comparisonBubble.hidden = dsu || !highlight.text;
+    comparisonBubble.textContent = dsu ? "" : highlight.text || "";
+    comparisonBubble.setAttribute("aria-live", playing ? "off" : "polite");
+    visualStage.classList.toggle("is-playing", playing || dsuPlaying);
+
+    const steps = dsu ? (dsuFrame ? dsuLastRun.frames.map((frame) => frame.caption) : []) : run ? run.result.steps.map((item) => item.text) : [];
+    const current = dsu ? (dsuFrame ? dsuFrame.index - 1 : 0) : stepIndex;
+    showSteps(steps, current, dsu ? (dsuLastRun ? dsuLastRun.reached : 0) : run ? run.reached : 0);
+
+    const running = playing || dsuPlaying;
+    const fresh = !dsu && !run;
+    const caption = running ? "Pause" : canStep(1) || fresh ? "Play" : "Replay";
+    if (replayAnimationButton.textContent !== caption) replayAnimationButton.textContent = caption;
+    stepBackButton.setAttribute("aria-disabled", String(!canStep(-1)));
+    stepForwardButton.setAttribute("aria-disabled", String(!canStep(1)));
 }
 
-function algorithmFor(key, operation) {
-    const config = STRUCTURES[key];
-    if (key === "bst") {
-        const algorithms = {
-            add: ["Ordered leaf insertion", "Compare the key at each node, follow left for smaller or right for larger, then insert at the first empty child."],
-            search: ["Iterative binary-search-tree lookup", "Start at the root and discard one subtree after every comparison: left when smaller, right when larger."],
-            remove: ["Successor-based BST deletion", "Find the key by ordered lookup; for two children, replace it with the smallest key in the right subtree, then delete that successor."],
-            special: ["Recursive in-order traversal", "Visit the left subtree, current node, then right subtree to produce values in sorted order."]
-        };
-        const [name, detail] = algorithms[operation];
-        return {
-            name,
-            detail
-        };
+/* All steps keep their place from the start, so the panel does not grow while they appear one by one. */
+function showSteps(steps, current, reached) {
+    const key = steps.join("\n");
+    if (stepList.dataset.steps !== key) {
+        stepList.dataset.steps = key;
+        stepList.innerHTML = steps.map((text, index) => `<li><button data-step="${index}" type="button">${escapeHTML(text)}</button></li>`).join("");
     }
+    Array.from(stepList.children).forEach((item, index) => {
+        item.classList.toggle("is-current", index === current);
+        item.classList.toggle("is-ahead", index > reached);
+        if (index === current) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+    });
+    const now = stepList.children[current];
+    if (!now) return;
+    const top = now.offsetTop - stepList.offsetTop;
+    if (top < stepList.scrollTop) stepList.scrollTop = Math.max(0, top - 8);
+    else if (top + now.offsetHeight > stepList.scrollTop + stepList.clientHeight) stepList.scrollTop = top + now.offsetHeight - stepList.clientHeight + 8;
+}
+
+/* ---- the reference below the lab ---- */
+
+function planForOperation(operation, primary, secondary) {
+    const config = STRUCTURES[currentKey];
+    const opName = operationConfig(operation)[0];
     if (config.kind === "dsu") {
-        const algorithms = {
-            add: ["Union by size", "Find both roots. If they differ, hang the root of the smaller tree under the root of the larger one and add the sizes; the same root means the two were already connected, so union returns False."],
-            search: ["Recursive find with path compression", "Follow parent pointers up to the root, then on the way back set every node on the path to point straight at the root."],
-            remove: ["Make set", "Append a new element that is its own parent with size 1; the component count goes up by one."],
-            special: ["Root comparison", "Two elements are in the same group exactly when find returns the same root for both."]
-        };
-        const [name, detail] = algorithms[operation];
-        return {
-            name,
-            detail
-        };
+        if (operation === "add") return [`find(${primary}) and find(${secondary}) walk up to their roots.`, "Same root: union returns False, the edge closes a cycle.", "Otherwise hang the smaller root under the bigger one and add the sizes."];
+        if (operation === "search") return [`Walk from ${primary} up to the root.`, "On the way back, point every node on the path at the root.", "Return the root."];
+        if (operation === "special") return [`find(${primary}) and find(${secondary}).`, "Compare the two roots.", "The same root means connected."];
+        return ["Append the new element.", "parent[x] = x and size[x] = 1.", "One more group."];
     }
     if (config.kind === "graph") {
-        if (operation === "search" && graphTraversal() === "dfs") return {
-            name: "Depth-first search (DFS)",
-            detail: "Go as deep as possible through unvisited neighbors in insertion order, backtrack at dead ends, and report a visited neighbor that is not the parent as a cycle."
-        };
-        const algorithms = {
-            add: ["Adjacency-list vertex insertion", "Create a vertex and an empty neighbor list in constant time."],
-            search: ["Breadth-first search (BFS)", "Use a FIFO frontier and visit every reachable vertex level by level until the target is found."],
-            remove: ["Adjacency-list vertex deletion", "Remove the vertex, then scan all adjacency lists to remove incident edges."],
-            special: ["Undirected adjacency-list edge insertion", "Add each endpoint to the other endpoint's neighbor list after checking for a duplicate edge."]
-        };
-        const [name, detail] = algorithms[operation];
-        return {
-            name,
-            detail
-        };
+        const start = state.nodes[0] || "the first vertex";
+        if (operation === "search" && graphTraversal() === "dfs") return [`Put ${start} on the stack and mark it as visited.`, "Go to the first neighbour that is new. Step back where there is none.", "A visited neighbour that is not the parent closes a cycle."];
+        if (operation === "search") return [`Put ${start} into the queue.`, "Take the front vertex, and put its new neighbours at the back.", "Stop when the vertex is found or the queue is empty."];
+        if (operation === "special") return [`Make sure ${primary} and ${secondary} exist.`, "Check whether the edge is there already.", "Write each end into the other one's list."];
+        if (operation === "remove") return [`Find ${primary}.`, "Take it out of the list of vertices.", "Remove all its edges."];
+        return [`Check that ${primary} is new.`, "Add it with an empty list of neighbours."];
     }
-    if (config.kind === "heap") {
-        const algorithms = {
-            add: ["Min-heap bubble-up", "Append at the end, then swap with the parent while the new key is smaller."],
-            search: ["Linear heap scan", "A heap only orders parents against children, so arbitrary-value search checks the backing array sequentially."],
-            remove: ["Swap, then restore heap order", "Replace the removed slot with the last item, then bubble up or sink down as required."],
-            special: ["Extract-min with sink-down", "Remove the root, move the final item to the root, then swap with the smaller child until ordered."]
-        };
-        const [name, detail] = algorithms[operation];
-        return {
-            name,
-            detail
-        };
-    }
-    if (config.kind === "trie") return {
-        name: operation === "special" ? "Prefix walk with depth-first collection" : "Character-by-character trie walk",
-        detail: "Follow one child edge per character; no unrelated branch is inspected."
-    };
-    if (config.kind === "buckets") return operation === "special" && key === "hashTable" ? {
-        name: "Load-factor analysis",
-        detail: "Count stored entries and divide by the seven allocated buckets; no keys are moved."
-    } : {
-        name: "Polynomial hash with separate chaining",
-        detail: "Compute a bucket index with a base-31 string hash, then scan only that bucket's collision chain."
-    };
-    if (config.kind === "list") return {
-        name: operation === "add" ? "Tail-pointer append" : "Forward pointer traversal",
-        detail: operation === "add" ? "Link the current tail to a new node and move the tail pointer." : "Start at head and follow next pointers until the value is found or the list ends."
-    };
-    if (config.kind === "array") return {
-        name: operation === "special" ? "Direct indexed access" : operation === "add" ? "Dynamic-array append" : "Linear scan",
-        detail: operation === "special" ? "Calculate the slot address directly from its zero-based index." : operation === "add" ? "Write after the final element; resize and copy only when capacity is exhausted." : "Compare values from index 0 onward and stop at the first match."
-    };
-    if (config.kind === "stack") return {
-        name: operation === "search" ? "Top-down stack scan" : "LIFO top operation",
-        detail: operation === "search" ? "Inspect items from the top downward; stacks provide no fast arbitrary lookup." : "Read, add, or remove only at the top of the stack."
-    };
-    if (config.kind === "deque") return {
-        name: operation === "search" ? "Linear deque scan" : operation === "add" ? "Double-ended push" : "Constant-time endpoint operation",
-        detail: operation === "search" ? "Inspect items from front to back; only the two ends are cheap." : operation === "add" ? "Type front or back in the end field; either pointer moves outward in constant time." : "Use the front or back pointer without scanning middle items."
-    };
-    if (config.kind === "queue") return {
-        name: operation === "search" ? "Linear queue scan" : "Constant-time endpoint operation",
-        detail: operation === "search" ? "Inspect queued items from front to back." : "Use the front or back pointer without scanning middle items."
-    };
-    return {
-        name: config.operations[operation][0],
-        detail: config.operations[operation][4]
-    };
-}
-
-function showIdleResult() {
-    lastOutcome = null;
-    resultBanner.className = "result-banner is-idle";
-    resultIcon.innerHTML = '<span aria-hidden="true">&gt;_</span>';
-    resultState.textContent = "Nothing has run yet.";
-    resultTitle.textContent = `Press “${executeOperationButton.textContent.trim()}” to start.`;
-    resultDetail.textContent = "The result and the number of steps appear here.";
-    resultSteps.textContent = "-";
-    resultValue.textContent = "-";
+    if (config.kind === "trie") return ["Start at the root and read one letter at a time.", operation === "add" ? "Follow the letter, or add a node for it." : "Follow the letter, or stop if it is missing.", operation === "remove" ? "Remove the mark, and nodes nobody else needs." : operation === "special" ? "Collect every word below." : "Look for the mark at the last letter."];
+    if (config.kind === "buckets") return currentKey === "hashTable" && operation === "special" ? ["Go through all buckets.", "Count the entries.", "Divide by the number of buckets."] : [`Turn ${primary} into a bucket number.`, "Look only through the chain in that bucket.", `${opName}: change that chain if needed.`];
+    if (config.kind === "tree") return operation === "special" ? ["Visit the left part.", "Write down the key of the node.", "Visit the right part."] : [`Compare ${primary} with the current node.`, "Go left if it is smaller, right if it is bigger.", `${opName} when the place is reached.`];
+    if (config.kind === "heap") return operation === "special" ? ["Take out the root.", "Move the last item to the root.", "Swap it downwards until the order is right."] : operation === "add" ? [`Put ${primary} at the end.`, "Compare it with its parent.", "Swap upwards while it is smaller."] : [`Compare the items one by one with ${primary}.`, operation === "remove" ? "Put the last item in its place, then repair the order." : "Stop at the first match."];
+    if (currentKey === "array" && operation === "special") return [`Work out where slot ${secondary} starts.`, "Read it. No scan is needed."];
+    if (operation === "add") return ["Go to the end that is open.", `Write ${primary} there.`];
+    if (operation === "special" || (operation === "remove" && ["stack", "queue"].includes(currentKey))) return ["Go straight to the end that is known.", `${opName}: one step.`];
+    return [currentKey === "stack" ? "Start at the top." : "Start at the first item.", `Compare one item after the other with ${primary}.`, operation === "remove" ? "Take it out and close the gap." : "Stop at the first match."];
 }
 
 function renderComplexity() {
-    const operations = STRUCTURES[currentKey].operations;
-    complexityList.innerHTML = Object.keys(operations).map((key) => [key, operationConfig(key)]).map(([key, op]) => `
-        <article class="complexity-card ${activeOperation === key ? "active" : ""}">
+    complexityList.innerHTML = OPERATIONS.map((key) => {
+        const op = operationConfig(key);
+        return `
+        <article class="complexity-card${(activeOperation || "search") === key ? " active" : ""}">
             <div><strong>${op[0]}</strong><p>${op[4]}</p></div>
             <span><small>Best</small>${op[1]}</span>
             <span><small>Average</small>${op[2]}</span>
             <span><small>Worst</small>${op[3]}</span>
-        </article>
-    `).join("");
+        </article>`;
+    }).join("");
 }
 
 function complexityWeight(bigO, n) {
     if (bigO.includes("V + E")) return n * 1.8;
     if (bigO.includes("k + m")) return Math.max(1, String(valueInput.value || "").length + 2);
     if (bigO.includes("log")) return Math.log2(n + 1);
-    if (bigO.includes("n")) return n;
+    if (bigO.includes("n") && !bigO.startsWith("~")) return n;
     if (bigO.includes("k")) return Math.max(1, String(valueInput.value || "").length);
     return 1;
 }
 
 function renderMetrics() {
-    const n = Math.max(1, structureSize());
     const touched = Math.max(0, lastMetrics.touched);
     lastOperation.textContent = lastMetrics.label;
-    lastTouched.textContent = `${touched} ${touched === 1 ? "node" : "nodes"}`;
+    lastTouched.textContent = Ops.plural(touched, "item");
     lastMeasured.textContent = `${lastMetrics.measured.toFixed(3)} ms`;
     lastGrowth.textContent = lastMetrics.growth;
-    operationBar.style.width = `${Math.min(100, Math.max(5, (touched / n) * 100))}%`;
+    operationBar.style.width = `${Math.min(100, Math.max(5, (touched / Math.max(1, structureSize())) * 100))}%`;
     operationPlan.innerHTML = lastMetrics.plan.map((item) => `<li>${escapeHTML(item)}</li>`).join("");
 }
 
 function renderComparison() {
     const operation = activeOperation || "search";
     const n = Math.max(1, structureSize());
+    comparisonTitle.textContent = operation === "special" ? "Special operations of other structures" : "The same operation elsewhere";
     const rows = Object.entries(STRUCTURES)
-        .filter(([key, config]) => config.operations[operation] && (config.kind !== "dsu" || key === currentKey))
+        .filter(([key, config]) => config.kind !== "dsu" || key === currentKey)
         .map(([key, config]) => {
-            const growth = config.operations[operation][2];
-            return {
-                key,
-                name: config.name,
-                growth,
-                score: complexityWeight(growth, n)
-            };
+            const op = config.operations[operation];
+            return { key, name: `${config.name}: ${op[0].toLowerCase()}`, growth: op[2], score: complexityWeight(op[2], n) };
         })
         .sort((a, b) => a.score - b.score);
     const top = rows.slice(0, 6);
-    if (!top.some((row) => row.key === currentKey)) {
-        const current = rows.find((row) => row.key === currentKey);
-        if (current) top.splice(5, 1, current);
-    }
+    if (!top.some((row) => row.key === currentKey)) top.splice(5, 1, rows.find((row) => row.key === currentKey));
     const maxScore = Math.max(...top.map((row) => row.score), 1);
     comparisonList.innerHTML = top.map((row) => `
-        <div class="comparison-row ${row.key === currentKey ? "active" : ""}">
-            <div>
-                <strong>${row.name}</strong>
-                <span>${row.growth}</span>
-            </div>
-            <div class="comparison-track" aria-hidden="true">
-                <span style="width:${Math.max(8, (row.score / maxScore) * 100)}%"></span>
-            </div>
-        </div>
-    `).join("");
-}
-
-function typedModel() {
-    const config = STRUCTURES[currentKey];
-    if (config.kind === "graph") {
-        return {
-            nodes: state.nodes.map((node) => ({
-                value: node,
-                type: "vertex"
-            })),
-            edges: state.edges.map((edge) => ({
-                from: edge[0],
-                to: edge[1],
-                type: "edge"
-            }))
-        };
-    }
-    if (currentKey === "map") {
-        return state.map((entry) => ({
-            key: entry.key,
-            keyType: inferType(entry.key),
-            value: entry.value,
-            valueType: inferType(entry.value)
-        }));
-    }
-    return state.map((value, index) => ({
-        index,
-        value,
-        type: currentKey === "trie" ? "word" : inferType(value)
-    }));
-}
-
-async function performOperation(operation) {
-    cancelAnimation();
-    const config = STRUCTURES[currentKey];
-    if (!validateOperationInput(operation)) return;
-    if (config.kind === "dsu") {
-        dsuRunCommand(operation);
-        return;
-    }
-    const originalState = cloneInitial(state);
-    const beforeSize = structureSize();
-    const requestedValue = normalizeValue(valueInput.value) || config.sampleValues[sampleCursor % config.sampleValues.length];
-    const started = performance.now();
-    setOperation(operation);
-
-    if (config.kind === "graph") {
-        performGraphOperation(operation);
-    } else if (config.kind === "trie") {
-        performTrieOperation(operation);
-    } else if (config.kind === "heap") {
-        performHeapOperation(operation);
-    } else if (currentKey === "bst") {
-        performBSTOperation(operation);
-    } else if (currentKey === "map") {
-        performMapOperation(operation);
-    } else if (["hashTable", "set"].includes(currentKey)) {
-        performHashSetOperation(operation);
-    } else {
-        performLinearOperation(operation);
-    }
-
-    lastMetrics.measured = performance.now() - started;
-    lastOutcome = buildOutcome(operation, requestedValue, beforeSize);
-    const committedState = cloneInitial(state);
-    const stateChanged = JSON.stringify(originalState) !== JSON.stringify(committedState);
-    if (stateChanged) state = originalState;
-    showRunningResult(lastOutcome);
-    render();
-    const completed = await playOperationAnimation(operation);
-    if (!completed) return;
-    if (stateChanged) {
-        state = committedState;
-        render();
-        if (operation === "add") {
-            const added = Array.from(visual.querySelectorAll(".selectable")).find((node) =>
-                String(node.dataset.value) === String(highlight.value) ||
-                String(node.dataset.key) === String(highlight.value)
-            );
-            if (added) {
-                added.classList.add("animation-result", "endpoint-result");
-                added.scrollIntoView({
-                    behavior: "smooth",
-                    block: "nearest",
-                    inline: "nearest"
-                });
-            }
-        }
-    }
-    showCompletedResult(lastOutcome);
-}
-
-function validateOperationInput(operation) {
-    primaryField.classList.remove("is-invalid");
-    secondaryField.classList.remove("is-invalid");
-    valueInput.removeAttribute("aria-invalid");
-    secondaryInput.removeAttribute("aria-invalid");
-    if (STRUCTURES[currentKey].kind === "dsu") return dsuValidate(operation);
-    const primary = normalizeValue(valueInput.value);
-    const primaryOptional = (operation === "remove" && ["stack", "queue"].includes(currentKey)) ||
-        (operation === "search" && currentKey === "graph") ||
-        (operation === "special" && ["array", "stack", "queue", "deque", "heap", "bst", "hashTable"].includes(currentKey));
-    if (!primary && !primaryOptional && !(currentKey === "trie" && operation === "special")) {
-        return showInputError(primaryField, valueInput, "Enter a value before running this operation.", "No sample or fallback value will be used.");
-    }
-
-    if (currentKey === "map" && operation === "add" && !normalizeValue(secondaryInput.value)) {
-        return showInputError(secondaryField, secondaryInput, "Enter the map value to store.", "Both a key and value are required. No random value will be generated.");
-    }
-    if (currentKey === "graph" && operation === "special" && !normalizeValue(secondaryInput.value)) {
-        return showInputError(secondaryField, secondaryInput, "Enter the second endpoint.", "An edge requires two explicit vertices.");
-    }
-    if (currentKey === "trie" && operation === "special" && !normalizeValue(secondaryInput.value)) {
-        return showInputError(secondaryField, secondaryInput, "Enter a prefix to find.", "Prefix search requires an explicit prefix.");
-    }
-    if (currentKey !== "array" || operation !== "special") return true;
-
-    const rawIndex = normalizeValue(secondaryInput.value);
-    const index = Number(rawIndex);
-    const valid = rawIndex !== "" && Number.isInteger(index) && index >= 0 && index < state.length;
-    if (valid) return true;
-
-    return showInputError(secondaryField, secondaryInput, rawIndex === "" ? "Enter an index before running access." : `Index ${rawIndex} is outside the array.`, state.length ? `Use a whole number from 0 to ${state.length - 1}. No fallback index was used.` : "The array is empty, so there is no valid index.");
-}
-
-function showInputError(field, input, title, detail) {
-    field.classList.add("is-invalid");
-    input.setAttribute("aria-invalid", "true");
-    resultBanner.className = "result-banner is-failure";
-    resultIcon.innerHTML = '<span aria-hidden="true">&times;</span>';
-    resultState.textContent = "Input required";
-    resultTitle.textContent = title;
-    resultDetail.textContent = detail;
-    resultSteps.textContent = "0";
-    resultValue.textContent = "not run";
-    animationStatus.textContent = "Waiting for valid input";
-    input.focus();
-    return false;
-}
-
-function buildOutcome(operation, requestedValue, beforeSize) {
-    const afterSize = structureSize();
-    const found = highlight.mode === "hit";
-    let success = true;
-    let title = trace[0] || `${operationConfig(operation)[0]} completed.`;
-    let returned = "void";
-    if (operation === "search" && highlight.traversal) {
-        
-        const summary = highlight.traversal;
-        return {
-            success: true,
-            traversal: true,
-            tone: summary.cycle ? "is-info" : "is-success",
-            status: summary.cycle ? "Cycle found" : "Traversal complete",
-            title: summary.cycle || summary.coverage,
-            returned: summary.cycle ? "cycle" : `${summary.count} visited`,
-            detail: summary.cycle ? summary.coverage : operationConfig(operation)[4],
-            steps: lastMetrics.touched
-        };
-    }
-    if (operation === "search") {
-        success = found;
-        returned = found ? (highlight.value ?? requestedValue) : "not found";
-        title = found ? `Found ${requestedValue}` : `${requestedValue} was not found`;
-    } else if (operation === "add") {
-        success = afterSize > beforeSize || currentKey === "map";
-        returned = success ? (highlight.value ?? requestedValue) : "unchanged";
-    } else if (operation === "remove") {
-        success = afterSize < beforeSize;
-        returned = success ? (highlight.value ?? "removed") : "not found";
-    } else {
-        returned = highlight.resultValue ?? highlight.value ?? (highlight.index !== undefined ? state[highlight.index] : "complete");
-        const lookupSpecial = ["map", "trie"].includes(currentKey) || (currentKey === "array" && highlight.index === undefined);
-        if (lookupSpecial && highlight.mode === "scan") {
-            success = false;
-            title = `${operationConfig(operation)[0]} found no match for ${requestedValue}`;
-        }
-    }
-    const status = success ? "Operation succeeded" : operation === "add" ? "No change needed" : "Operation finished: no match";
-    return {
-        success,
-        status,
-        title,
-        returned: String(returned ?? "null"),
-        detail: highlight.note || operationConfig(operation)[4],
-        steps: lastMetrics.touched
-    };
-}
-
-function showRunningResult(outcome) {
-    resultBanner.className = "result-banner is-running";
-    resultIcon.innerHTML = '<span aria-hidden="true">&hellip;</span>';
-    resultState.textContent = "Operation running";
-    resultTitle.textContent = outcome.title;
-    resultDetail.textContent = "Follow the highlighted path in the visualization.";
-    resultSteps.textContent = `0 / ${outcome.steps}`;
-    resultValue.textContent = "pending";
-}
-
-function showCompletedResult(outcome) {
-    if (!outcome) return;
-    resultBanner.className = `result-banner ${outcome.tone || (outcome.success ? "is-success" : "is-failure")}`;
-    resultIcon.innerHTML = `<span aria-hidden="true">${outcome.tone === "is-info" ? "!" : outcome.success ? "&check;" : "&times;"}</span>`;
-    resultState.textContent = outcome.status;
-    resultTitle.textContent = outcome.title;
-    resultDetail.textContent = outcome.detail;
-    resultSteps.textContent = String(outcome.steps);
-    resultValue.textContent = outcome.returned;
-}
-
-function cancelAnimation() {
-    animationRun += 1;
-    dsuStopTimer();
-    visualStage.classList.remove("is-playing", "is-starting", "is-finishing");
-    animationStatus.textContent = "Ready";
-    comparisonBubble.hidden = true;
-    operationButtons.forEach((button) => {
-        button.disabled = false;
-    });
-    executeOperationButton.disabled = false;
-}
-
-function animationTargets() {
-    const selectable = Array.from(visual.querySelectorAll(".selectable"));
-    if (highlight.indices && highlight.indices.length) {
-        return highlight.indices
-            .map((index) => selectable.find((node) => node.dataset.kind === "linear" && Number(node.dataset.index) === index))
-            .filter(Boolean);
-    }
-    if (highlight.prefix) {
-        return selectable.filter((node) => {
-            const value = node.dataset.value || "";
-            return value && (highlight.prefix.startsWith(value) || value.startsWith(highlight.prefix));
-        }).sort((a, b) => (a.dataset.value || "").length - (b.dataset.value || "").length);
-    }
-    if (highlight.scan && highlight.scan.length) {
-        const remaining = selectable.slice();
-        return highlight.scan.map(String).map((value) => {
-            const index = remaining.findIndex((node) => String(node.dataset.value) === value);
-            return index < 0 ? null : remaining.splice(index, 1)[0];
-        }).filter(Boolean).slice(0, Math.max(1, lastMetrics.touched));
-    }
-    
-    
-    if (highlight.mode === "new") return [];
-    return selectable.filter((node) => {
-        if (highlight.index !== undefined && Number(node.dataset.index) === highlight.index) return true;
-        return highlight.value !== undefined && String(node.dataset.value) === String(highlight.value);
-    });
-}
-
-function delay(ms) {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-async function animateTargets(targets, label) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        targets.forEach((node) => node.classList.add("animation-result"));
-        animationStatus.textContent = `${label} complete`;
-        return true;
-    }
-    const run = ++animationRun;
-    const interval = Number(animationSpeed.value) || 500;
-    visualStage.classList.remove("is-finishing");
-    visualStage.classList.add("is-playing", "is-starting");
-    comparisonBubble.hidden = false;
-    comparisonBubble.textContent = `${label} starting`;
-    operationButtons.forEach((button) => {
-        button.disabled = true;
-    });
-    executeOperationButton.disabled = true;
-    targets.forEach((node) => node.classList.remove("animation-focus", "animation-done", "animation-result", "animation-miss"));
-    await delay(Math.min(420, Math.max(220, interval * 0.55)));
-    visualStage.classList.remove("is-starting");
-
-    if (!targets.length) {
-        comparisonBubble.textContent = "Direct operation - no existing node inspected";
-        resultSteps.textContent = String(lastMetrics.touched);
-        await delay(Math.min(650, interval));
-        if (run !== animationRun) return false;
-        visualStage.classList.remove("is-playing");
-        visualStage.classList.add("is-finishing");
-        comparisonBubble.textContent = "Write committed";
-        await delay(420);
-        comparisonBubble.hidden = true;
-        visualStage.classList.remove("is-finishing");
-        animationStatus.textContent = `${label} complete`;
-        operationButtons.forEach((button) => {
-            button.disabled = false;
-        });
-        executeOperationButton.disabled = false;
-        return true;
-    }
-
-    for (let index = 0; index < targets.length; index += 1) {
-        if (run !== animationRun) return false;
-        if (index > 0) {
-            targets[index - 1].classList.remove("animation-focus");
-            targets[index - 1].classList.add("animation-done");
-        }
-        targets[index].classList.add("animation-focus");
-        animationStatus.textContent = `${label} - step ${index + 1} of ${targets.length}`;
-        comparisonBubble.textContent = `Inspecting ${targets[index].dataset.value || `node ${index + 1}`}`;
-        resultSteps.textContent = `${index + 1} / ${targets.length}`;
-        targets[index].scrollIntoView({
-            behavior: "smooth",
-            block: "nearest",
-            inline: "nearest"
-        });
-        await delay(interval);
-    }
-
-    if (run !== animationRun) return false;
-    const result = targets[targets.length - 1];
-    const missed = Boolean(lastOutcome) && lastOutcome.success === false;
-    result.classList.remove("animation-focus");
-    result.classList.add(missed ? "animation-miss" : "animation-result");
-    visualStage.classList.remove("is-playing");
-    visualStage.classList.add("is-finishing");
-    comparisonBubble.textContent = lastOutcome && lastOutcome.success && !lastOutcome.traversal ? "Match confirmed" : "Traversal complete";
-    await delay(Math.min(300, interval));
-    comparisonBubble.hidden = true;
-    await delay(420);
-    visualStage.classList.remove("is-finishing");
-    animationStatus.textContent = `${label} complete`;
-    operationButtons.forEach((button) => {
-        button.disabled = false;
-    });
-    executeOperationButton.disabled = false;
-    return true;
-}
-
-async function playOperationAnimation(operation) {
-    lastAnimationTargets = animationTargets();
-    if (["stack", "queue", "deque"].includes(currentKey) && operation !== "search") {
-        const nodes = Array.from(visual.querySelectorAll(".selectable"));
-        let endpoint = null;
-        if (currentKey === "stack") endpoint = nodes[nodes.length - 1];
-        else if (currentKey === "queue") endpoint = operation === "add" ? nodes[nodes.length - 1] : nodes[0];
-        else if (currentKey === "deque" && operation === "add") endpoint = dequeEnd(secondaryInput.value) === "front" ? nodes[0] : nodes[nodes.length - 1];
-        else if (currentKey === "deque" && operation === "special") endpoint = nodes[0];
-        if (endpoint) lastAnimationTargets = [endpoint];
-    }
-
-
-    return animateTargets(lastAnimationTargets, operationConfig(operation)[0]);
-}
-
-function bstPath(value) {
-    const path = [];
-    let node = buildBST(state);
-    let found = false;
-    while (node) {
-        path.push(String(node.value));
-        const order = compareValues(value, node.value);
-        if (order === 0) {
-            found = true;
-            break;
-        }
-        node = order < 0 ? node.left : node.right;
-    }
-    return {
-        path,
-        found
-    };
-}
-
-function deleteBSTNode(node, target) {
-    if (!node) return null;
-    const order = compareValues(target, node.value);
-    if (order < 0) node.left = deleteBSTNode(node.left, target);
-    else if (order > 0) node.right = deleteBSTNode(node.right, target);
-    else {
-        if (!node.left) return node.right;
-        if (!node.right) return node.left;
-        let successor = node.right;
-        while (successor.left) successor = successor.left;
-        node.value = successor.value;
-        node.right = deleteBSTNode(node.right, successor.value);
-    }
-    return node;
-}
-
-function bstPreorder(node, values = []) {
-    if (!node) return values;
-    values.push(node.value);
-    bstPreorder(node.left, values);
-    bstPreorder(node.right, values);
-    return values;
-}
-
-function findBSTNode(node, value) {
-    let current = node;
-    while (current) {
-        const order = compareValues(value, current.value);
-        if (order === 0) return current;
-        current = order < 0 ? current.left : current.right;
-    }
-    return null;
-}
-
-function bstInorder(node, values = []) {
-    if (!node) return values;
-    bstInorder(node.left, values);
-    values.push(node.value);
-    bstInorder(node.right, values);
-    return values;
-}
-
-function performBSTOperation(operation) {
-    const value = getPrimaryValue();
-    const walk = bstPath(value);
-    const path = walk.path;
-    
-    
-    const exists = walk.found;
-
-    if (operation === "add") {
-        if (!exists) state.push(value);
-        addTrace(exists ? `${value} already exists in the tree.` : `Inserted ${value} by following ${path.join(" -> ") || "root"}.`);
-        setHighlight({
-            value,
-            mode: exists ? "hit" : "new",
-            scan: path
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: Math.max(1, path.length + (exists ? 0 : 1))
-        });
-    } else if (operation === "search") {
-        addTrace(exists ? `Found ${value} along ${path.join(" -> ")}.` : `${value} was not found; stopped after ${path.join(" -> ") || "root"}.`);
-        setHighlight({
-            value,
-            mode: exists ? "hit" : "scan",
-            scan: path
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: Math.max(1, path.length)
-        });
-    } else if (operation === "remove") {
-        let successorSteps = 0;
-        if (exists) {
-            const tree = buildBST(state);
-            const target = findBSTNode(tree, value);
-            if (target && target.left && target.right) {
-                let successor = target.right;
-                successorSteps = 1;
-                while (successor.left) {
-                    successor = successor.left;
-                    successorSteps += 1;
-                }
-            }
-            state = bstPreorder(deleteBSTNode(tree, value));
-        }
-        addTrace(exists ?
-            successorSteps ? `Deleted ${value}: walked ${path.join(" -> ")}, then ${successorSteps} more ${successorSteps === 1 ? "step" : "steps"} to its in-order successor.` : `Deleted ${value} after walking ${path.join(" -> ")}.` :
-            `${value} was not present; stopped after ${path.join(" -> ") || "root"}.`);
-        setHighlight({
-            value,
-            mode: "remove",
-            scan: path
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: Math.max(1, path.length + successorSteps)
-        });
-    } else {
-        const sorted = bstInorder(buildBST(state)).map(String);
-        addTrace(`In-order traversal: ${sorted.join(", ") || "empty tree"}.`);
-        setHighlight({
-            mode: "scan",
-            scan: sorted,
-            resultValue: sorted.join(", ") || "empty"
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: state.length
-        });
-    }
-}
-
-function dequeEnd(rawValue) {
-    return /^f(ront)?$/i.test(String(rawValue).trim()) ? "front" : "back";
-}
-
-function performLinearOperation(operation) {
-    const value = getPrimaryValue();
-    const config = STRUCTURES[currentKey];
-    const secondary = getSecondaryValue();
-
-    if (operation === "add") {
-        const atFront = currentKey === "deque" && dequeEnd(secondary) === "front";
-        const endpoint = atFront ? state[0] : state[state.length - 1];
-        if (atFront) state.unshift(value);
-        else state.push(value);
-        addTrace(currentKey === "deque" ? `Pushed ${value} at the ${atFront ? "front" : "back"}.` : `${config.operations.add[0]} ${value}.`);
-        setHighlight({
-            value,
-            mode: "new",
-            scan: currentKey === "array" || endpoint === undefined ? [] : [String(endpoint)],
-            action: "endpoint"
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: 1
-        });
-        return;
-    }
-
-    if (operation === "search") {
-        
-        
-        const probeOrder = state.map((unused, index) => index);
-        if (currentKey === "stack") probeOrder.reverse();
-        const position = probeOrder.findIndex((index) => String(state[index]) === value);
-        const foundIndex = position >= 0 ? probeOrder[position] : -1;
-        const inspected = position >= 0 ? probeOrder.slice(0, position + 1) : probeOrder;
-        addTrace(foundIndex >= 0 ?
-            currentKey === "stack" ? `Found ${value} ${position} ${position === 1 ? "slot" : "slots"} below the top.` : `Found ${value} at position ${foundIndex}.` :
-            `${value} was not found after ${state.length} ${state.length === 1 ? "comparison" : "comparisons"}.`);
-        setHighlight({
-            value,
-            mode: foundIndex >= 0 ? "hit" : "scan",
-            index: foundIndex >= 0 ? foundIndex : undefined,
-            indices: inspected
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: inspected.length
-        });
-        return;
-    }
-
-    if (operation === "remove") {
-        if (currentKey === "stack") {
-            const removed = state.pop();
-            addTrace(removed === undefined ? "Stack is empty." : `Popped ${removed}.`);
-            setHighlight({
-                value: removed,
-                mode: "remove"
-            });
-            setMetrics(operation, {
-                primary: removed,
-                secondary,
-                touched: removed === undefined ? 0 : 1
-            });
-            return;
-        }
-        if (currentKey === "queue") {
-            const removed = state.shift();
-            addTrace(removed === undefined ? "Queue is empty." : `Dequeued ${removed}.`);
-            setHighlight({
-                value: removed,
-                mode: "remove"
-            });
-            setMetrics(operation, {
-                primary: removed,
-                secondary,
-                touched: removed === undefined ? 0 : 1
-            });
-            return;
-        }
-        const index = state.findIndex((item) => String(item) === value);
-        const inspected = state.map((unused, slot) => slot).slice(0, index >= 0 ? index + 1 : state.length);
-        if (index >= 0) {
-            const shifted = state.length - index - 1;
-            state.splice(index, 1);
-            addTrace(`Removed ${value} from index ${index}; ${shifted} ${shifted === 1 ? "element" : "elements"} shifted left.`);
-        } else {
-            addTrace(`${value} was not present.`);
-        }
-        setHighlight({
-            value,
-            mode: index >= 0 ? "remove" : "scan",
-            index: index >= 0 ? index : undefined,
-            indices: inspected
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: inspected.length
-        });
-        return;
-    }
-
-    if (currentKey === "array") {
-        const index = Number.parseInt(secondary || value, 10);
-        const safeIndex = Number.isInteger(index) ? Math.max(0, Math.min(index, state.length - 1)) : 0;
-        addTrace(state.length ? `Accessed index ${safeIndex}: ${state[safeIndex]}.` : "Array is empty.");
-        setHighlight({
-            index: safeIndex,
-            mode: "hit",
-            resultValue: state.length ? String(state[safeIndex]) : "empty"
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: state.length ? 1 : 0
-        });
-    } else if (currentKey === "deque") {
-        const removed = state.shift();
-        addTrace(removed === undefined ? "Deque is empty." : `Popped front ${removed}.`);
-        setHighlight({
-            value: removed,
-            mode: "remove",
-            resultValue: removed === undefined ? "empty" : String(removed)
-        });
-        setMetrics(operation, {
-            primary: removed,
-            secondary,
-            touched: removed === undefined ? 0 : 1
-        });
-    } else {
-        const item = currentKey === "stack" ? state[state.length - 1] : state[0];
-        addTrace(item === undefined ? `${config.name} is empty.` : `${config.specialLabel}: ${item}.`);
-        setHighlight({
-            index: currentKey === "stack" ? state.length - 1 : 0,
-            mode: "hit",
-            resultValue: item === undefined ? "empty" : String(item)
-        });
-        setMetrics(operation, {
-            primary: item,
-            secondary,
-            touched: item === undefined ? 0 : 1
-        });
-    }
-}
-
-function performHashSetOperation(operation) {
-    const value = getPrimaryValue();
-    const exists = state.some((item) => String(item) === value);
-    const bucketCount = bucketCountFor(currentKey);
-    const bucket = hashValue(value, bucketCount);
-    const bucketEntries = state.filter((item) => hashValue(entryKey(item), bucketCount) === bucket).map((item) => String(item));
-    
-    
-    const probes = Math.max(1, exists ? bucketEntries.indexOf(value) + 1 : bucketEntries.length);
-    const hashNote = hashExplanation(value, bucketCount);
-
-    if (operation === "special" && currentKey === "hashTable") {
-        const load = state.length / bucketCount;
-        const longest = Math.max(0, ...Array.from({
-            length: bucketCount
-        }, (unused, index) => state.filter((item) => hashValue(entryKey(item), bucketCount) === index).length));
-        addTrace(`Load factor ${state.length}/${bucketCount} = ${load.toFixed(2)}; longest chain ${longest}.`);
-        setHighlight({
-            mode: "scan",
-            scan: state.map(String),
-            resultValue: load.toFixed(2)
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: state.length,
-            plan: [`Walk all ${bucketCount} buckets.`, `Count the ${state.length} stored entries.`, `Report entries / buckets = ${load.toFixed(2)}.`]
-        });
-        return;
-    }
-
-    let mode = "scan";
-    if (operation === "add") {
-        if (!exists) state.push(value);
-        addTrace(`${hashNote}; ${exists ? `${value} already in bucket ${bucket}` : `stored ${value} in bucket ${bucket}`}.`);
-        mode = exists ? "hit" : "new";
-    } else if (operation === "search") {
-        addTrace(`${hashNote}; ${exists ? `found ${value} after ${probes} ${probes === 1 ? "probe" : "probes"}` : `bucket ${bucket} has no ${value}`}.`);
-        mode = exists ? "hit" : "scan";
-    } else if (operation === "remove") {
-        state = state.filter((item) => String(item) !== value);
-        addTrace(`${hashNote}; ${exists ? `unlinked ${value} from bucket ${bucket}` : `${value} was not in bucket ${bucket}`}.`);
-        mode = "remove";
-    } else {
-        if (exists) {
-            state = state.filter((item) => String(item) !== value);
-            addTrace(`${hashNote}; toggled ${value} off.`);
-            mode = "remove";
-        } else {
-            state.push(value);
-            addTrace(`${hashNote}; toggled ${value} on.`);
-            mode = "new";
-        }
-    }
-
-    setHighlight({
-        value,
-        mode,
-        bucket,
-        scan: bucketEntries
-    });
-    setMetrics(operation, {
-        primary: value,
-        touched: probes,
-        plan: [hashNote, `Walk the ${bucketEntries.length}-entry chain in bucket ${bucket}.`, `${operationConfig(operation)[0]} the matching entry.`]
-    });
-}
-
-function performMapOperation(operation) {
-    const key = getPrimaryValue();
-    const value = getSecondaryValue() || String(Math.floor(Math.random() * 90 + 10));
-    const index = state.findIndex((entry) => entry.key === key);
-    const bucketCount = bucketCountFor(currentKey);
-    const bucket = hashValue(key, bucketCount);
-    const bucketEntries = state.filter((entry) => hashValue(entry.key, bucketCount) === bucket).map((entry) => String(entry.key));
-    const hashNote = hashExplanation(key, bucketCount);
-    const bucketSize = Math.max(1, index >= 0 ? bucketEntries.indexOf(key) + 1 : bucketEntries.length);
-    const mapPlan = [hashNote, `Walk the ${bucketEntries.length}-entry chain in bucket ${bucket}.`, `${operationConfig(operation)[0]} the entry for "${key}".`];
-
-    if (operation === "add") {
-        if (index >= 0) {
-            state[index].value = value;
-            addTrace(`${hashNote}; updated ${key} to ${value}.`);
-        } else {
-            state.push({
-                key,
-                value
-            });
-            addTrace(`${hashNote}; stored ${key} -> ${value} in bucket ${bucket}.`);
-        }
-        setHighlight({
-            value: key,
-            mode: index >= 0 ? "hit" : "new",
-            bucket,
-            scan: bucketEntries
-        });
-        setMetrics(operation, {
-            primary: key,
-            secondary: value,
-            touched: bucketSize,
-            plan: mapPlan
-        });
-    } else if (operation === "search") {
-        addTrace(`${hashNote}; ${index >= 0 ? `key ${key} is in bucket ${bucket}` : `bucket ${bucket} has no key ${key}`}.`);
-        setHighlight({
-            value: key,
-            mode: index >= 0 ? "hit" : "scan",
-            bucket,
-            scan: bucketEntries
-        });
-        setMetrics(operation, {
-            primary: key,
-            secondary: value,
-            touched: bucketSize,
-            plan: mapPlan
-        });
-    } else if (operation === "remove") {
-        if (index >= 0) {
-            state.splice(index, 1);
-            addTrace(`${hashNote}; deleted key ${key} from bucket ${bucket}.`);
-        } else {
-            addTrace(`${key} was not present.`);
-        }
-        setHighlight({
-            value: key,
-            mode: "remove",
-            bucket,
-            scan: bucketEntries
-        });
-        setMetrics(operation, {
-            primary: key,
-            secondary: value,
-            touched: bucketSize,
-            plan: mapPlan
-        });
-    } else {
-        addTrace(index >= 0 ? `${key} maps to ${state[index].value}.` : `${key} has no value.`);
-        setHighlight({
-            value: key,
-            mode: index >= 0 ? "hit" : "scan",
-            bucket,
-            scan: bucketEntries,
-            resultValue: index >= 0 ? state[index].value : "not found"
-        });
-        setMetrics(operation, {
-            primary: key,
-            secondary: value,
-            touched: bucketSize,
-            plan: mapPlan
-        });
-    }
-}
-
-function performHeapOperation(operation) {
-    const value = getPrimaryValue();
-    if (operation === "add") {
-        const comparisonPath = [];
-        let insertionIndex = state.length;
-        while (insertionIndex > 0) {
-            const parent = Math.floor((insertionIndex - 1) / 2);
-            comparisonPath.push(String(state[parent]));
-            if (compareValues(state[parent], value) <= 0) break;
-            insertionIndex = parent;
-        }
-        state.push(value);
-        const swaps = bubbleUp(state.length - 1);
-        addTrace(`Inserted ${value} at index ${state.length - 1} and bubbled up ${swaps} ${swaps === 1 ? "level" : "levels"}.`);
-        setHighlight({
-            value,
-            mode: "new",
-            scan: comparisonPath
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: Math.max(1, comparisonPath.length)
-        });
-    } else if (operation === "search") {
-        const index = state.findIndex((item) => String(item) === value);
-        const found = index >= 0;
-        addTrace(found ? `Found ${value} at index ${index}; arbitrary heap search is linear.` : `${value} was not found after ${state.length} comparisons.`);
-        setHighlight({
-            value,
-            mode: found ? "hit" : "scan",
-            index: found ? index : undefined,
-            indices: state.map((unused, slot) => slot).slice(0, found ? index + 1 : state.length)
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: found ? index + 1 : state.length
-        });
-    } else if (operation === "remove") {
-        const index = state.findIndex((item) => String(item) === value);
-        const scanned = state.map((unused, slot) => slot).slice(0, index >= 0 ? index + 1 : state.length);
-        let repairSwaps = 0;
-        if (index >= 0) {
-            const last = state.pop();
-            if (index < state.length) {
-                state[index] = last;
-                repairSwaps = bubbleUp(index);
-                if (!repairSwaps) repairSwaps = sinkDown(index);
-            }
-            addTrace(`Removed ${value} after ${index + 1} ${index === 0 ? "comparison" : "comparisons"}, then ${repairSwaps} repair ${repairSwaps === 1 ? "swap" : "swaps"}.`);
-        } else {
-            addTrace(`${value} was not present after scanning all ${state.length} slots.`);
-        }
-        setHighlight({
-            value,
-            mode: "remove",
-            indices: scanned
-        });
-        setMetrics(operation, {
-            primary: value,
-            touched: index >= 0 ? index + 1 + repairSwaps : state.length
-        });
-    } else {
-        const removed = state[0];
-        const last = state.pop();
-        let sinkSwaps = 0;
-        if (state.length && last !== undefined) {
-            state[0] = last;
-            sinkSwaps = sinkDown(0);
-        }
-        addTrace(removed === undefined ? "Heap is empty." : `Extracted min ${removed}; the last item sank ${sinkSwaps} ${sinkSwaps === 1 ? "level" : "levels"}.`);
-        setHighlight({
-            value: removed,
-            mode: "remove",
-            resultValue: removed === undefined ? "empty" : String(removed)
-        });
-        setMetrics(operation, {
-            primary: removed,
-            touched: removed === undefined ? 0 : 1 + sinkSwaps
-        });
-    }
-}
-
-function heapifyState() {
-    for (let index = Math.floor(state.length / 2) - 1; index >= 0; index -= 1) sinkDown(index);
-}
-
-function bubbleUp(startIndex) {
-    let index = startIndex;
-    let swaps = 0;
-    while (index > 0) {
-        const parent = Math.floor((index - 1) / 2);
-        if (compareValues(state[parent], state[index]) <= 0) break;
-        [state[parent], state[index]] = [state[index], state[parent]];
-        index = parent;
-        swaps += 1;
-    }
-    return swaps;
-}
-
-function sinkDown(startIndex) {
-    let index = startIndex;
-    let swaps = 0;
-    while (true) {
-        const left = index * 2 + 1;
-        const right = left + 1;
-        let smallest = index;
-        if (left < state.length && compareValues(state[left], state[smallest]) < 0) smallest = left;
-        if (right < state.length && compareValues(state[right], state[smallest]) < 0) smallest = right;
-        if (smallest === index) break;
-        [state[index], state[smallest]] = [state[smallest], state[index]];
-        index = smallest;
-        swaps += 1;
-    }
-    return swaps;
-}
-
-function performGraphOperation(operation) {
-    
-    
-    const fullTraversal = operation === "search" && !normalizeValue(valueInput.value);
-    const value = fullTraversal ? "" : getPrimaryValue().toUpperCase();
-    const secondary = (getSecondaryValue() || state.nodes[0] || "A").toUpperCase();
-    const hasNode = state.nodes.includes(value);
-
-    if (operation === "add") {
-        if (!hasNode) {
-            state.nodes.push(value);
-            addTrace(`Added vertex ${value}.`);
-        } else {
-            addTrace(`${value} already exists.`);
-        }
-        setHighlight({
-            value,
-            mode: hasNode ? "hit" : "new"
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: 1
-        });
-    } else if (operation === "search" && graphTraversal() === "dfs") {
-        const start = state.nodes[0];
-        const {
-            order,
-            found,
-            cycle
-        } = dfsOrder(start, fullTraversal ? null : value);
-        const visitedText = order.join(" -> ") || "no vertices";
-        const line = fullTraversal ?
-            `DFS from ${start} visited ${visitedText}.` :
-            found ?
-            `DFS from ${start} visited ${visitedText} and found ${value}.` :
-            hasNode ?
-            `DFS from ${start} visited ${visitedText}; ${value} exists but is not reachable from ${start}.` :
-            `DFS from ${start} visited ${visitedText}; ${value} is not in the graph.`;
-        let note = null;
-        if (cycle) {
-            note = `Edge ${cycle[0]} - ${cycle[1]} leads back to visited ${cycle[1]}: the graph has a cycle.`;
-        } else if (!found && order.length) {
-            note = `No edge led back to a visited vertex other than the parent: no cycle in ${start}'s component.`;
-        }
-        
-        if (note) addTrace(note);
-        addTrace(line);
-        setHighlight(fullTraversal ? {
-            mode: "traversal",
-            scan: order,
-            cycleEdge: cycle,
-            note,
-            traversal: traversalSummary("DFS", start, order, cycle)
-        } : {
-            value,
-            mode: found ? "hit" : "scan",
-            scan: order,
-            cycleEdge: cycle,
-            note
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: Math.max(1, order.length),
-            plan: fullTraversal ? [`Push ${start} on the stack and mark it visited.`, "Follow the first unvisited neighbor; backtrack at dead ends until the stack is empty.", "A visited neighbor that is not the parent closes a cycle."] : undefined
-        });
-    } else if (operation === "search") {
-        const start = state.nodes[0];
-        const {
-            order,
-            found
-        } = bfsOrder(start, fullTraversal ? null : value);
-        addTrace(fullTraversal ?
-            `BFS from ${start} dequeued ${order.join(" -> ") || "no vertices"}.` :
-            found ?
-            `BFS from ${start} dequeued ${order.join(" -> ")} and found ${value}.` :
-            hasNode ?
-            `BFS from ${start} dequeued ${order.join(" -> ") || "no vertices"}; ${value} exists but is not reachable from ${start}.` :
-            `BFS from ${start} dequeued ${order.join(" -> ") || "no vertices"}; ${value} is not in the graph.`);
-        setHighlight(fullTraversal ? {
-            mode: "traversal",
-            scan: order,
-            traversal: traversalSummary("BFS", start, order, null)
-        } : {
-            value,
-            mode: found ? "hit" : "scan",
-            scan: order
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: Math.max(1, order.length),
-            plan: fullTraversal ? [`Start BFS at ${start}.`, "Dequeue the front vertex and enqueue its unvisited neighbors.", "Stop when the queue is empty: every reachable vertex was visited."] : undefined
-        });
-    } else if (operation === "remove") {
-        
-        
-        const inspected = state.nodes.length + state.edges.length;
-        const incident = state.edges.filter((edge) => edge[0] === value || edge[1] === value).length;
-        state.nodes = state.nodes.filter((node) => node !== value);
-        state.edges = state.edges.filter((edge) => edge[0] !== value && edge[1] !== value);
-        const components = componentCount();
-        const shape = !state.nodes.length ? "" : components === 1 ? " The graph is still connected." : ` The graph now has ${components} components.`;
-        addTrace(hasNode ? `Removed vertex ${value} and ${incident} incident ${incident === 1 ? "edge" : "edges"}.${shape}` : `${value} was not present.`);
-        setHighlight({
-            value,
-            mode: "remove"
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: inspected
-        });
-    } else {
-        const duplicate = hasEdge(value, secondary);
-        const selfLoop = value === secondary;
-        if (!state.nodes.includes(value)) state.nodes.push(value);
-        if (!state.nodes.includes(secondary)) state.nodes.push(secondary);
-        if (!duplicate && !selfLoop) state.edges.push([value, secondary]);
-        addTrace(selfLoop ? `Skipped self-loop on ${value}.` : duplicate ? `Edge ${value} - ${secondary} already exists.` : `Added edge ${value} - ${secondary}.`);
-        setHighlight({
-            value,
-            secondary,
-            mode: duplicate || selfLoop ? "hit" : "new",
-            edge: selfLoop ? null : [value, secondary],
-            resultValue: selfLoop ? "self-loop skipped" : `${value} - ${secondary}`
-        });
-        setMetrics(operation, {
-            primary: value,
-            secondary,
-            touched: 2
-        });
-    }
-}
-
-function hasEdge(a, b) {
-    return state.edges.some((edge) => (edge[0] === a && edge[1] === b) || (edge[0] === b && edge[1] === a));
-}
-
-function bfsOrder(start, target) {
-    if (!state.nodes.includes(start)) return {
-        order: [],
-        found: false
-    };
-    const queue = [start];
-    const discovered = new Set([start]);
-    const order = [];
-    while (queue.length) {
-        const node = queue.shift();
-        order.push(node);
-        if (node === target) return {
-            order,
-            found: true
-        };
-        neighborsOf(node).forEach((next) => {
-            if (!discovered.has(next)) {
-                discovered.add(next);
-                queue.push(next);
-            }
-        });
-    }
-    return {
-        order,
-        found: false
-    };
-}
-
-
-
-function dfsOrder(start, target) {
-    if (!state.nodes.includes(start)) return {
-        order: [],
-        found: false,
-        cycle: null
-    };
-    const order = [start];
-    const visited = new Set([start]);
-    let cycle = null;
-    if (start === target) return {
-        order,
-        found: true,
-        cycle
-    };
-    const stack = [{
-        node: start,
-        parent: null,
-        neighbors: neighborsOf(start),
-        next: 0
-    }];
-    while (stack.length) {
-        const top = stack[stack.length - 1];
-        if (top.next >= top.neighbors.length) {
-            stack.pop();
-            continue;
-        }
-        const next = top.neighbors[top.next++];
-        if (visited.has(next)) {
-            if (next !== top.parent && !cycle) cycle = [top.node, next];
-            continue;
-        }
-        visited.add(next);
-        order.push(next);
-        if (next === target) return {
-            order,
-            found: true,
-            cycle
-        };
-        stack.push({
-            node: next,
-            parent: top.node,
-            neighbors: neighborsOf(next),
-            next: 0
-        });
-    }
-    return {
-        order,
-        found: false,
-        cycle
-    };
-}
-
-function traversalSummary(kind, start, order, cycle) {
-    const total = state.nodes.length;
-    const visited = order.join(" -> ") || "no vertices";
-    const coverage = order.length === total ?
-        `${kind} visited all ${total} vertices: ${visited}` :
-        `${kind} from ${start} visited ${order.length} of ${total} vertices (the rest are not reachable): ${visited}`;
-    return {
-        coverage,
-        count: order.length,
-        cycle: cycle ? `Cycle found: edge ${cycle[0]} - ${cycle[1]} leads back to visited ${cycle[1]}` : null
-    };
-}
-
-function componentCount() {
-    const seen = new Set();
-    let count = 0;
-    state.nodes.forEach((node) => {
-        if (seen.has(node)) return;
-        count += 1;
-        const queue = [node];
-        seen.add(node);
-        while (queue.length) {
-            neighborsOf(queue.shift()).forEach((next) => {
-                if (!seen.has(next)) {
-                    seen.add(next);
-                    queue.push(next);
-                }
-            });
-        }
-    });
-    return count;
+        <div class="comparison-row${row.key === currentKey ? " active" : ""}">
+            <div><strong>${row.name}</strong><span>${row.growth}</span></div>
+            <div aria-hidden="true" class="comparison-track"><span style="width:${Math.max(8, (row.score / maxScore) * 100)}%"></span></div>
+        </div>`).join("");
 }
 
 function graphModelHTML() {
     const rows = state.nodes.map((node) => {
         const neighbors = neighborsOf(node);
-        return `<span class="adj-row"><b>${escapeHTML(node)}:</b> <span>${neighbors.length ? neighbors.map(escapeHTML).join(", ") : '<i>none</i>'}</span></span>`;
+        return `<span class="adj-row"><b>${escapeHTML(node)}:</b> <span>${neighbors.length ? neighbors.map(escapeHTML).join(", ") : "<i>none</i>"}</span></span>`;
     }).join("");
     const edges = state.edges.map((edge) => `${escapeHTML(edge[0])}-${escapeHTML(edge[1])}`).join("  ");
     return `<span class="model-heading">Adjacency list</span>${rows}` +
@@ -2131,674 +1126,566 @@ function graphModelHTML() {
 }
 
 function neighborsOf(node) {
-    const neighbors = [];
-    state.edges.forEach((edge) => {
-        const next = edge[0] === node ? edge[1] : edge[1] === node ? edge[0] : null;
-        if (next && !neighbors.includes(next)) neighbors.push(next);
-    });
-    return neighbors;
+    return Ops.neighborsOf(state, node);
 }
 
-function performTrieOperation(operation) {
-    const word = getPrimaryValue().toLowerCase();
-    const exists = state.includes(word);
-    const lengthCost = Math.max(1, word.length);
-
-    if (operation === "add") {
-        if (!exists) state.push(word);
-        addTrace(exists ? `${word} already exists.` : `Inserted ${word}.`);
-        setHighlight({
-            value: word,
-            mode: exists ? "hit" : "new",
-            prefix: word
-        });
-        setMetrics(operation, {
-            primary: word,
-            touched: lengthCost
-        });
-    } else if (operation === "search") {
-        addTrace(exists ? `Found word ${word}.` : `${word} is not a stored word.`);
-        setHighlight({
-            value: word,
-            mode: exists ? "hit" : "scan",
-            prefix: word
-        });
-        setMetrics(operation, {
-            primary: word,
-            touched: lengthCost
-        });
-    } else if (operation === "remove") {
-        state = state.filter((item) => item !== word);
-        addTrace(exists ? `Deleted ${word} and pruned any node left without a word below it.` : `${word} was not present.`);
-        setHighlight({
-            value: word,
-            mode: "remove",
-            prefix: word
-        });
-        setMetrics(operation, {
-            primary: word,
-            touched: lengthCost
-        });
-    } else {
-        const prefix = getSecondaryValue().toLowerCase() || word.slice(0, 2);
-        const matches = state.filter((item) => item.startsWith(prefix));
-        addTrace(`Prefix ${prefix}: ${matches.join(", ") || "no matches"}.`);
-        setHighlight({
-            value: prefix,
-            mode: matches.length ? "hit" : "scan",
-            prefix,
-            resultValue: matches.join(", ") || "no matches"
-        });
-        setMetrics(operation, {
-            primary: word,
-            secondary: prefix,
-            touched: prefix.length + matches.length
-        });
+function typedModel() {
+    if (currentKey === "map") {
+        return state.map((entry) => ({ key: entry.key, keyType: Ops.inferType(entry.key), value: entry.value, valueType: Ops.inferType(entry.value) }));
     }
+    return state.map((value, index) => ({ index, value, type: currentKey === "trie" ? "word" : Ops.inferType(value) }));
+}
+
+function renderModel() {
+    const kind = STRUCTURES[currentKey].kind;
+    const custom = kind === "dsu" ? dsuModelHTML() : kind === "graph" ? graphModelHTML() : null;
+    modelView.classList.toggle("is-adjacency", custom !== null);
+    if (custom !== null) modelView.innerHTML = custom;
+    else modelView.textContent = state.length ? `[\n${typedModel().map((row) => `  ${JSON.stringify(row)}`).join(",\n")}\n]` : "[]";
+}
+
+/* ---- the selected item ---- */
+
+function trieWordFor(prefix) {
+    return state.includes(prefix) ? prefix : state.find((word) => String(word).startsWith(prefix)) || "";
 }
 
 function selectionLabel(ref) {
-    if (!ref) return "Click a node, cell, bucket item, vertex, or trie node to inspect it.";
-    if (ref.kind === "map") return `key "${ref.key}" maps to "${ref.value}"`;
-    if (ref.kind === "graph-edge") return `edge ${ref.a} - ${ref.b}`;
     if (ref.kind === "dsu") return dsuSelectionLabel(ref.value);
-    if (ref.kind === "trie") return ref.value ? `prefix "${ref.value}"` : "trie root";
-    return `${STRUCTURES[currentKey].name} item ${ref.index}: "${ref.value}"`;
+    if (ref.kind === "map") return `Key ${ref.key} with the value ${ref.value}`;
+    if (ref.kind === "graph") {
+        const neighbors = neighborsOf(ref.value);
+        return neighbors.length ? `Vertex ${ref.value}, ${Ops.plural(neighbors.length, "neighbour")}: ${neighbors.join(", ")}` : `Vertex ${ref.value}, without neighbours`;
+    }
+    if (ref.kind === "trie") {
+        if (!ref.value) return `The root. ${Ops.plural(state.length, "word")} below it`;
+        const below = state.filter((word) => word.startsWith(ref.value));
+        return state.includes(ref.value) && below.length === 1 ? `The word ${ref.value}` : `The start ${ref.value}, for ${below.join(", ")}`;
+    }
+    const type = Ops.inferType(ref.value);
+    if (currentKey === "heap") {
+        const children = [ref.index * 2 + 1, ref.index * 2 + 2].filter((index) => index < state.length).map((index) => state[index]);
+        const parent = ref.index ? `parent ${state[Math.floor((ref.index - 1) / 2)]}` : "the root";
+        return `${ref.value} at index ${ref.index}: ${parent}, ${children.length ? `${children.length > 1 ? "children" : "child"} ${children.join(" and ")}` : "no children"}`;
+    }
+    if (["hashTable", "set"].includes(currentKey)) return `${ref.value} in bucket ${Ops.hashValue(ref.value, Ops.bucketCountFor(currentKey))}, a ${type}`;
+    if (currentKey === "bst") return `Key ${ref.value}, a ${type}`;
+    if (currentKey === "stack") return `${ref.value}, ${state.length - 1 - ref.index ? `${state.length - 1 - ref.index} below the top` : "on top"}, a ${type}`;
+    return `${ref.value} at ${currentKey === "array" ? "index" : "position"} ${ref.index}, a ${type}`;
 }
 
-function renderSelection() {
-    if (!selectedRef) {
-        selectedCard.classList.remove("has-selection");
-        selectedType.textContent = "none";
-        selectedLabel.textContent = selectionLabel(null);
-        editValueInput.value = "";
-        editSecondaryInput.value = "";
-        return;
+/* The same item again after the data has changed, or nothing if it is gone. */
+function locateSelected() {
+    const ref = selectedRef;
+    if (!ref) return null;
+    if (ref.kind === "dsu") return state.elements && state.elements.includes(ref.value) ? ref : null;
+    if (ref.kind === "graph") return state.nodes && state.nodes.includes(ref.value) ? { ...ref, index: state.nodes.indexOf(ref.value) } : null;
+    if (!Array.isArray(state)) return null;
+    if (ref.kind === "map") {
+        const entry = state.find((item) => item.key === ref.key);
+        return entry ? { ...ref, value: entry.value, index: state.indexOf(entry) } : null;
     }
-    selectedCard.classList.add("has-selection");
-    selectedType.textContent = inferType(selectedRef.kind === "map" ? selectedRef.value : selectedRef.value);
-    selectedLabel.textContent = selectionLabel(selectedRef);
-    editValueInput.value = selectedRef.kind === "map" ? selectedRef.key : selectedRef.value;
-    editSecondaryInput.value = selectedRef.kind === "map" ? selectedRef.value : "";
+    if (ref.kind === "trie") return !ref.value || state.some((word) => word.startsWith(ref.value)) ? ref : null;
+    if (String(state[ref.index]) === String(ref.value)) return ref;
+    const index = state.findIndex((item) => String(item) === String(ref.value));
+    return index < 0 ? null : { ...ref, index };
 }
 
-function refreshSelectedFromState() {
-    if (!selectedRef) return;
-    if (selectedRef.kind === "dsu") {
-        if (!state.elements || !state.elements.includes(selectedRef.value)) selectedRef = null;
-        return;
-    }
-    if (selectedRef.kind === "graph") {
-        if (!state.nodes.includes(selectedRef.value)) selectedRef = null;
-        return;
-    }
-    if (selectedRef.kind === "map") {
-        const entry = state.find((item) => item.key === selectedRef.key);
-        selectedRef = entry ? {
-            kind: "map",
-            key: entry.key,
-            value: entry.value
-        } : null;
-        return;
-    }
-    if (Number.isInteger(selectedRef.index) && selectedRef.index < state.length) {
-        selectedRef.value = typeof state[selectedRef.index] === "object" ? asEntryLabel(state[selectedRef.index]) : state[selectedRef.index];
-    } else if (selectedRef.kind !== "trie") {
+function renderSelection(changed = false) {
+    selectedRef = locateSelected();
+    const ref = selectedRef;
+    const editable = Boolean(ref) && ref.kind !== "dsu" && !(ref.kind === "trie" && !ref.value);
+    selectedCard.classList.toggle("has-selection", Boolean(ref));
+    selectedLabel.textContent = ref ? selectionLabel(ref) : "Click an item to look at it or change it.";
+    selectedFields.hidden = !ref;
+    updateSelectedButton.hidden = !editable;
+    editValueInput.closest("label").hidden = !editable;
+    editSecondaryField.hidden = !ref || ref.kind !== "map";
+    if (!ref || !changed) return;
+    editError.hidden = true;
+    editValueLabel.textContent = ref.kind === "map" ? "Key" : ref.kind === "trie" ? `Change ${trieWordFor(ref.value)} to` : ref.kind === "graph" ? "New name" : "New value";
+    editValueInput.value = ref.kind === "map" ? ref.key : ref.kind === "trie" ? trieWordFor(ref.value) : ref.value;
+    editSecondaryInput.value = ref.kind === "map" ? ref.value : "";
+}
+
+function selectRenderedItem(target) {
+    const item = target.closest(".selectable");
+    if (!item) return;
+    if (playing) stopPlaying();
+    const kind = item.dataset.kind;
+    selectedRef = { kind, index: Number(item.dataset.index), value: item.dataset.value };
+    if (kind === "map") selectedRef.key = item.dataset.key;
+    render();
+    renderSelection(true);
+    if (matchMedia("(max-width: 960px)").matches) selectedCard.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+function clearSelection() {
+    selectedRef = null;
+    render();
+}
+
+function updateSelected() {
+    if (!selectedRef || selectedRef.kind === "dsu") return;
+    const fail = (text) => {
+        editError.textContent = text;
+        editError.hidden = false;
+        editValueInput.focus();
+    };
+    // Steps can be looked at in any order, but only the finished data can be changed.
+    stopPlaying();
+    finishRun();
+    const wanted = selectedRef;
+    const ref = locateSelected();
+    if (!ref) {
+        render();
         selectedRef = null;
+        return;
     }
+    const typed = Ops.readTyped(editValueInput.value, readsType(currentKey, "add") ? valueTypeSelect.value : "auto");
+    if (typed.error) return fail(typed.error);
+    let next = typed.value;
+    if (!next) return fail("Enter a new value first.");
+    if (ref.kind === "graph") next = next.toUpperCase();
+    if (ref.kind === "trie") next = next.toLowerCase();
+    const old = ref.kind === "map" ? ref.key : ref.kind === "trie" ? trieWordFor(ref.value) : String(ref.value);
+    const taken = ref.kind === "graph" ? state.nodes : state.map(Ops.entryKey);
+    if (next !== old && taken.includes(next) && !["array", "linkedList", "stack", "queue", "deque", "heap"].includes(currentKey)) return fail(`${next} is already in there.`);
+
+    if (ref.kind === "graph") {
+        const rename = (node) => node === old ? next : node;
+        state = { nodes: state.nodes.map(rename), edges: state.edges.map((edge) => edge.map(rename)) };
+    } else if (ref.kind === "map") {
+        state[ref.index] = { key: next, value: normalizeValue(editSecondaryInput.value) || state[ref.index].value };
+    } else if (ref.kind === "trie") {
+        state = state.map((word) => word === old ? next : word);
+    } else {
+        state[ref.index] = next;
+        if (currentKey === "heap") Ops.heapify(state);
+    }
+    const index = ref.kind === "graph" ? state.nodes.indexOf(next) : state.findIndex((item) => Ops.entryKey(item) === next);
+    selectedRef = { ...wanted, index: ["array", "linkedList", "stack", "queue", "deque"].includes(currentKey) ? ref.index : index, value: ref.kind === "map" ? state[ref.index].value : next };
+    if (ref.kind === "map") selectedRef.key = next;
+    const text = ref.kind === "map" ? `The pair is now ${next} with the value ${state[ref.index].value}.` : `Changed ${old} to ${next}.${currentKey === "heap" ? " The heap was put in order again." : ""}`;
+    addTrace(text);
+    setMetrics("special", { touched: 1, plan: ["Go to the selected item.", "Write the new value.", "Draw the structure again."] });
+    lastMetrics.label = "Change";
+    setHighlight({ hit: [ref.kind === "graph" || ref.kind === "trie" ? next : selectedRef.index], text });
+    render({ moving: true });
+    renderSelection(true);
 }
 
-function render() {
-    renderComplexity();
+/* ---- drawing ---- */
+
+function render({ moving = false } = {}) {
     const config = STRUCTURES[currentKey];
     const size = structureSize();
     sizePill.textContent = `n = ${size}`;
     if (config.kind !== "dsu") dsuClearAttributes();
-    if (config.kind === "dsu") {
-        modelView.innerHTML = dsuModelHTML();
-        modelView.classList.add("is-adjacency");
-    } else if (config.kind === "graph") {
-        modelView.innerHTML = graphModelHTML();
-        modelView.classList.add("is-adjacency");
-    } else {
-        modelView.classList.remove("is-adjacency");
-        modelView.textContent = JSON.stringify(typedModel(), null, 2);
-    }
-    
     traceList.innerHTML = trace.map((item) => `<li>${escapeHTML(item).replace(/-&gt;/g, '<span class="trace-arrow">-&gt;</span>')}</li>`).join("");
-    refreshSelectedFromState();
+    renderModel();
     renderSelection();
+    renderComplexity();
     renderMetrics();
     renderComparison();
-
-    if (!size) {
-        visual.innerHTML = `<div class="empty-state">Empty ${config.name}</div>`;
-        return;
-    }
-
-    if (config.kind === "array") renderArray();
-    if (config.kind === "list") renderList("list-row");
-    if (config.kind === "stack") renderStack();
-    if (config.kind === "queue") renderList("queue-row");
-    if (config.kind === "deque") renderList("deque-row");
-    if (config.kind === "buckets") renderBuckets();
-    if (config.kind === "tree") renderTree(buildBST(state), false);
-    if (config.kind === "heap") renderTree(buildHeapTree(state), true);
-    if (config.kind === "graph") renderGraph();
-    if (config.kind === "dsu") renderDisjointSet();
-    if (config.kind === "trie") renderTrie();
-    fitStageContent();
+    drawStructure(moving);
+    showAccount();
 }
 
+const DRAWINGS = {
+    array: drawArray,
+    list: drawLinkedList,
+    stack: drawStack,
+    queue: drawLane,
+    deque: drawLane,
+    buckets: drawBuckets,
+    tree: () => drawTree(false),
+    heap: () => drawTree(true),
+    graph: drawGraph,
+    trie: drawTrie,
+    dsu: () => renderDisjointSet()
+};
 
-
-function fitStageContent() {
-    const overflow = visual.scrollWidth - visualStage.clientWidth;
-    visualStage.scrollLeft = overflow > 0 ? overflow / 2 : 0;
-}
-
-function classFor(value, index) {
-    const text = String(value);
-    if (selectedRef && selectedRef.kind === "map" && selectedRef.key === text) return "is-selected";
-    if (selectedRef && selectedRef.index === index && selectedRef.kind !== "trie") return "is-selected";
-    if (selectedRef && selectedRef.value !== undefined && String(selectedRef.value) === text) return "is-selected";
-    if (highlight.index === index) return `is-${highlight.mode || "hit"}`;
-    if (highlight.indices) {
-        if (highlight.indices.includes(index)) {
-            return highlight.value !== undefined && String(highlight.value) === text ? `is-${highlight.mode || "hit"}` : "is-scan";
-        }
-        return "";
-    }
-    if (highlight.value !== undefined && String(highlight.value) === text) return `is-${highlight.mode || "hit"}`;
-    if (highlight.scan && highlight.scan.slice(0, Math.max(1, lastMetrics.touched)).map(String).includes(text)) return "is-scan";
-    return "";
-}
-
-function typeBadge(value, forcedType) {
-    return `<span class="type-badge">${escapeHTML(forcedType || inferType(value))}</span>`;
-}
-
-function renderArray() {
-    visual.innerHTML = `<div class="array-row">
-        ${state.map((item, index) => `
-            <div class="array-item">
-                <div class="index-label">[${index}]</div>
-                <button class="ds-cell selectable ${classFor(item, index)}" data-kind="linear" data-index="${index}" data-value="${escapeHTML(item)}" type="button">
-                    <span>${escapeHTML(item)}</span>${typeBadge(item)}
-                </button>
-            </div>
-        `).join("")}
-    </div>`;
-}
-
-const POINTER = '<svg aria-hidden="true" viewBox="0 0 28 12"><path d="M0 6h26M20 1l6 5-6 5"/></svg>';
-
-function renderList(rowClass) {
-    const labels = currentKey === "linkedList" ? ["head", "tail"] : ["front", "back"];
-    const connector = currentKey === "linkedList" ? POINTER : "&#9474;";
-    visual.innerHTML = `<div class="${rowClass}">
-        ${state.map((item, index) => `
-            <div class="array-item">
-                <div class="role-label">${index === 0 ? labels[0] : index === state.length - 1 ? labels[1] : "&nbsp;"}</div>
-                <button class="ds-node selectable ${classFor(item, index)}" data-kind="linear" data-index="${index}" data-value="${escapeHTML(item)}" type="button">
-                    <small class="slot-index">${index}</small>
-                    <span>${escapeHTML(item)}</span>${typeBadge(item)}
-                </button>
-            </div>
-            ${index < state.length - 1 ? `<span class="arrow">${connector}</span>` : ""}
-        `).join("")}
-        ${currentKey === "linkedList" ? `<span class="arrow">${POINTER}</span><div class="array-item"><div class="role-label">&nbsp;</div><span class="null-terminator">null</span></div>` : ""}
-    </div>`;
-}
-
-function renderStack() {
-    visual.innerHTML = `<div class="stack-wrap">
-        <div class="stack-column">
-            ${state.map((item, index) => `
-                <div class="array-item stack-item">
-                    ${index === state.length - 1 ? `<div class="role-label stack-top-label">top: push and pop here</div>` : ""}
-                    <button class="ds-cell stack-cell selectable ${classFor(item, index)}" data-kind="linear" data-index="${index}" data-value="${escapeHTML(item)}" type="button">
-                        <small class="slot-index">[${index}]</small>
-                        <span>${escapeHTML(item)}</span>${typeBadge(item)}
-                    </button>
-                    ${index === 0 ? `<div class="role-label stack-base-label">bottom</div>` : ""}
-                </div>
-            `).join("")}
-        </div>
-    </div>`;
-}
-
-function renderBuckets() {
-    const bucketCount = currentKey === "hashTable" ? 7 : 6;
-    const buckets = Array.from({
-        length: bucketCount
-    }, () => []);
-    state.forEach((entry, stateIndex) => {
-        buckets[hashValue(entryKey(entry), bucketCount)].push({
-            entry,
-            stateIndex
-        });
+/* Items that stay keep their identity between two drawings, so they can slide to their new place. */
+function drawnItems() {
+    const seen = new Map();
+    return Array.from(visual.querySelectorAll(".selectable")).map((node) => {
+        const name = `${node.classList[0]}|${node.dataset.key || node.dataset.value}`;
+        const count = (seen.get(name) || 0) + 1;
+        seen.set(name, count);
+        return [`${name}|${count}`, node];
     });
-    const activeBucket = highlight.bucket;
-
-    visual.innerHTML = `<div class="bucket-table">
-        ${buckets.map((bucket, index) => `
-            <div class="bucket-row ${activeBucket === index ? "is-active-bucket" : ""}">
-                <div class="bucket-label">${index}</div>
-                <div class="bucket-chain">
-                    ${bucket.length ? bucket.map(({ entry, stateIndex }) => `
-                        <button class="ds-node selectable ${classFor(entryKey(entry), stateIndex)}" data-kind="${currentKey === "map" ? "map" : "linear"}" data-index="${stateIndex}" data-key="${escapeHTML(entryKey(entry))}" data-value="${escapeHTML(typeof entry === "object" ? entry.value : entry)}" type="button">
-                            ${typeof entry === "object" ?
-                                `<span>${escapeHTML(entry.key)}</span><small class="entry-value">value ${escapeHTML(entry.value)}</small>` :
-                                `<span>${escapeHTML(entry)}</span>`}
-                            ${typeBadge(typeof entry === "object" ? entry.value : entry)}
-                        </button>
-                    `).join(`<span class="arrow">${POINTER}</span>`) : `<span class="role-label">empty</span>`}
-                    ${bucket.length > 1 ? `<span class="bucket-load">${bucket.length}-long chain</span>` : ""}
-                </div>
-            </div>
-        `).join("")}
-    </div>`;
 }
 
-function buildBST(values) {
-    let root = null;
-    values.forEach((value) => {
-        root = insertBST(root, value);
-    });
-    return root;
-}
+function drawStructure(moving) {
+    const config = STRUCTURES[currentKey];
+    const slide = moving && config.kind !== "dsu" && !reducedMotion();
+    const places = new Map();
+    if (slide) drawnItems().forEach(([name, node]) => places.set(name, node.getBoundingClientRect()));
+    const focused = visual.contains(document.activeElement) ? document.activeElement.closest(".selectable") : null;
+    const focusName = focused && (drawnItems().find(([, node]) => node === focused) || [])[0];
 
-function insertBST(node, value) {
-    if (!node) {
-        return {
-            value,
-            left: null,
-            right: null
-        };
+    visualStage.dataset.kind = config.kind;
+    if (!structureSize() && !highlight.ghost) visual.innerHTML = `<div class="empty-state"><strong>The ${escapeHTML(config.name.toLowerCase())} is empty.</strong><span>Add an item, or press Reset for the example.</span></div>`;
+    else DRAWINGS[config.kind]();
+
+    const items = drawnItems();
+    if (focusName) {
+        const again = items.find(([name]) => name === focusName);
+        if (again) again[1].focus({ preventScroll: true });
     }
-    if (compareValues(value, node.value) < 0) {
-        node.left = insertBST(node.left, value);
-    } else {
-        node.right = insertBST(node.right, value);
-    }
-    return node;
-}
-
-function buildHeapTree(values) {
-    const nodes = values.map((value) => ({
-        value,
-        left: null,
-        right: null
-    }));
-    nodes.forEach((node, index) => {
-        node.left = nodes[index * 2 + 1] || null;
-        node.right = nodes[index * 2 + 2] || null;
+    if (slide) items.forEach(([name, node]) => {
+        const before = places.get(name);
+        if (!before) return;
+        const now = node.getBoundingClientRect();
+        const dx = before.left - now.left;
+        const dy = before.top - now.top;
+        if (Math.abs(dx) + Math.abs(dy) > 1) node.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 240, easing: "ease-out" });
     });
-    return nodes[0] || null;
+    keepMarkInView();
 }
 
-/* The drawings are laid out for a stage about 800 px wide and grow with a wider one. */
+/* Only a big structure is larger than the stage. The item in question is then scrolled to, inside the stage. */
+function keepMarkInView() {
+    if (visual.scrollWidth <= visual.clientWidth + 1 && visual.scrollHeight <= visual.clientHeight + 1) return;
+    const mark = visual.querySelector(".animation-focus, .animation-result, .animation-miss, .is-fresh, .is-gone");
+    if (!mark) return;
+    const box = visual.getBoundingClientRect();
+    const node = mark.getBoundingClientRect();
+    if (node.left < box.left || node.right > box.right) visual.scrollLeft += node.left + node.width / 2 - box.left - box.width / 2;
+    if (node.top < box.top || node.bottom > box.bottom) visual.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
+}
+
+/* The space for a drawing, and how much bigger than on a laptop things may get. */
+function drawingBox() {
+    const style = getComputedStyle(visual);
+    const w = Math.max(240, visual.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    const h = Math.max(180, visual.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    return { w, h, grow: Math.max(1, Math.min(2.1, w / 860, h / 290)), rem: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 };
+}
+
+/* Used by the Disjoint Set, whose drawing sets its own height. */
 function stageScale() {
     return Math.max(1, Math.min(1.7, visualStage.clientWidth / 800));
 }
 
-const TREE_NODE_WIDTH = 96;
-const TREE_NODE_HEIGHT = 74;
-const TREE_SLOT = 104;
-const TREE_LEVEL = 116;
-
-
 function availableStageWidth() {
-    return Math.max(280, visualStage.clientWidth - 44);
+    return Math.max(280, visual.clientWidth - 32);
 }
 
-const CANVAS_PAD = 14;
+const listed = (names, name) => Boolean(names) && names.includes(name);
 
-
-
-
-function columnMetrics(columns, naturalSlot, minSlot) {
-    const usable = availableStageWidth() - CANVAS_PAD * 2;
-    const slot = Math.max(minSlot, Math.min(naturalSlot, usable / Math.max(1, columns)));
-    return {
-        slot,
-        ratio: slot / naturalSlot
-    };
+/* How an item is marked in the step on show. A selected item keeps its frame on top of that. */
+function markClass(name, selected) {
+    const marks = highlight;
+    const mark = listed(marks.hit, name) ? "is-hit animation-result" :
+        listed(marks.miss, name) ? "animation-miss" :
+        listed(marks.gone, name) ? "is-gone" :
+        listed(marks.fresh, name) ? "is-fresh" :
+        listed(marks.focus, name) ? "animation-focus" :
+        listed(marks.wait, name) ? "is-wait" :
+        listed(marks.seen, name) ? "animation-done" : "";
+    return `${mark}${selected ? " is-selected" : ""}`;
 }
 
-
-
-
-
-
-function levelHeight(levels, naturalLevel, minLevel, ratio, reserve = 0) {
-    const maxStage = Math.min(window.innerHeight * 0.52, 1000);
-    const budget = Math.max(240, maxStage - 56 - reserve);
-    return Math.round(Math.max(minLevel, Math.min(naturalLevel * Math.max(ratio, 0.72), (budget - 60) / Math.max(1, levels))));
+/* The value that is looked for travels with the item it is compared with. */
+function needleData(name) {
+    const { needle, focus, hit, miss, gone } = highlight;
+    return needle && [focus, hit, miss, gone].some((names) => listed(names, name)) ? ` data-needle="${escapeHTML(needle)}"` : "";
 }
 
-function renderTree(root, includeArray) {
+function isSelected(kind, name) {
+    if (!selectedRef || selectedRef.kind !== kind) return false;
+    return kind === "linear" ? selectedRef.index === name : kind === "map" ? selectedRef.key === name : selectedRef.value === name;
+}
+
+/* The type is worth a line only where a structure mixes several. */
+function typeBadge(value) {
+    return Ops.hasMixedTypes(state) ? `<span class="type-badge">${escapeHTML(Ops.inferType(value))}</span>` : "";
+}
+
+function itemButton(classes, item, index, { style = "", inside = "", hint = "" } = {}) {
+    return `<button class="${classes} selectable ${markClass(index, isSelected("linear", index))}" data-index="${index}" data-kind="linear" data-value="${escapeHTML(item)}"${needleData(index)}${style ? ` style="${style}"` : ""} title="${escapeHTML(item)}, ${Ops.inferType(item)}${hint}" type="button">${inside}<span>${escapeHTML(item)}</span>${typeBadge(item)}</button>`;
+}
+
+const longest = (items) => Math.max(1, ...items.map((item) => String(item).length));
+
+/* Rows of equal cells: as few rows as possible, unless another one makes the text clearly bigger. */
+function fitCells(count, letters, { w, h, grow, rem }, { label = 0, beside = 0, max = 150 } = {}) {
+    let best = null;
+    for (let rows = 1; rows <= Math.max(1, Math.min(count, 12)); rows += 1) {
+        const columns = Math.ceil(count / rows);
+        const slot = Math.min((w - 2) / columns, max * grow * (1 + beside));
+        const width = slot / (1 + beside);
+        const height = Math.min(h / rows - label * rem, width, max * grow);
+        if (height < 26) break;
+        const font = Math.max(11, Math.min(height * 0.36, (width - 12) / (letters * 0.62), 38 * grow));
+        if (!best || font > best.font * 1.22) best = { rows, columns, width: Math.floor(width), height: Math.floor(height), font: Math.round(font * 10) / 10 };
+    }
+    if (best) return best;
+    const width = Math.max(44, letters * 7 + 12);
+    return { rows: 0, columns: Math.max(1, Math.floor(w / (width * (1 + beside)))), width, height: 34, font: 12 };
+}
+
+const cellStyle = (fit) => `--cols:${fit.columns}; --cell-w:${fit.width}px; --cell-h:${fit.height}px; --cell-font:${fit.font}px`;
+const ghostLetters = () => run && highlight.ghost ? String(run.result.returned) : "";
+
+function drawArray() {
+    const fit = fitCells(state.length + (highlight.ghost ? 1 : 0), longest([...state, ghostLetters()]), drawingBox(), { label: 37, max: 150 });
+    const slot = (index, inside) => `<div class="array-item"><div class="index-label">${index}</div>${inside}</div>`;
+    visual.innerHTML = `<div class="array-row" style="${cellStyle(fit)}">${state.map((item, index) => slot(index, itemButton("ds-cell", item, index))).join("")}${highlight.ghost ? slot(state.length, '<div class="ds-ghost"></div>') : ""}</div>`;
+}
+
+const POINTER = '<svg aria-hidden="true" class="pointer" viewBox="0 0 28 12"><path d="M0 6h26M20 1l6 5-6 5"/></svg>';
+
+function endLabel(index, first, last) {
+    if (state.length === 1) return `${first} and ${last}`;
+    return index === 0 ? first : index === state.length - 1 ? last : "&nbsp;";
+}
+
+function drawLinkedList() {
+    const count = state.length + 1 + (highlight.ghost ? 1 : 0);
+    const fit = fitCells(count, longest([...state, "null", ghostLetters()]), drawingBox(), { label: 37, beside: 0.42, max: 112 });
+    visual.innerHTML = `<div class="list-row" style="${cellStyle(fit)}">${state.map((item, index) => `
+        <div class="list-link"><div class="array-item"><div class="role-label">${endLabel(index, "head", "tail")}</div>${itemButton("ds-node", item, index)}</div><span class="arrow">${highlight.ghost && index === state.length - 1 ? "" : POINTER}</span></div>`).join("")}
+        ${highlight.ghost ? '<div class="list-link"><div class="array-item"><div class="role-label">&nbsp;</div><div class="ds-ghost"></div></div><span class="arrow"></span></div>' : ""}
+        <div class="list-link"><div class="array-item"><div class="role-label">&nbsp;</div><span class="null-terminator">null</span></div></div>
+    </div>`;
+}
+
+/* Queue and deque: a lane that is open where items come and go. */
+function drawLane() {
+    const deque = currentKey === "deque";
+    const fit = fitCells(state.length + (highlight.ghost ? 1 : 0), longest([...state, ghostLetters()]), drawingBox(), { label: 50, max: 140 });
+    const ghost = '<div class="array-item"><div class="role-label">&nbsp;</div><div class="ds-ghost"></div></div>';
+    visual.innerHTML = `<div class="${deque ? "deque-row" : "queue-row"} lane" style="${cellStyle(fit)}">${highlight.ghost === "front" ? ghost : ""}${state.map((item, index) => `
+        <div class="array-item"><div class="role-label">${endLabel(index, "front", "back")}</div>${itemButton("ds-node", item, index)}</div>`).join("")}${highlight.ghost === "back" ? ghost : ""}</div>`;
+}
+
+function drawStack() {
+    const box = drawingBox();
+    const count = state.length + (highlight.ghost ? 1 : 0);
+    const height = Math.floor(Math.max(26, Math.min((box.h - 12) / Math.max(4, count), 58 * box.grow)));
+    const width = Math.floor(Math.min(box.w - 130, 300 * box.grow));
+    const font = Math.max(12, Math.min(height * 0.42, (width - 24) / (longest([...state, ghostLetters()]) * 0.62), 30 * box.grow));
+    visual.innerHTML = `<div class="stack-column" style="--cell-w:${width}px; --cell-h:${height}px; --cell-font:${font.toFixed(1)}px">
+        ${state.map((item, index) => `<div class="stack-item"><small class="slot-index">${index}</small>${itemButton("ds-cell stack-cell", item, index)}<span class="role-label">${index === state.length - 1 ? "top" : index === 0 ? "bottom" : ""}</span></div>`).join("")}
+        ${highlight.ghost ? '<div class="stack-item"><small class="slot-index"></small><div class="ds-ghost"></div><span class="role-label"></span></div>' : ""}
+    </div>`;
+}
+
+function drawBuckets() {
+    const box = drawingBox();
+    const isMap = currentKey === "map";
+    const count = Ops.bucketCountFor(currentKey);
+    const buckets = Array.from({ length: count }, () => []);
+    state.forEach((entry, index) => buckets[Ops.hashValue(Ops.entryKey(entry), count)].push({ entry, index }));
+    const height = Math.floor(Math.max(32, Math.min(box.h / count, 74 * box.grow)));
+    const longestChain = Math.max(1, ...buckets.map((bucket) => bucket.length));
+    const letters = longest(state.map((entry) => isMap ? `${entry.key}${entry.value}==` : entry));
+    const room = (box.w - 64) / longestChain - 34;
+    const font = Math.max(11, Math.min((height - 10) * 0.46, (room - 22) / (letters * 0.62), 26 * box.grow));
+    visual.innerHTML = `<div class="bucket-table" style="--row-h:${height}px; --cell-font:${font.toFixed(1)}px">
+        ${buckets.map((bucket, number) => `
+        <div class="bucket-row${highlight.bucket === number ? " is-active-bucket" : ""}">
+            <div class="bucket-label">${number}</div>
+            <div class="bucket-chain">${bucket.length ? bucket.map(({ entry, index }) => {
+                const name = Ops.entryKey(entry);
+                const text = isMap ? `<span>${escapeHTML(name)}</span><small class="entry-value">${escapeHTML(entry.value)}</small>` : `<span>${escapeHTML(name)}</span>${typeBadge(entry)}`;
+                const value = isMap ? entry.value : entry;
+                return `<button class="ds-node selectable ${markClass(index, isSelected(isMap ? "map" : "linear", isMap ? name : index))}" data-index="${index}" data-key="${escapeHTML(name)}" data-kind="${isMap ? "map" : "linear"}" data-value="${escapeHTML(value)}" title="${escapeHTML(isMap ? `${name}: ${value}` : `${name}, ${Ops.inferType(name)}`)}" type="button">${text}</button>`;
+            }).join(`<span class="arrow">${POINTER}</span>`) : '<span class="role-label">empty</span>'}</div>
+        </div>`).join("")}
+    </div>`;
+}
+
+/* ---- trees ---- */
+
+function drawTree(isHeap) {
+    const box = drawingBox();
     const entries = [];
-    let column = 0;
-    let maxDepth = 0;
-
-    if (includeArray) {
-        
-        
-        
-        (function collect(node, index) {
-            if (!node) return;
-            const depth = Math.floor(Math.log2(index + 1));
-            maxDepth = Math.max(maxDepth, depth);
-            entries.push({
-                node,
-                depth,
-                index
-            });
-            collect(node.left, index * 2 + 1);
-            collect(node.right, index * 2 + 2);
-        })(root, 0);
-        column = Math.pow(2, maxDepth);
-        entries.forEach((entry) => {
-            const slotsInLevel = Math.pow(2, entry.depth);
-            entry.column = ((entry.index + 1 - slotsInLevel) + 0.5) * (column / slotsInLevel);
+    let columns = 0;
+    let depth = 0;
+    if (isHeap) {
+        depth = Math.floor(Math.log2(state.length));
+        columns = 2 ** depth;
+        state.forEach((value, index) => {
+            const level = Math.floor(Math.log2(index + 1));
+            entries.push({ value, index, level, column: (index + 1.5 - 2 ** level) * (columns / 2 ** level), parent: index ? Math.floor((index - 1) / 2) : null });
         });
     } else {
-        
-        
-        
-        (function place(node, depth, parent) {
+        const places = new Map(state.map((value, index) => [String(value), index]));
+        (function place(node, level, parent, side) {
             if (!node) return;
-            maxDepth = Math.max(maxDepth, depth);
-            place(node.left, depth + 1, node);
-            entries.push({
-                node,
-                depth,
-                column: column + 0.5,
-                side: parent ? (parent.left === node ? "L" : "R") : ""
-            });
-            column += 1;
-            place(node.right, depth + 1, node);
-        })(root, 0, null);
+            depth = Math.max(depth, level);
+            const entry = { value: node.value, index: places.get(String(node.value)), level, parent, side };
+            place(node.left, level + 1, entry, "left");
+            entry.column = columns + 0.5;
+            columns += 1;
+            entries.push(entry);
+            place(node.right, level + 1, entry, "right");
+        })(Ops.buildBST(state), 0, null, "");
+        entries.sort((a, b) => a.level - b.level || a.column - b.column);
     }
 
-    const {
-        slot,
-        ratio
-    } = columnMetrics(column, TREE_SLOT * stageScale(), 56);
-    const level = levelHeight(maxDepth + 1, TREE_LEVEL * stageScale(), 78, ratio, includeArray ? 150 : 0);
-    const nodeWidth = Math.round(TREE_NODE_WIDTH * stageScale() * ratio);
-    const nodeHeight = Math.min(Math.round(TREE_NODE_HEIGHT * stageScale() * Math.max(ratio, 0.72)), level - 24);
-    const width = Math.max(280, Math.round(column * slot) + CANVAS_PAD * 2);
-    const height = Math.max(300, 60 + (maxDepth + 1) * level);
+    const letters = longest(state);
+    const strip = isHeap ? 58 * Math.min(1.5, box.grow) : 0;
+    const free = box.h - strip;
+    const level = Math.max(isHeap ? 46 : 50, free / (depth + 1));
+    const slot = Math.max(30, Math.min(box.w / columns, 190 * box.grow));
+    const nodeHeight = Math.round(Math.max(26, Math.min(level * 0.62, 62 * box.grow)));
+    const nodeWidth = Math.round(Math.min(slot * 0.94, Math.max(nodeHeight * 1.5, letters * nodeHeight * 0.3 + 24)));
+    const font = Math.max(11, Math.min(nodeHeight * 0.46, (nodeWidth - 8) / (letters * 0.62), 30 * box.grow));
+    const width = Math.round(Math.max(columns * slot, nodeWidth));
+    const height = Math.floor((depth + 1) * level);
     entries.forEach((entry) => {
-        entry.x = CANVAS_PAD + entry.column * slot;
-        entry.y = 22 + entry.depth * level;
+        entry.x = entry.column * slot;
+        entry.y = (entry.level + 0.5) * level;
     });
 
-    const byNode = new Map(entries.map((item) => [item.node, item]));
-    const links = [];
-    entries.forEach((item) => {
-        [item.node.left, item.node.right].forEach((child) => {
-            const target = byNode.get(child);
-            if (target) links.push([item, target]);
-        });
+    const onPath = (entry) => highlight.needle && [highlight.seen, highlight.focus, highlight.hit, highlight.miss, highlight.gone].some((names) => listed(names, entry.index));
+    const chips = !isHeap && level - nodeHeight >= 22;
+    const links = entries.filter((entry) => entry.parent !== null).map((entry) => {
+        const from = isHeap ? entries[entry.parent] : entry.parent;
+        const walked = !isHeap && onPath(entry) && onPath(from);
+        const [y1, y2] = [from.y + nodeHeight / 2, entry.y - nodeHeight / 2];
+        const [x, y] = [(from.x + entry.x) / 2, (y1 + y2) / 2];
+        return `<line class="${walked ? "is-walked" : ""}" x1="${from.x.toFixed(1)}" x2="${entry.x.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}" />${chips ? `<circle class="edge-chip" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" /><text class="edge-label${walked ? " is-walked" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${entry.side === "left" ? "&lt;" : "&gt;"}</text>` : ""}`;
     });
 
-    const indexOf = (value) => state.findIndex((item) => String(item) === String(value));
-
-    visual.innerHTML = `<div class="tree-canvas" style="width:${width}px; height:${height}px; --node-w:${nodeWidth}px; --node-h:${nodeHeight}px">
-        <svg class="link-layer" style="width:${width}px; height:${height}px" viewBox="0 0 ${width} ${height}">
-            ${links.map(([from, to]) => `
-                <line x1="${from.x.toFixed(1)}" y1="${from.y + nodeHeight}" x2="${to.x.toFixed(1)}" y2="${to.y}" stroke-width="2" />
-                ${includeArray ? "" : `<circle class="edge-chip" cx="${((from.x + to.x) / 2).toFixed(1)}" cy="${(from.y + nodeHeight + to.y) / 2}" r="11" /><text class="edge-label" x="${((from.x + to.x) / 2).toFixed(1)}" y="${(from.y + nodeHeight + to.y) / 2}" text-anchor="middle" dominant-baseline="central">${to.side === "L" ? "&lt;" : "&#8805;"}</text>`}
-            `).join("")}
-        </svg>
-        ${entries.map((item) => `
-            <button class="tree-node selectable ${classFor(item.node.value, indexOf(item.node.value))}" data-kind="linear" data-index="${indexOf(item.node.value)}" data-value="${escapeHTML(item.node.value)}" style="left:${(item.x - nodeWidth / 2).toFixed(1)}px; top:${item.y}px" type="button">
-                <span>${escapeHTML(item.node.value)}</span>
-            </button>
-        `).join("")}
-    </div>
-    ${includeArray ? `<div class="heap-array" aria-label="Backing array">${state.map((item, index) => `
-        <div class="heap-slot">
-            <small class="slot-index">${index}</small>
-            <button class="ds-cell selectable ${classFor(item, index)}" data-kind="linear" data-index="${index}" data-value="${escapeHTML(item)}" type="button"><span>${escapeHTML(item)}</span></button>
-            <small class="slot-index">${index === 0 ? "root" : `p=${Math.floor((index - 1) / 2)}`}</small>
-        </div>`).join("")}</div>` : ""}`;
+    const cell = Math.min(box.w / state.length, 64 * box.grow);
+    visual.innerHTML = `<div class="tree-canvas" style="width:${width}px; height:${height}px; --node-w:${nodeWidth}px; --node-h:${nodeHeight}px; --cell-font:${font.toFixed(1)}px">
+        <svg aria-hidden="true" class="link-layer" viewBox="0 0 ${width} ${height}">${links.join("")}</svg>
+        ${entries.map((entry) => itemButton("tree-node", entry.value, entry.index, { style: `left:${(entry.x - nodeWidth / 2).toFixed(1)}px; top:${(entry.y - nodeHeight / 2).toFixed(1)}px` })).join("")}
+    </div>${isHeap ? `<div aria-label="The same heap as an array" class="heap-array" role="group" style="--cell-w:${Math.floor(cell)}px; --cell-h:${Math.floor(strip * 0.56)}px; --cell-font:${Math.max(11, Math.min(strip * 0.28, (cell - 8) / (letters * 0.62))).toFixed(1)}px">
+        ${state.map((item, index) => `<div class="heap-slot"><small class="slot-index">${index}</small>${itemButton("ds-cell", item, index, { hint: index ? `, parent at ${Math.floor((index - 1) / 2)}` : ", the root" })}</div>`).join("")}</div>` : ""}`;
 }
 
-const GRAPH_NODE_RADIUS = 34;
+/* A word reads from left to right, one node for each letter. */
+function drawTrie() {
+    const box = drawingBox();
+    const nodes = [];
+    let rows = 0;
+    let depth = 0;
+    (function place(node, level, parent) {
+        depth = Math.max(depth, level);
+        const entry = { node, level, parent };
+        nodes.push(entry);
+        const children = Object.values(node.children).map((child) => place(child, level + 1, entry));
+        entry.row = children.length ? (children[0].row + children[children.length - 1].row) / 2 : (rows += 1) - 0.5;
+        return entry;
+    })(Ops.buildTrie(state), 0, null);
 
+    const rowHeight = Math.max(34, Math.min(box.h / rows, 150 * box.grow));
+    const tagged = rowHeight >= 48;
+    const slot = Math.min(box.w / (depth + 1), 210 * box.grow);
+    const size = Math.round(Math.min(rowHeight - (tagged ? 24 : 6), slot * 0.62, 60 * box.grow));
+    const width = Math.round((depth + 1) * slot);
+    const height = Math.floor(rows * rowHeight);
+    nodes.forEach((entry) => {
+        entry.x = (entry.level + 0.5) * slot;
+        entry.y = entry.row * rowHeight - (tagged ? 9 : 0);
+    });
+    const marked = (entry) => [highlight.seen, highlight.focus, highlight.hit].some((names) => listed(names, entry.node.wordPrefix));
+    visual.innerHTML = `<div class="trie-canvas" style="width:${width}px; height:${height}px; --node-w:${size}px; --node-h:${size}px; --cell-font:${Math.max(12, size * 0.46).toFixed(1)}px">
+        <svg aria-hidden="true" class="link-layer" viewBox="0 0 ${width} ${height}">${nodes.filter((entry) => entry.parent).map((entry) => `<line class="${marked(entry) && marked(entry.parent) ? "is-walked" : ""}" x1="${(entry.parent.x + size / 2).toFixed(1)}" x2="${(entry.x - size / 2).toFixed(1)}" y1="${entry.parent.y.toFixed(1)}" y2="${entry.y.toFixed(1)}" />`).join("")}</svg>
+        ${nodes.map(({ node, x, y }, index) => {
+            const prefix = node.wordPrefix;
+            const title = node.root ? "The root" : `${prefix}${node.terminal ? ", a word" : ""}`;
+            return `<button class="trie-node selectable ${node.terminal ? "is-terminal " : ""}${node.root ? "is-root " : ""}${markClass(prefix, isSelected("trie", prefix))}" data-index="${index}" data-kind="trie" data-value="${escapeHTML(prefix)}" style="left:${(x - size / 2).toFixed(1)}px; top:${(y - size / 2).toFixed(1)}px" title="${escapeHTML(title)}" type="button"><span>${node.root ? "&#9679;" : escapeHTML(node.char)}</span></button>${tagged && node.terminal ? `<small class="word-tag" style="left:${x.toFixed(1)}px; top:${(y + size / 2 + 2).toFixed(1)}px">${escapeHTML(prefix)}</small>` : ""}`;
+        }).join("")}
+    </div>`;
+}
 
+/* ---- graphs ---- */
 
-
-function graphComponents() {
-    const components = [];
+/* The parts of the graph, each as layers: the start, everything one edge away, two edges away, ... */
+function graphLayers() {
     const seen = new Set();
+    const parts = [];
     state.nodes.forEach((root) => {
         if (seen.has(root)) return;
-        seen.add(root);
         const layers = [];
         let frontier = [root];
+        seen.add(root);
         while (frontier.length) {
             layers.push(frontier);
             const next = [];
             frontier.forEach((node) => neighborsOf(node).forEach((neighbor) => {
-                if (!seen.has(neighbor)) {
-                    seen.add(neighbor);
-                    next.push(neighbor);
-                }
+                if (seen.has(neighbor)) return;
+                seen.add(neighbor);
+                next.push(neighbor);
             }));
             frontier = next;
         }
-        components.push(layers);
+        parts.push(layers);
     });
-    return components;
+    return parts;
 }
 
-const GRAPH_SLOT = 150;
-const GRAPH_LEVEL = 118;
-const GRAPH_COMPONENT_GAP = 60;
-
-function graphLayout() {
-    const components = graphComponents();
-    const columns = components.map((layers) => Math.max(...layers.map((layer) => layer.length)));
-    const depth = Math.max(...components.map((layers) => layers.length));
-    const naturalWidth = columns.reduce((sum, count) => sum + count * GRAPH_SLOT, 0) + (components.length - 1) * GRAPH_COMPONENT_GAP + 40;
-    const ratio = Math.min(stageScale(), availableStageWidth() / naturalWidth);
-    if (Math.max(...columns) > 5 || depth > 6 || ratio < 0.6) return null;
-    const nodeRadius = Math.round(GRAPH_NODE_RADIUS * Math.max(0.75, ratio));
-    const slot = GRAPH_SLOT * ratio;
-    const width = Math.max(280, Math.round(naturalWidth * ratio));
-    const level = Math.max(nodeRadius * 2 + 34, GRAPH_LEVEL * Math.max(0.8, ratio));
-    const height = Math.max(300, Math.round(depth * level + 24));
-    const top = (height - (depth - 1) * level) / 2;
+/* Layers from left to right or from top to bottom, whichever leaves more room, or a ring for a crowd. */
+function graphLayout(box) {
+    const parts = graphLayers();
+    const wide = parts.map((layers) => Math.max(...layers.map((layer) => layer.length)));
+    const deep = parts.map((layers) => layers.length);
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    const across = { columns: sum(deep), rows: Math.max(...wide), sideways: true };
+    const down = { columns: sum(wide), rows: Math.max(...deep), sideways: false };
+    const room = ({ columns, rows }) => Math.min(box.w / columns, box.h / rows);
+    const plan = room(across) >= room(down) ? across : down;
     const positions = new Map();
-    let left = (width - (naturalWidth - 40) * ratio) / 2;
-    components.forEach((layers, index) => {
-        const blockWidth = columns[index] * slot;
-        layers.forEach((layer, row) => {
-            const offset = left + blockWidth / 2 - ((layer.length - 1) * slot) / 2;
-            layer.forEach((node, column) => positions.set(node, {
-                x: offset + column * slot,
-                y: top + row * level
+    if (room(plan) >= 56) {
+        const stepX = Math.min(box.w / plan.columns, 230 * box.grow);
+        const stepY = Math.min(box.h / plan.rows, 170 * box.grow);
+        const [width, height] = [stepX * plan.columns, stepY * plan.rows];
+        let offset = 0;
+        parts.forEach((layers, part) => {
+            const lanes = plan.sideways ? plan.rows : wide[part];
+            layers.forEach((layer, depth) => layer.forEach((node, place) => {
+                const lane = (lanes - layer.length) / 2 + place + 0.5;
+                positions.set(node, plan.sideways ? { x: (offset + depth + 0.5) * stepX, y: lane * stepY } : { x: (offset + lane) * stepX, y: (depth + 0.5) * stepY });
             }));
+            offset += plan.sideways ? deep[part] : wide[part];
         });
-        left += blockWidth + GRAPH_COMPONENT_GAP * ratio;
-    });
-    return {
-        positions,
-        nodeRadius,
-        width,
-        height
-    };
-}
-
-function renderGraph() {
+        return { positions, width, height, radius: Math.round(Math.min(room(plan) * 0.31, 40 * box.grow)) };
+    }
     const count = state.nodes.length;
-    let layout = graphLayout();
-    if (!layout) {
-        
-        const naturalRing = Math.max(150, (GRAPH_NODE_RADIUS + 26) / Math.sin(Math.PI / Math.max(3, count)));
-        const naturalSize = (naturalRing + GRAPH_NODE_RADIUS + 20) * 2;
-        const ratio = Math.max(0.6, Math.min(stageScale(), availableStageWidth() / naturalSize));
-        const nodeRadius = Math.round(GRAPH_NODE_RADIUS * ratio);
-        const ringRadius = naturalRing * ratio;
-        const size = Math.round((ringRadius + nodeRadius + 20) * 2);
-        const width = Math.max(280, size);
-        const height = Math.max(300, size);
-        const positions = new Map();
-        state.nodes.forEach((node, index) => {
-            const angle = -Math.PI / 2 + (index / count) * Math.PI * 2;
-            positions.set(node, {
-                x: width / 2 + Math.cos(angle) * ringRadius,
-                y: height / 2 + Math.sin(angle) * ringRadius
-            });
-        });
-        layout = {
-            positions,
-            nodeRadius,
-            width,
-            height
-        };
-    }
-    const {
-        positions,
-        nodeRadius,
-        width,
-        height
-    } = layout;
+    const radius = 17;
+    const reach = Math.max(box.h / 2 - radius - 4, 24 / Math.sin(Math.PI / count));
+    const [width, height] = [Math.max(Math.min(box.w, reach * 3.4), (reach + radius) * 2 + 4), (reach + radius) * 2 + 4];
+    state.nodes.forEach((node, index) => {
+        const angle = -Math.PI / 2 + (index / count) * Math.PI * 2;
+        positions.set(node, { x: width / 2 + Math.cos(angle) * (width / 2 - radius - 2), y: height / 2 + Math.sin(angle) * reach });
+    });
+    return { positions, width, height, radius };
+}
 
-    const highlightedEdges = new Set();
-    if (highlight.edge) highlightedEdges.add([highlight.edge[0], highlight.edge[1]].sort().join("\u0000"));
-    
-    
-    const visitOrder = new Map((highlight.scan || []).map((node, index) => [String(node), index + 1]));
-    const cycleKey = highlight.cycleEdge ? [highlight.cycleEdge[0], highlight.cycleEdge[1]].sort().join("\u0000") : null;
-
-    visual.innerHTML = `<div class="graph-canvas" style="width:${width}px; height:${height}px; --node-w:${nodeRadius * 2}px">
-        <svg class="link-layer" style="width:${width}px; height:${height}px" viewBox="0 0 ${width} ${height}">
-            ${state.edges.map((edge) => {
-                const a = positions.get(edge[0]);
-                const b = positions.get(edge[1]);
-                if (!a || !b) return "";
-                // Clip each end at the vertex border so the line reads as a connector
-                // between two circles instead of disappearing under them.
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const length = Math.hypot(dx, dy) || 1;
-                const ux = dx / length;
-                const uy = dy / length;
-                const key = [edge[0], edge[1]].sort().join("\u0000");
-                const active = highlightedEdges.has(key);
-                const cycleClass = key === cycleKey ? " is-cycle-edge" : "";
-                return `<line class="graph-edge ${active ? "is-active-edge" : ""}${cycleClass}" data-edge="${escapeHTML(edge[0])}-${escapeHTML(edge[1])}" x1="${(a.x + ux * nodeRadius).toFixed(1)}" y1="${(a.y + uy * nodeRadius).toFixed(1)}" x2="${(b.x - ux * nodeRadius).toFixed(1)}" y2="${(b.y - uy * nodeRadius).toFixed(1)}" stroke-width="2" />`;
-            }).join("")}
-        </svg>
+function drawGraph() {
+    const { positions, width, height, radius } = graphLayout(drawingBox());
+    const pairKey = (edge) => edge ? [...edge].sort().join("\u0000") : null;
+    const cycle = pairKey(highlight.cycle);
+    const active = pairKey(highlight.edge);
+    const lost = (highlight.goneEdges || []).map(pairKey);
+    const order = highlight.order || [];
+    const edges = state.edges.map((edge) => {
+        const [a, b] = edge.map((node) => positions.get(node));
+        const others = state.nodes.filter((node) => !edge.includes(node)).map((node) => positions.get(node));
+        const key = pairKey(edge);
+        const classes = ["graph-edge", key === active ? "is-active-edge" : "", key === cycle ? "is-cycle-edge" : "", lost.includes(key) ? "is-gone-edge" : ""].filter(Boolean).join(" ");
+        return `<path class="${classes}" d="${Ops.edgePath(a, b, others, radius)}" data-edge="${escapeHTML(edge[0])}-${escapeHTML(edge[1])}" />`;
+    });
+    visual.innerHTML = `<div class="graph-canvas" style="width:${Math.round(width)}px; height:${Math.floor(height)}px; --node-w:${radius * 2}px; --node-h:${radius * 2}px; --cell-font:${Math.max(12, Math.min(radius * 0.72, (radius * 2 - 8) / (longest(state.nodes) * 0.62))).toFixed(1)}px">
+        <svg aria-hidden="true" class="link-layer" viewBox="0 0 ${Math.round(width)} ${Math.round(height)}">${edges.join("")}</svg>
         ${state.nodes.map((node, index) => {
-            const point = positions.get(node);
+            const { x, y } = positions.get(node);
             const degree = neighborsOf(node).length;
-            const visit = visitOrder.get(node);
-            const visitBadge = visit ? `<small class="visit-badge" title="Visited ${visit}${visit === 1 ? "st" : visit === 2 ? "nd" : visit === 3 ? "rd" : "th"}">${visit}</small>` : "";
-            return `<button class="graph-node selectable ${classFor(node, index)}" data-kind="graph" data-index="${index}" data-value="${escapeHTML(node)}" style="left:${(point.x - nodeRadius).toFixed(1)}px; top:${(point.y - nodeRadius).toFixed(1)}px" title="${escapeHTML(node)} - degree ${degree}" type="button"><span>${escapeHTML(node)}</span>${visitBadge}<small class="degree-badge">${degree}</small></button>`;
+            const visit = order.indexOf(node) + 1;
+            return `<button class="graph-node selectable ${markClass(node, isSelected("graph", node))}" data-index="${index}" data-kind="graph" data-value="${escapeHTML(node)}" style="left:${(x - radius).toFixed(1)}px; top:${(y - radius).toFixed(1)}px" title="${escapeHTML(node)}, ${Ops.plural(degree, "neighbour")}" type="button"><span>${escapeHTML(node)}</span>${visit ? `<small class="visit-badge" title="Visited as number ${visit}">${visit}</small>` : ""}<small class="degree-badge">${degree}</small></button>`;
         }).join("")}
     </div>`;
 }
 
-const TRIE_NODE_SIZE = 62;
-const TRIE_SLOT = 92;
-const TRIE_LEVEL = 104;
-
-function renderTrie() {
-    const trie = buildTrie(state);
-    const positions = [];
-    const links = [];
-    let cursor = 0;
-    let maxDepth = 0;
-
-    function place(node, depth, parent) {
-        maxDepth = Math.max(maxDepth, depth);
-        const children = Object.values(node.children);
-        if (!children.length) {
-            node.column = cursor + 0.5;
-            cursor += 1;
-        } else {
-            children.forEach((child) => place(child, depth + 1, node));
-            node.column = (children[0].column + children[children.length - 1].column) / 2;
-        }
-        node.depth = depth;
-        positions.push(node);
-        if (parent) links.push([parent, node]);
-    }
-
-    place(trie, 0, null);
-    const {
-        slot,
-        ratio
-    } = columnMetrics(cursor, TRIE_SLOT * stageScale(), 46);
-    const level = levelHeight(maxDepth + 1, TRIE_LEVEL * stageScale(), 70, ratio);
-    const nodeSize = Math.min(Math.round(TRIE_NODE_SIZE * stageScale() * ratio), level - 22);
-    positions.forEach((node) => {
-        node.x = CANVAS_PAD + node.column * slot;
-        node.y = 22 + node.depth * level;
-    });
-    const canvasWidth = Math.max(280, Math.round(cursor * slot) + CANVAS_PAD * 2);
-    const height = Math.max(300, 60 + (maxDepth + 1) * level);
-    visual.innerHTML = `<div class="trie-canvas" style="width:${canvasWidth}px; height:${height}px; --node-w:${nodeSize}px">
-        <svg class="link-layer" style="width:${canvasWidth}px; height:${height}px" viewBox="0 0 ${canvasWidth} ${height}">
-            ${links.map(([from, to]) => {
-                // Anchor the character on the visible part of the edge, not at the
-                // midpoint of the two node tops, which used to hide it behind the parent.
-                const y1 = from.y + nodeSize;
-                const midX = (from.x + to.x) / 2;
-                const midY = (y1 + to.y) / 2;
-                return `
-                <line x1="${from.x.toFixed(1)}" y1="${y1}" x2="${to.x.toFixed(1)}" y2="${to.y}" stroke-width="2" />
-                <circle class="edge-chip" cx="${midX.toFixed(1)}" cy="${midY.toFixed(1)}" r="${Math.max(8, Math.round(11 * ratio))}" />
-                <text class="edge-label" x="${midX.toFixed(1)}" y="${midY.toFixed(1)}" text-anchor="middle" dominant-baseline="central">${escapeHTML(to.char)}</text>`;
-            }).join("")}
-        </svg>
-        ${positions.map((node, index) => {
-            const label = node.root ? "\u25cf" : node.char;
-            const active = highlight.prefix ? node.wordPrefix.startsWith(highlight.prefix) || highlight.prefix.startsWith(node.wordPrefix) : false;
-            const selected = selectedRef && selectedRef.kind === "trie" && selectedRef.value === node.wordPrefix;
-            const title = node.root ? "root" : `${node.wordPrefix}${node.terminal ? " (complete word)" : ""}`;
-            return `<button class="trie-node selectable ${node.terminal ? "is-terminal" : ""} ${node.root ? "is-root" : ""} ${selected ? "is-selected" : active ? "is-hit" : classFor(node.wordPrefix, index)}" data-kind="trie" data-index="${index}" data-value="${escapeHTML(node.wordPrefix)}" style="left:${(node.x - nodeSize / 2).toFixed(1)}px; top:${node.y}px" title="${escapeHTML(title)}" type="button"><span>${escapeHTML(label)}</span></button>`;
-        }).join("")}
-    </div>`;
-}
-
-function buildTrie(words) {
-    const root = {
-        root: true,
-        char: "",
-        wordPrefix: "",
-        terminal: false,
-        children: {}
-    };
-    words.forEach((word) => {
-        let node = root;
-        let prefix = "";
-        String(word).split("").forEach((char) => {
-            prefix += char;
-            if (!node.children[char]) {
-                node.children[char] = {
-                    char,
-                    wordPrefix: prefix,
-                    terminal: false,
-                    children: {}
-                };
-            }
-            node = node.children[char];
-        });
-        node.terminal = true;
-    });
-    return root;
-}
-
-
+/* ---- Disjoint Set: its own frames and its own player ---- */
 
 const DSU_RADIUS = 27;
 const DSU_SLOT = 96;
@@ -2820,7 +1707,8 @@ let dsuStopAtItemEnd = false;
 let dsuItemsLeft = Infinity;
 let dsuLastWasCommand = false;
 let dsuLastRun = null;
-let dsuReplaying = false;
+let dsuPast = [];
+let dsuStart = null;
 let dsuDepthLevels = 0;
 
 function dsuItemLabel(preset, op, a, b) {
@@ -2835,7 +1723,6 @@ function dsuBuildState(key, preset) {
         const target = preset.parent[label];
         return target !== undefined && elements.includes(target) ? elements.indexOf(target) : index;
     });
-    
     const size = elements.map(() => 1);
     elements.forEach((unused, index) => {
         let node = index;
@@ -2873,7 +1760,6 @@ function dsuPresetState(key) {
     const name = DSU_PRESETS[key] ? key : "redundant";
     return dsuBuildState(name, DSU_PRESETS[name]);
 }
-
 
 function dsuRandomState() {
     const n = randomInt(6, 8);
@@ -2928,8 +1814,6 @@ function dsuRecorder(work) {
         }
     };
 }
-
-
 
 function dsuFindFrames(work, rec, x, opText, extra = {}) {
     const L = (index) => work.elements[index];
@@ -3079,8 +1963,6 @@ function dsuUnionFrames(work, rec, a, b, opText) {
     };
 }
 
-
-
 function dsuOperationFrames(source, op, aLabel, bLabel, index) {
     const work = cloneInitial(source);
     const rec = dsuRecorder(work);
@@ -3220,8 +2102,6 @@ function dsuItemFrames(index) {
     return dsuOperationFrames(state, item.op, item.a, item.b, index);
 }
 
-
-
 function dsuInterval() {
     return Math.max(60, Number(animationSpeed.value) || 500);
 }
@@ -3243,7 +2123,45 @@ function dsuResetPlayer() {
     dsuFrame = null;
     dsuLastWasCommand = false;
     dsuLastRun = null;
-    dsuDepthLevels = 0;
+    dsuPast = [];
+    dsuStart = STRUCTURES[currentKey].kind === "dsu" ? cloneInitial(state) : null;
+    dsuDepthLevels = dsuStart ? dsuDeepest() : 0;
+}
+
+/* The deepest tree on the way through the queue, so the drawing keeps its height while it plays. */
+function dsuDeepest() {
+    let work = state;
+    let deepest = dsuForestLayout(work.parent).maxDepth;
+    state.queue.forEach((item, index) => {
+        dsuOperationFrames(work, item.op, item.a, item.b, index).forEach((frame) => {
+            work = frame.state;
+            deepest = Math.max(deepest, dsuForestLayout(work.parent).maxDepth);
+        });
+    });
+    return deepest;
+}
+
+/* A record of the page before each frame, for going back. The first frame of a run is recorded where the run is made. */
+function dsuMidRun() {
+    return Boolean(dsuLastRun) && dsuLastRun.frames.includes(dsuFrame);
+}
+
+function dsuRemember() {
+    dsuPast.push({ state, frame: dsuFrame, pending: dsuPending.slice(), lastRun: dsuLastRun, command: dsuLastWasCommand });
+    if (dsuPast.length > 600) dsuPast.shift();
+}
+
+function dsuBack() {
+    const past = dsuPast.pop();
+    if (!past) return false;
+    state = past.state;
+    dsuFrame = past.frame;
+    dsuPending = past.pending;
+    dsuLastRun = past.lastRun;
+    dsuLastWasCommand = past.command;
+    if (dsuFrame && activeOperation !== dsuFrame.operation) setOperation(dsuFrame.operation);
+    render();
+    return true;
 }
 
 function dsuMore() {
@@ -3261,11 +2179,8 @@ function dsuMode() {
 function dsuBeginNextItem() {
     if (state.cursor >= state.queue.length) return false;
     const frames = dsuItemFrames(state.cursor);
-    dsuLastRun = {
-        before: cloneInitial(state),
-        frames: frames.slice(),
-        command: false
-    };
+    dsuRemember();
+    dsuLastRun = { before: cloneInitial(state), frames: frames.slice(), command: false, reached: 0 };
     dsuLastWasCommand = false;
     dsuPending = frames;
     return true;
@@ -3274,51 +2189,32 @@ function dsuBeginNextItem() {
 function dsuApply(frame) {
     state = cloneInitial(frame.state);
     dsuFrame = frame;
-    const opName = STRUCTURES.disjointSet.operations[frame.operation][0];
+    dsuLastRun.reached = Math.max(dsuLastRun.reached, frame.index - 1);
     if (activeOperation !== frame.operation) setOperation(frame.operation);
-    if (frame.index === 1) {
-        resultBanner.className = "result-banner is-running";
-        resultIcon.innerHTML = '<span aria-hidden="true">&hellip;</span>';
-        resultState.textContent = "Operation running";
-        resultTitle.textContent = frame.opText;
-        resultDetail.textContent = "Follow the highlighted path in the visualization.";
-        resultValue.textContent = "pending";
-    }
-    resultSteps.textContent = `${frame.index} / ${frame.total}`;
-    animationStatus.textContent = frame.outcome ? `${opName} complete` : `${opName} - step ${frame.index} of ${frame.total}`;
-    if (frame.outcome) dsuShowOutcome(frame);
+    if (frame.outcome && !frame.logged) dsuLogOutcome(frame);
     render();
 }
 
-function dsuShowOutcome(frame) {
-    const outcome = frame.outcome;
-    resultBanner.className = `result-banner ${outcome.tone}`;
-    resultIcon.innerHTML = `<span aria-hidden="true">${outcome.tone === "is-info" ? "!" : "&check;"}</span>`;
-    resultState.textContent = outcome.status;
-    resultTitle.textContent = outcome.title;
-    resultDetail.textContent = outcome.detail;
-    resultSteps.textContent = String(outcome.steps);
-    resultValue.textContent = outcome.returned;
-    if (!dsuReplaying) addTrace(outcome.trace);
+function dsuLogOutcome(frame) {
+    frame.logged = true;
+    addTrace(frame.outcome.trace);
     const args = ((frame.opText.match(/\(([^)]*)\)/) || [])[1] || "").split(", ");
     setMetrics(frame.operation, {
-        touched: outcome.steps,
+        touched: frame.outcome.steps,
         plan: planForOperation(frame.operation, args[0] || "a", args[1] || "b")
     });
 }
 
-
 function dsuStep() {
-    if (!dsuPending.length && !dsuBeginNextItem()) {
-        dsuSync();
-        return false;
-    }
+    if (!dsuPending.length) {
+        if (!dsuBeginNextItem()) {
+            dsuSync();
+            return false;
+        }
+    } else if (dsuMidRun()) dsuRemember();
     dsuApply(dsuPending.shift());
-    if (!dsuPending.length) dsuReplaying = false;
     return true;
 }
-
-
 
 function dsuPlay(untilItemEnd = false, items = Infinity) {
     window.clearTimeout(dsuTimer);
@@ -3326,10 +2222,15 @@ function dsuPlay(untilItemEnd = false, items = Infinity) {
         dsuSync();
         return false;
     }
+    if (reducedMotion()) {
+        const paused = dsuPending.length > 0;
+        dsuFinishPending();
+        if (!dsuLastWasCommand || !paused) dsuRunInstant(untilItemEnd ? Number(!paused) : items);
+        return true;
+    }
     dsuPlaying = true;
     dsuStopAtItemEnd = untilItemEnd;
     dsuItemsLeft = items;
-    visualStage.classList.add("is-playing");
     dsuTick();
     return true;
 }
@@ -3348,31 +2249,30 @@ function dsuTick() {
     dsuTimer = window.setTimeout(dsuTick, dsuInterval());
 }
 
-
 function dsuFinishPending() {
     if (!dsuPending.length) return;
+    dsuRemember();
     const last = dsuPending[dsuPending.length - 1];
     dsuPending = [];
     dsuApply(last);
 }
 
-
 function dsuRunInstant(count) {
     dsuStopTimer();
     dsuFinishPending();
     let done = 0;
-    let last = null;
-    while (done < count && state.cursor < state.queue.length) {
-        if (last) addTrace(last.outcome.trace);
-        const frames = dsuItemFrames(state.cursor);
-        last = frames[frames.length - 1];
-        state = cloneInitial(last.state);
+    while (done < count && dsuBeginNextItem()) {
+        while (dsuPending.length) {
+            if (dsuMidRun()) dsuRemember();
+            dsuFrame = dsuPending.shift();
+            state = cloneInitial(dsuFrame.state);
+        }
+        dsuLastRun.reached = dsuFrame.index - 1;
+        setOperation(dsuFrame.operation);
+        dsuLogOutcome(dsuFrame);
         done += 1;
     }
-    if (last) {
-        dsuLastWasCommand = false;
-        dsuApply(last);
-    }
+    if (done) render();
     return done;
 }
 
@@ -3383,24 +2283,29 @@ function dsuRunCommand(operation) {
     const a = normalizeValue(valueInput.value) || (op === "makeset" ? dsuNextLabel() : "");
     const b = normalizeValue(secondaryInput.value);
     const frames = dsuOperationFrames(state, op, a, b, null);
-    dsuLastRun = {
-        before: cloneInitial(state),
-        frames: frames.slice(),
-        command: true
-    };
+    dsuRemember();
+    dsuLastRun = { before: cloneInitial(state), frames: frames.slice(), command: true, reached: 0 };
     dsuLastWasCommand = true;
     dsuPending = frames;
     dsuPlay(true);
 }
 
+/* Shows the last command again, or the whole queue from its start. */
 function dsuReplay() {
     if (!dsuLastRun) return;
     dsuStopTimer();
-    state = cloneInitial(dsuLastRun.before);
-    dsuPending = dsuLastRun.frames.slice();
-    dsuLastWasCommand = dsuLastRun.command;
-    dsuReplaying = true;
-    dsuPlay(true);
+    if (dsuLastRun.command) {
+        const { before, frames } = dsuLastRun;
+        while (dsuPast.length && dsuPast[dsuPast.length - 1].lastRun === dsuLastRun) dsuPast.pop();
+        dsuFrame = null;
+        state = cloneInitial(before);
+        dsuPending = frames.slice();
+        dsuPlay(true);
+        return;
+    }
+    state = cloneInitial(dsuStart);
+    dsuResetPlayer();
+    dsuPlay(false);
 }
 
 function dsuNextLabel() {
@@ -3413,7 +2318,6 @@ function dsuLoadPreset(key) {
     if (currentKey !== "disjointSet") {
         currentKey = "disjointSet";
         structureSelect.value = currentKey;
-        activeOperation = null;
     }
     if (key === "random") {
         resetState();
@@ -3446,17 +2350,7 @@ function dsuValidate(operation) {
 function dsuHandleClick(event) {
     const action = event.target.closest("[data-dsu]");
     if (action) {
-        const kind = action.dataset.dsu;
-        if (kind === "step") {
-            dsuStopTimer();
-            dsuStep();
-            dsuSync();
-        } else if (kind === "next") {
-            dsuPlay(true);
-        } else if (kind === "play") {
-            if (dsuPlaying) dsuStopTimer();
-            else dsuPlay(false);
-        }
+        dsuPlay(true);
         return true;
     }
     const node = event.target.closest(".dsu-node");
@@ -3466,7 +2360,7 @@ function dsuHandleClick(event) {
         index: Number(node.dataset.index),
         value: node.dataset.value
     };
-    valueInput.value = node.dataset.value;
+    if (valueInput.closest("label").hidden === false) valueInput.value = node.dataset.value;
     updateCommandUI();
     render();
     return true;
@@ -3502,10 +2396,6 @@ function dsuModelHTML() {
     return `<span class="model-heading">parent and size</span>${rows}` +
         `<span class="model-heading">Groups (${state.components})</span><span class="adj-edges">${groups}</span>`;
 }
-
-
-
-
 
 function dsuForestLayout(parent) {
     const n = parent.length;
@@ -3562,7 +2452,6 @@ function dsuArrowHead(tip, ux, uy, size = 9) {
     return `<path class="dsu-arrow" d="M${tip.x.toFixed(1)} ${tip.y.toFixed(1)}L${(bx + px).toFixed(1)} ${(by + py).toFixed(1)}L${(bx - px).toFixed(1)} ${(by - py).toFixed(1)}Z" />`;
 }
 
-
 function dsuStraight(from, to, radius, className, data) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -3575,9 +2464,6 @@ function dsuStraight(from, to, radius, className, data) {
     };
     return `<g class="dsu-wire ${className}" ${data}><line x1="${(from.x + ux * radius).toFixed(1)}" y1="${(from.y + uy * radius).toFixed(1)}" x2="${(tip.x - ux * 7).toFixed(1)}" y2="${(tip.y - uy * 7).toFixed(1)}" />${dsuArrowHead(tip, ux, uy)}</g>`;
 }
-
-
-
 
 function dsuCurveGeometry(from, to, bowScale = 1, outer = false) {
     const dx = to.x - from.x;
@@ -3637,10 +2523,10 @@ function dsuCurveMidpoint(from, to, bowScale = 1) {
 
 function dsuIdleCaption() {
     if (state.queue.length && state.cursor === 0) {
-        if (state.noun === "edge") return `${state.elements.length} elements, each its own root. Add the ${state.queue.length} edges in order with Step, Next edge or Play.`;
-        return `Queued: ${state.queue.map((item) => item.label).join(", ")}. Press Step, Next operation or Play.`;
+        if (state.noun === "edge") return `${state.elements.length} elements, each its own root. Add the ${state.queue.length} edges in order: press Play, or Forward for one step.`;
+        return `Queued: ${state.queue.map((item) => item.label).join(", ")}. Press Play, or Forward for one step.`;
     }
-    return `${state.elements.length} elements in ${state.components} ${state.components === 1 ? "group" : "groups"}. Run union, find or connected from the controls above.`;
+    return `${state.elements.length} elements in ${state.components} ${state.components === 1 ? "group" : "groups"}. Run a union or a find from the bar above.`;
 }
 
 function renderDisjointSet() {
@@ -3676,8 +2562,7 @@ function renderDisjointSet() {
     const moved = new Set(focus.moved || []);
     const found = new Set(focus.found || []);
     if (focus.root !== undefined) found.add(focus.root);
-    
-    
+
     const redundant = focus.redundant || null;
     const answerPair = redundant ? state.answerPair || null : null;
 
@@ -3730,7 +2615,6 @@ function renderDisjointSet() {
         const point = pos[index];
         return `<button class="${classes.join(" ")}" data-kind="dsu" data-index="${index}" data-value="${escapeHTML(label)}" style="left:${(point.x - radius).toFixed(1)}px; top:${(point.y - radius).toFixed(1)}px" title="${escapeHTML(dsuSelectionLabel(label))}" type="button"><span>${escapeHTML(label)}</span></button>`;
     }).join("");
-    
     const tags = state.elements.map((label, index) => {
         const point = pos[index];
         const tag = focus.tags && focus.tags[index] ? `<b class="dsu-tag">${escapeHTML(focus.tags[index])}</b>` : "";
@@ -3775,18 +2659,14 @@ function renderDisjointSet() {
                 ${nodes}${tags}${labels.join("")}
             </div>${queue}`;
 
-    
-    
     let view = visual.querySelector(".dsu-view");
     if (!view) {
         visual.innerHTML = `<div class="dsu-view">
         <div class="dsu-head">
             <div class="dsu-stats"></div>
             <div class="dsu-controls">
-                <label class="dsu-preset-field"><span>Preset</span><select class="dsu-preset" aria-label="Disjoint Set preset"></select></label>
-                <button class="dsu-button" data-dsu="step" type="button">Step</button>
+                <label class="dsu-preset-field"><span>Example</span><select class="dsu-preset" aria-label="Disjoint Set preset"></select></label>
                 <button class="dsu-button" data-dsu="next" type="button">Next</button>
-                <button class="dsu-button is-primary" data-dsu="play" type="button">Play</button>
             </div>
         </div>
         <p class="dsu-caption"></p>
@@ -3843,17 +2723,8 @@ function dsuSync() {
         visual.dataset[key] = value;
         if (view) view.dataset[key] = value;
     });
-    visualStage.classList.toggle("is-playing", dsuPlaying);
-    if (!view) return;
-    const more = dsuMore();
-    const play = view.querySelector('[data-dsu="play"]');
-    if (play) {
-        play.textContent = dsuPlaying ? "Pause" : "Play";
-        play.disabled = !(more || dsuPlaying);
-    }
-    view.querySelectorAll('[data-dsu="step"], [data-dsu="next"]').forEach((button) => {
-        button.disabled = !more;
-    });
+    if (view) view.querySelector('[data-dsu="next"]').disabled = !dsuMore();
+    showAccount();
 }
 
 function dsuClearAttributes() {
@@ -3899,167 +2770,76 @@ function dsuSnapshot() {
         } : null
     };
 }
-
-function escapeHTML(value) {
-    return String(value)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function selectRenderedItem(target) {
-    const item = target.closest(".selectable");
-    if (!item) return;
-    const kind = item.dataset.kind;
-    if (kind === "trie") {
-        selectedRef = {
-            kind: "trie",
-            index: Number(item.dataset.index),
-            value: item.dataset.value
-        };
-    } else if (kind === "graph") {
-        selectedRef = {
-            kind: "graph",
-            index: Number(item.dataset.index),
-            value: item.dataset.value
-        };
-    } else if (kind === "map") {
-        selectedRef = {
-            kind: "map",
-            index: Number(item.dataset.index),
-            key: item.dataset.key,
-            value: item.dataset.value
-        };
-    } else {
-        selectedRef = {
-            kind: "linear",
-            index: Number(item.dataset.index),
-            value: item.dataset.value
-        };
-    }
-    addTrace(`Selected ${selectionLabel(selectedRef)}.`);
-    render();
-}
-
-function updateSelected() {
-    if (!selectedRef || selectedRef.kind === "dsu") return;
-    const nextValue = typedInputValue(editValueInput.value);
-    const nextSecondary = typedOptionalValue(editSecondaryInput.value);
-
-    if (selectedRef.kind === "graph") {
-        const oldValue = selectedRef.value;
-        const newValue = nextValue.toUpperCase();
-        if (!newValue) return;
-        state.nodes = state.nodes.map((node) => node === oldValue ? newValue : node);
-        state.edges = state.edges.map((edge) => edge.map((node) => node === oldValue ? newValue : node));
-        selectedRef = {
-            kind: "graph",
-            index: state.nodes.indexOf(newValue),
-            value: newValue
-        };
-        addTrace(`Renamed vertex ${oldValue} to ${newValue}.`);
-    } else if (selectedRef.kind === "map") {
-        const entry = state.find((item) => item.key === selectedRef.key);
-        if (!entry) return;
-        entry.key = nextValue;
-        entry.value = nextSecondary || entry.value;
-        selectedRef = {
-            kind: "map",
-            key: entry.key,
-            value: entry.value
-        };
-        addTrace(`Updated map entry ${entry.key}.`);
-    } else if (selectedRef.kind === "trie") {
-        const oldWord = state.find((word) => String(word).startsWith(selectedRef.value));
-        if (!oldWord || !nextValue) return;
-        state = state.map((word) => word === oldWord ? nextValue.toLowerCase() : word);
-        selectedRef = {
-            kind: "trie",
-            value: nextValue.toLowerCase()
-        };
-        addTrace(`Changed trie word ${oldWord} to ${nextValue.toLowerCase()}.`);
-    } else if (Number.isInteger(selectedRef.index) && selectedRef.index >= 0 && selectedRef.index < state.length) {
-        state[selectedRef.index] = nextValue;
-        if (currentKey === "heap") heapifyState();
-        selectedRef.value = nextValue;
-        addTrace(`Changed item ${selectedRef.index} to ${nextValue}.`);
-    }
-
-    setHighlight({
-        value: nextValue,
-        index: selectedRef.index,
-        mode: "hit"
-    });
-    setMetrics("special", {
-        primary: nextValue,
-        secondary: nextSecondary,
-        touched: 1,
-        plan: ["Locate the selected visual element.", "Replace the stored value.", "Re-render the structure and type metadata."]
-    });
-    render();
-}
+/* ---- controls ---- */
 
 structureSelect.innerHTML = Object.entries(STRUCTURES).map(([key, config]) => `<option value="${key}">${config.name}</option>`).join("");
 
-structureSelect.addEventListener("change", () => {
-    currentKey = structureSelect.value;
-    activeOperation = null;
+function openStructure(key) {
+    currentKey = key;
+    structureSelect.value = key;
     resetState();
-});
+}
 
-operationButtons.forEach((button) => {
-    button.addEventListener("click", () => chooseOperation(button.dataset.operation));
+structureSelect.addEventListener("change", () => {
+    openStructure(structureSelect.value);
+    playOpening();
 });
-
+operationButtons.forEach((button) => button.addEventListener("click", () => chooseOperation(button.dataset.operation)));
 executeOperationButton.addEventListener("click", () => performOperation(activeOperation || "search"));
-if (traversalSelect) traversalSelect.addEventListener("change", () => {
+traversalSelect.addEventListener("change", () => {
     updateCommandUI();
     renderComplexity();
 });
 [valueInput, secondaryInput].forEach((input) => {
     input.addEventListener("input", () => {
-        input.closest("label")?.classList.remove("is-invalid");
-        input.removeAttribute("aria-invalid");
+        clearInputError();
         updateCommandUI();
     });
     input.addEventListener("keydown", (event) => {
         if (event.key === "Enter") performOperation(activeOperation || "search");
     });
 });
+valueTypeSelect.addEventListener("change", clearInputError);
 
-replayAnimationButton.addEventListener("click", () => {
-    if (STRUCTURES[currentKey].kind === "dsu") {
-        dsuReplay();
-        return;
-    }
-    const targets = animationTargets();
-    lastAnimationTargets = targets;
-    animateTargets(targets, lastMetrics.label);
+stepBackButton.addEventListener("click", () => step(-1));
+stepForwardButton.addEventListener("click", () => step(1));
+replayAnimationButton.addEventListener("click", playOrPause);
+stepList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-step]");
+    if (button) goToStep(Number(button.dataset.step));
+});
+document.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target.closest?.("input, select, textarea, nav, [contenteditable]")) return;
+    const box = visualStage.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight) return;
+    step(event.key === "ArrowLeft" ? -1 : 1);
 });
 
-let resizeTimer = 0;
-window.addEventListener("resize", () => {
-    window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(render, 150);
+randomizeButton.addEventListener("click", () => {
+    randomizeState();
+    if (currentKey === "disjointSet" || activeOperation === "search") playOpening();
 });
-randomizeButton.addEventListener("click", randomizeState);
-resetButton.addEventListener("click", resetState);
+resetButton.addEventListener("click", () => {
+    resetState();
+    playOpening();
+});
 visual.addEventListener("click", (event) => {
-    if (STRUCTURES[currentKey].kind === "dsu" && dsuHandleClick(event)) return;
+    if (currentKey === "disjointSet" && dsuHandleClick(event)) return;
     selectRenderedItem(event.target);
 });
 visual.addEventListener("change", (event) => {
-    if (event.target.matches(".dsu-preset")) dsuLoadPreset(event.target.value);
+    if (!event.target.matches(".dsu-preset")) return;
+    dsuLoadPreset(event.target.value);
+    playOpening();
 });
 updateSelectedButton.addEventListener("click", updateSelected);
-clearSelectedButton.addEventListener("click", () => {
-    selectedRef = null;
-    render();
-});
+clearSelectedButton.addEventListener("click", clearSelection);
+[editValueInput, editSecondaryInput].forEach((input) => input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") updateSelected();
+}));
 
-/* ---- URL setup and the recorder API (see the comment at the top of this file) ---- */
+/* ---- the address, and the recorder API (see the comment at the top of this file) ---- */
 
 const STRUCTURE_ALIASES = {
     dsu: "disjointSet",
@@ -4073,30 +2853,6 @@ const STRUCTURE_ALIASES = {
     binarysearchtree: "bst"
 };
 
-function resolveStructureKey(raw) {
-    const wanted = String(raw || "").toLowerCase().replace(/[^a-z]/g, "");
-    if (!wanted) return null;
-    if (STRUCTURE_ALIASES[wanted]) return STRUCTURE_ALIASES[wanted];
-    return Object.keys(STRUCTURES).find((key) => key.toLowerCase() === wanted || STRUCTURES[key].name.toLowerCase().replace(/[^a-z]/g, "") === wanted) || null;
-}
-
-function setAnimationSpeed(raw) {
-    const named = {
-        slow: "850",
-        normal: "500",
-        fast: "260"
-    };
-    const value = named[String(raw).toLowerCase()] || (Number(raw) > 0 ? String(Math.round(Number(raw))) : null);
-    if (!value) return;
-    if (!Array.from(animationSpeed.options).some((option) => option.value === value)) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = `${value} ms`;
-        animationSpeed.appendChild(option);
-    }
-    animationSpeed.value = value;
-}
-
 const OPERATION_ALIASES = {
     union: "add",
     find: "search",
@@ -4108,30 +2864,49 @@ const OPERATION_ALIASES = {
     special: "special"
 };
 
+function resolveStructureKey(raw) {
+    const plain = (text) => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
+    const wanted = plain(raw);
+    if (!wanted) return null;
+    return STRUCTURE_ALIASES[wanted] || Object.keys(STRUCTURES).find((key) => key.toLowerCase() === wanted || plain(STRUCTURES[key].name) === wanted) || null;
+}
+
+function setAnimationSpeed(raw) {
+    const named = { slow: "850", normal: "500", fast: "260" };
+    const value = named[String(raw).toLowerCase()] || (Number(raw) > 0 ? String(Math.round(Number(raw))) : null);
+    if (!value) return;
+    if (!Array.from(animationSpeed.options).some((option) => option.value === value)) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = `${value} ms`;
+        animationSpeed.appendChild(option);
+    }
+    animationSpeed.value = value;
+}
+
 function applyUrlSetup() {
     const params = new URLSearchParams(window.location.search);
-    const key = resolveStructureKey(params.get("structure") || params.get("ds"));
-    if (key) {
-        currentKey = key;
-        structureSelect.value = key;
-    }
-    if (params.has("speed")) setAnimationSpeed(params.get("speed"));
+    const key = resolveStructureKey(params.get("structure") || params.get("ds")) || currentKey;
     const presetName = (params.get("preset") || "").toLowerCase();
-    if (STRUCTURES[currentKey].kind === "dsu" && DSU_PRESETS[presetName]) dsuPresetKey = presetName;
-    resetState();
-    if (STRUCTURES[currentKey].kind === "dsu" && presetName === "random") randomizeState();
+    if (params.has("speed")) setAnimationSpeed(params.get("speed"));
+    if (STRUCTURES[key].kind === "dsu" && DSU_PRESETS[presetName]) dsuPresetKey = presetName;
+    openStructure(key);
+    if (currentKey === "disjointSet" && presetName === "random") randomizeState();
     const operation = OPERATION_ALIASES[(params.get("op") || "").toLowerCase().replace(/[^a-z]/g, "")];
     if (operation) setOperation(operation);
     if (params.has("a")) valueInput.value = params.get("a");
     if (params.has("b")) secondaryInput.value = params.get("b");
     if (operation || params.has("a") || params.has("b")) updateCommandUI();
-    if (STRUCTURES[currentKey].kind !== "dsu") return;
-    const run = params.get("run");
-    if (run) dsuRunInstant(run === "all" ? Infinity : Math.max(0, Number(run) || 0));
-    const steps = Math.max(0, Number(params.get("step")) || 0);
-    for (let k = 0; k < steps; k += 1) {
-        if (!dsuStep()) break;
+    // An address that asks for a certain moment gets exactly that. Everyone else sees the lab at work.
+    if (!["op", "a", "b", "preset", "run", "step", "play"].some((name) => params.has(name))) {
+        playOpening();
+        return;
     }
+    showAccount();
+    if (currentKey !== "disjointSet") return;
+    const wanted = params.get("run");
+    if (wanted) dsuRunInstant(wanted === "all" ? Infinity : Math.max(0, Number(wanted) || 0));
+    for (let left = Math.max(0, Number(params.get("step")) || 0); left > 0 && dsuStep(); left -= 1);
     const play = (params.get("play") || "").toLowerCase();
     if (play === "item" || play === "next") dsuPlay(true);
     else if (play === "all") dsuPlay(false);
@@ -4171,3 +2946,12 @@ window.DisjointSetLab = {
 };
 
 applyUrlSetup();
+
+/* The drawing is measured in pixels, so it is made again whenever the stage changes its size. */
+let stageSize = `${visual.clientWidth}x${currentKey === "disjointSet" ? "" : visual.clientHeight}`;
+new ResizeObserver(() => {
+    const size = `${visual.clientWidth}x${currentKey === "disjointSet" ? "" : visual.clientHeight}`;
+    if (size === stageSize) return;
+    stageSize = size;
+    drawStructure(false);
+}).observe(visual);

@@ -137,6 +137,8 @@ test.describe("class sets", () => {
     await expect(page.locator(".pyk-pager-prev")).toHaveCount(0);
     await page.locator(".pyk-pager-next").click();
     await expect(page.locator("h1")).toHaveText("Warunek kończący pętlę");
+    // The links carry the set once the page's script has run.
+    await expect(page.locator(".pyk-set-strip")).toContainText("zadanie 2 z 3");
 
     await page.evaluate(() => localStorage.setItem("pyk:solved", JSON.stringify(["04_petla_wprowadzenie_zad_01", "01_interakcja_z_konsola_zad_01"])));
     await page.locator(".pyk-pager-up").click();

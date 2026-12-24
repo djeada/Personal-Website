@@ -55,6 +55,15 @@ The first screen of a tool or game is the tool or game, already showing somethin
 visitor starts at the easiest level with everything helpful switched on. Modes are one row of names.
 Settings, rules, progress and reference text come below it, closed or further down the page.
 
+### Help under a tool
+
+- "How to use it" is `<section class="text-help">` or `<div class="help-box">`: an `h2` and one flat list. The notes from
+  `scripts/seo/tools.json` (`.tool-notes`) follow. Both stand in columns across the full page, each entry under a hairline.
+  The style lives in `20_site_experience.css`; tools do not restyle it.
+- Say what is not obvious. No line for a button that explains itself.
+- Points, arrows and handles in a drawing can be dragged where that teaches something, and the numbers follow at once.
+  A drawing is never empty: pick the scale, the plane or the starting values so that the first look shows something.
+
 ## Type
 
 IBM Plex Sans for headings, text, labels and UI; IBM Plex Mono only for code,
@@ -221,7 +230,9 @@ tool; `scripts/seo/articles.json` holds article titles that differ from their so
 `scripts/seo/video_dates.json` holds upload dates, without which a lesson gets no video markup.
 `add_search_features.py` writes them into the pages at the end of `run_all.py`. A new tool needs an entry in
 `tools.json` and a preview image: `node scripts/make_social_images.mjs <tool>`. `npm run test:seo` checks both.
-The tools shown on the home page and the projects page also have a card picture: `node scripts/make_tool_previews.mjs [name]`.
+Every tool also has a small picture of itself in use on the tools page (`resources/tool-thumbs`), and the tools shown on
+the home page and the projects page have a large one (`resources/project-previews`). `node scripts/make_tool_previews.mjs [tool]`
+takes both. A new tool needs an entry there; zoom in until the picture still reads at 160 px wide.
 
 ## Nothing moves while a page loads
 

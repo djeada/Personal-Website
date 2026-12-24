@@ -24,8 +24,8 @@
         })();
     </script>
 
-    <meta content="Compare two datasets with histograms, box plots and dot plots, and see how the mean, standard deviation and quartiles react." name="description" />
-    <meta content="snake, snake game, classic game, Adam Djellouli" name="keywords" />
+    <meta content="Drag the dots of two datasets and see the mean, median, standard deviation and quartiles react in histograms, dot plots and box plots." name="description"/>
+    <meta content="mean, median, standard deviation, quartiles, box plot, histogram, statistics, Adam Djellouli" name="keywords" />
     <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.5.0/themes/prism.min.css" rel="stylesheet" />
     <link href="/favicon.ico" rel="icon" />
@@ -36,15 +36,17 @@
     <link href="../shared/math-fantasy-theme.css" rel="stylesheet" type="text/css" />
     <link href="../shared/statistics-theme.css" rel="stylesheet" type="text/css" />
     <link href="../shared/grimoire.css" rel="stylesheet" type="text/css" />
+    <script src="../shared/mathjax-config.js"></script>
+    <script async="" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="ie-edge" http-equiv="X-UA-Compatible" />
     <link href="https://adamdjellouli.com/tools/spread_visualizer/" rel="canonical" />
-    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Standard Deviation Visualizer: Compare Two Datasets", "url": "https://adamdjellouli.com/tools/spread_visualizer/", "description": "Compare two datasets with histograms, box plots and dot plots, and see how the mean, standard deviation and quartiles react.", "inLanguage": "en"}</script>
+    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Standard Deviation Visualizer: Compare Two Datasets", "url": "https://adamdjellouli.com/tools/spread_visualizer/", "description": "Drag the dots of two datasets and see the mean, median, standard deviation and quartiles react in histograms, dot plots and box plots.", "inLanguage": "en"}</script>
     <meta content="Standard Deviation Visualizer: Compare Two Datasets" property="og:title"/>
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/spread_visualizer/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="Compare two datasets with histograms, box plots and dot plots, and see how the mean, standard deviation and quartiles react." property="og:description" />
+    <meta content="Drag the dots of two datasets and see the mean, median, standard deviation and quartiles react in histograms, dot plots and box plots." property="og:description"/>
     <meta content="summary_large_image" name="twitter:card"/>
     
 <meta content="https://adamdjellouli.com/resources/social/tools/spread_visualizer.jpg" property="og:image"/></head>
@@ -102,50 +104,91 @@
         </div>
         <section class="bell-curve-visualizer">
             <header class="main-header">
-                <h1> Mean and Standard Deviation </h1>
-                <p>Compare two distributions and see how outliers affect the mean, median, and spread.</p>
+                <h1>Mean and Standard Deviation</h1>
+                <p>Drag the dots of two datasets and watch which numbers move and which stay.</p>
             </header>
             <div class="lab-layout">
-                <aside aria-label="Dataset controls" class="controls-panel">
-                    <div class="control-grid">
-                        <label class="checkbox-control" for="show-dataset-a">
-                            <input checked="" id="show-dataset-a" type="checkbox" />
-                            Dataset A
-                        </label>
-                        <label class="checkbox-control" for="show-dataset-b">
-                            <input checked="" id="show-dataset-b" type="checkbox" />
-                            Dataset B
-                        </label>
+                <div aria-labelledby="result-title" class="result-panel" role="group">
+                    <h2 id="result-title">Center and spread</h2>
+                    <table class="result-table" id="result-table">
+                        <thead>
+                            <tr>
+                                <td></td>
+                                <th scope="col">Mean</th>
+                                <th scope="col">Median</th>
+                                <th scope="col">Std dev σ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr data-series="a">
+                                <th scope="row"><i class="swatch-a"></i>A</th>
+                                <td><b>50.0</b><small></small></td>
+                                <td><b>50.0</b><small></small></td>
+                                <td><b>4.9</b><small></small></td>
+                            </tr>
+                            <tr data-series="b">
+                                <th scope="row"><i class="swatch-b"></i>B</th>
+                                <td><b>50.0</b><small></small></td>
+                                <td><b>50.0</b><small></small></td>
+                                <td><b>12.1</b><small></small></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p class="result-reading" id="result-reading">Same mean, but B is 2.5 times as spread out as A.</p>
+                    <p class="result-meaning" id="result-meaning">σ is the typical distance from the mean: about 4.9 in A and 12.1 in B.</p>
+                </div>
+                <div class="visual-panel">
+                    <div class="plot-pick">
+                        <label for="preset-select">Example</label>
+                        <select id="preset-select">
+                            <option selected="" value="same-center-different-spread">Same mean, different spread</option>
+                            <option value="same-mean-different-median">Same mean, different median</option>
+                            <option value="outlier-effect">One outlier</option>
+                            <option value="skewed-vs-symmetric">Skewed and symmetric</option>
+                            <option value="same-iqr-different-range">Same IQR, different range</option>
+                            <option disabled="" value="custom">Your data</option>
+                        </select>
+                        <p id="plot-note">Minutes to work: A by train, B by car. Drag the ringed dot far to the right and see what the median does.</p>
                     </div>
-                    <div class="control-group">
-                        <label for="dataset-a">Dataset A values</label>
-                        <textarea aria-describedby="input-message" id="dataset-a" rows="4" spellcheck="false"></textarea>
+                    <div class="canvas-container main-plot">
+                        <canvas aria-describedby="point-info key-help" aria-label="Histogram, dots and box plots of datasets A and B. The dots can be moved." id="canvas" role="application" tabindex="0"></canvas>
                     </div>
-                    <div class="control-group">
-                        <label for="dataset-b">Dataset B values</label>
-                        <textarea aria-describedby="input-message" id="dataset-b" rows="4" spellcheck="false"></textarea>
+                    <div class="point-bar">
+                        <div>
+                            <p id="point-info">A: 58. Without it, mean 49.3 and σ 4.5.</p>
+                            <p class="point-help point-help-mouse">Click beside the dots to add one. <span id="key-help">Arrow keys move the ringed dot, Page Up and Page Down pick another.</span></p>
+                            <p class="point-help point-help-touch">Tap beside the dots to add a value.</p>
+                        </div>
+                        <div class="point-actions">
+                            <button id="add-point" type="button">Add value</button>
+                            <button id="remove-point" type="button">Remove value</button>
+                            <button disabled="" id="undo" type="button">Undo</button>
+                        </div>
                     </div>
-                    <div class="control-grid">
-                        <label class="checkbox-control" for="show-normal">
-                            <input checked="" id="show-normal" type="checkbox" />
-                            Normal curve
-                        </label>
-                        <label class="checkbox-control" for="show-points">
-                            <input checked="" id="show-points" type="checkbox" />
-                            Data points
-                        </label>
-                        <label class="checkbox-control" for="show-iqr">
-                            <input id="show-iqr" type="checkbox" />
-                            IQR arrow
-                        </label>
-                        <label class="checkbox-control" for="show-std">
-                            <input id="show-std" type="checkbox" />
-                            Sigma arrows
-                        </label>
+                    <div aria-label="Show or hide" class="plot-legend" id="plot-legend" role="group">
+                        <span class="legend-title">Show</span>
+                        <label class="legend-toggle"><input checked="" id="show-dataset-a" type="checkbox" /><i class="legend-swatch swatch-a"></i>Dataset A</label>
+                        <label class="legend-toggle"><input checked="" id="show-dataset-b" type="checkbox" /><i class="legend-swatch swatch-b"></i>Dataset B</label>
+                        <label class="legend-toggle"><input checked="" id="show-mean" type="checkbox" /><i class="legend-mean"></i>Mean</label>
+                        <label class="legend-toggle"><input checked="" id="show-median" type="checkbox" /><i class="legend-line median-line"></i>Median</label>
+                        <label class="legend-toggle"><input checked="" id="show-std" type="checkbox" /><i class="legend-swatch sigma-swatch"></i>σ range</label>
+                        <label class="legend-toggle"><input checked="" id="show-normal" type="checkbox" /><i class="legend-line normal-line"></i>Normal curve</label>
+                        <label class="legend-toggle"><input checked="" id="show-points" type="checkbox" /><i class="legend-dot"></i>Dots</label>
+                        <label class="legend-toggle"><input id="show-iqr" type="checkbox" /><i class="legend-line iqr-line"></i>IQR</label>
                     </div>
-                    <button class="draw-button primary" type="button">Update plots</button>
-                    <p class="input-hint" id="input-message" role="status">Enter numbers separated by commas, spaces, or new lines.</p>
-                    <details class="generator-panel">
+                </div>
+                <aside aria-label="Data and options" class="controls-panel">
+                    <div class="data-group">
+                        <label for="dataset-a"><i class="swatch-a"></i>Dataset A</label>
+                        <textarea aria-describedby="message-a" id="dataset-a" rows="3" spellcheck="false"></textarea>
+                        <p class="input-hint" id="message-a" role="status">13 values</p>
+                    </div>
+                    <div class="data-group">
+                        <label for="dataset-b"><i class="swatch-b"></i>Dataset B</label>
+                        <textarea aria-describedby="message-b" id="dataset-b" rows="3" spellcheck="false"></textarea>
+                        <p class="input-hint" id="message-b" role="status">13 values</p>
+                    </div>
+                    <details class="fold generator-panel">
                         <summary>Generate a dataset</summary>
                         <div class="generator-grid">
                             <label for="generate-target">Fill</label>
@@ -162,8 +205,8 @@
                                 <option value="bimodal">Bimodal</option>
                                 <option value="outlier">With outlier</option>
                             </select>
-                            <label for="generate-count">n</label>
-                            <input id="generate-count" max="80" min="3" step="1" type="number" value="15" />
+                            <label for="generate-count">Values</label>
+                            <input id="generate-count" inputmode="numeric" max="80" min="3" step="1" type="number" value="15" />
                             <label for="generate-center">Center</label>
                             <input id="generate-center" max="200" min="-200" step="1" type="number" value="50" />
                             <label for="generate-spread">Spread</label>
@@ -174,25 +217,9 @@
                         <button class="secondary-button" id="generate-button" type="button">Generate</button>
                     </details>
                 </aside>
-                <div class="visual-panel">
-                    <div class="plot-pick">
-                        <label for="preset-select">Example dataset</label>
-                        <select id="preset-select">
-                            <option value="same-center-different-spread">Same center, different spread</option>
-                            <option value="same-mean-different-median">Same mean, different median</option>
-                            <option value="outlier-effect">Outlier changes mean and standard deviation</option>
-                            <option value="skewed-vs-symmetric">Skewed vs symmetric</option>
-                            <option value="same-iqr-different-range">Same IQR, different range</option>
-                            <option disabled="" value="custom">Custom data</option>
-                        </select>
-                    </div>
-                    <div aria-label="Plot legend" class="plot-legend" id="plot-legend"></div>
-                    <div class="canvas-container">
-                        <canvas aria-label="Distribution, box plots and data points for the selected datasets" id="canvas" role="img"></canvas>
-                    </div>
-                    <div aria-live="polite" class="stats-grid" id="stats-grid"></div>
-                </div>
             </div>
+            <p class="quiet-status" id="live-status" role="status"></p>
+            <div class="stats-grid" id="stats-grid"></div>
             <section aria-label="How to read the visualization" class="teaching-panel">
                 <div>
                     <h2>What to compare</h2>
@@ -227,7 +254,7 @@
                         <h3>Mathematical Formulation</h3>
                         <p>The probability density function (PDF) of the normal distribution is given by:</p>
                         <div class="formula-box">
-                            <p><strong>f(x) = (1 / (σ√(2π))) × exp(-(x - μ)² / (2σ²))</strong></p>
+                            <p>\[f(x)=\frac{1}{\sigma\sqrt{2\pi}}\,e^{-\frac{(x-\mu)^2}{2\sigma^2}}\]</p>
                         </div>
                         <p>Where:</p>
                         <ul>
@@ -239,7 +266,7 @@
                             <li><strong>e ≈ 2.71828</strong> is Euler's number</li>
                         </ul>
                         <p>
-                            The factor <strong>1/(σ√(2π))</strong> is a normalization constant ensuring the total area under the curve equals 1,
+                            The factor \(\frac{1}{\sigma\sqrt{2\pi}}\) is a normalization constant ensuring the total area under the curve equals 1,
                             which is a requirement for all probability density functions.
                         </p>
                     </div>
@@ -329,7 +356,7 @@
                             using the transformation:
                         </p>
                         <div class="formula-box">
-                            <p><strong>z = (x - μ) / σ</strong></p>
+                            <p>\[z=\frac{x-\mu}{\sigma}\]</p>
                         </div>
                         <p>
                             This <strong>z-score</strong> represents how many standard deviations a value is from the mean:
@@ -366,8 +393,10 @@
             </section>
         </section>
 <section class="tool-notes" data-search-block="">
+<div>
 <h2>Read more</h2>
 <ul><li><a href="/articles/statistics_notes/foundations/descriptive_statistics.html">Descriptive Statistics</a></li><li><a href="/articles/statistics_notes/random_variables_and_distributions/statistical_moments.html">Moments, Moment-Generating Functions, and Their Connections</a></li><li><a href="/articles/statistics_notes/random_variables_and_distributions/normal_curve_and_z_score.html">The Normal Curve and Z-Scores</a></li></ul>
+</div>
 </section>
     </main>
     <footer>
@@ -433,6 +462,7 @@
         <script src="/app.js"></script>
     </footer>
     <script src="../shared/base.js"></script>
+    <script src="spread-math.js"></script>
     <script src="app.js"></script>
 </body>
 

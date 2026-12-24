@@ -446,6 +446,147 @@
         motion,
         rotate
     };
+    /* The first scene: a ball on an arm, and next to it (below it on a narrow screen) how it compares
+       with the starting ball. The picture zooms with the distance, so that a short arm is still large:
+       the arm grows with the square root of r. */
+    const PRIMER = Object.freeze({
+        start: 0.5,
+        min: 0.25,
+        max: 1.2
+    });
+
+    function primerLayout(width, height) {
+        const wide = width >= 560,
+            side = wide ? Math.min(340, Math.max(232, width * 0.36)) : 0,
+            below = wide ? 0 : 128,
+            scene = {
+                width: width - side,
+                height: height - below
+            };
+        return {
+            wide,
+            scene,
+            panel: wide ? {
+                x: scene.width,
+                y: 0,
+                width: side,
+                height
+            } : {
+                x: 0,
+                y: scene.height,
+                width,
+                height: below
+            },
+            x: scene.width / 2,
+            y: scene.height / 2,
+            // The square never rises above the ball, but it can reach √2 arms to the side.
+            reach: Math.min(scene.height / 2 - (wide ? 34 : 28), (scene.width / 2 - 12) / Math.SQRT2)
+        };
+    }
+
+    const armLength = (r, reach) => reach * Math.sqrt(r / PRIMER.max);
+    const armRadius = (length, reach) => PRIMER.max * (length / reach) ** 2;
+
+    /* The square lies on the side of the arm (1 or -1) where its far corner is closer to the horizontal
+       through the axis. It changes sides only if the other one is clearly better. */
+    function squareSide(angle, current) {
+        const lift = side => Math.abs(Math.sin(angle - side * Math.PI / 4));
+        if (current) return lift(-current) < lift(current) - 0.25 ? -current : current;
+        return lift(1) <= lift(-1) + 1e-9 ? 1 : -1;
+    }
+
+    /* Does a label of this size, centered on `at`, touch a round obstacle? */
+    const touches = (at, size, circle) => Math.hypot(
+        Math.max(0, Math.abs(circle.x - at.x) - size.width / 2),
+        Math.max(0, Math.abs(circle.y - at.y) - size.height / 2)
+    ) < circle.radius;
+
+    /* Where the length and the mass stand: the length along the middle of the arm on its free side, the
+       mass around the ball, as far as possible in the direction of the arm. Neither may touch a ball, the
+       square, the other label or the edge of the picture. */
+    function primerLabels({
+        x,
+        y,
+        angle,
+        side,
+        arm,
+        ball,
+        grey,
+        bounds
+    }, lengthSize, massSize) {
+        const cos = Math.cos(angle),
+            sin = Math.sin(angle),
+            free = {
+                x: -side * sin,
+                y: side * cos
+            };
+        const end = {
+            x: x + arm * cos,
+            y: y + arm * sin,
+            radius: ball + 3
+        };
+        const greyBall = {
+            ...grey,
+            radius: 15
+        };
+        const inside = (at, size) => at.x - size.width / 2 >= 3 && at.x + size.width / 2 <= bounds.width - 3 &&
+            at.y - size.height / 2 >= 3 && at.y + size.height / 2 <= bounds.height - 3;
+        const spot = (tries, accept) => tries.find(accept) || tries[0];
+
+        const lengths = [];
+        for (let away = Math.abs(free.x) * lengthSize.width / 2 + Math.abs(free.y) * lengthSize.height / 2 + 5, i = 0; i < 24; i++, away += 3) {
+            for (const along of [0.5, 0.35, 0.2]) lengths.push({
+                x: x + along * arm * cos + away * free.x,
+                y: y + along * arm * sin + away * free.y
+            });
+        }
+        const length = spot(lengths, at => inside(at, lengthSize) && !touches(at, lengthSize, end) && !touches(at, lengthSize, greyBall));
+
+        const masses = [7, 18, 30, 42].flatMap(gap => [0, 20, 40, 60, 80, 100, 120, -20, -40, -60, -80, -100].map(turn => {
+            const direction = angle + side * turn * Math.PI / 180,
+                dx = Math.cos(direction),
+                dy = Math.sin(direction),
+                away = ball + gap + Math.abs(dx) * massSize.width / 2 + Math.abs(dy) * massSize.height / 2;
+            return {
+                x: end.x + dx * away,
+                y: end.y + dy * away
+            };
+        }));
+        const inSquare = (px, py) => {
+            const along = (px - x) * cos + (py - y) * sin,
+                across = -((px - x) * free.x + (py - y) * free.y);
+            return along > -3 && along < arm + 3 && across > -3 && across < arm + 3;
+        };
+        const onGreyArm = at => [0.25, 0.4, 0.55, 0.7, 0.85].some(k => touches(at, massSize, {
+            x: x + k * (grey.x - x),
+            y: y + k * (grey.y - y),
+            radius: 3
+        }));
+        const mass = spot(masses, at => {
+            const w = massSize.width / 2,
+                h = massSize.height / 2;
+            return inside(at, massSize) && !touches(at, massSize, greyBall) && !onGreyArm(at) &&
+                ![-1, 0, 1].some(i => [-1, 1].some(j => inSquare(at.x + i * w, at.y + j * h))) &&
+                (Math.abs(at.x - length.x) > w + lengthSize.width / 2 + 3 || Math.abs(at.y - length.y) > h + lengthSize.height / 2 + 1);
+        });
+        return {
+            length,
+            mass
+        };
+    }
+
+    /* The scale of the comparison ends at the first of these multiples that shows everything. */
+    const comparisonEnd = largest => [4, 8, 16, 24].find(end => end >= largest - 1e-9) || largest;
+
+    Object.assign(api, {
+        PRIMER,
+        primerLayout,
+        armLength,
+        armRadius,
+        squareSide,
+        primerLabels,
+        comparisonEnd
+    });
     if (typeof module !== "undefined" && module.exports) module.exports = api;
     root.InertiaModel = api;
 })(typeof window !== "undefined" ? window : globalThis);

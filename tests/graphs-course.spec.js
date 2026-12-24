@@ -275,8 +275,7 @@ test.describe("graphs tool", () => {
 
 test.describe("data structure lab graph", () => {
   async function open(page) {
-    await page.goto(lab, { waitUntil: "domcontentloaded" });
-    await page.selectOption("#animation-speed", "260");
+    await page.goto(`${lab}?speed=260`, { waitUntil: "domcontentloaded" });
     await page.selectOption("#structure-select", "graph");
   }
 

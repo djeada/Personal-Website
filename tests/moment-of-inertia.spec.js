@@ -154,6 +154,55 @@ test('pieces are visited in nested-sum order: rings inside slices, pieces inside
     expect(M.evaluate({ ...M.DEFAULTS, shape: 'annulus', hollow: 1 }).build[0].idx).toHaveLength(1);
 });
 
+test('the first scene keeps the ball and its square inside the picture at every size', () => {
+    for (const [width, height] of [[300, 350], [342, 390], [700, 420], [733, 376], [1100, 640]]) {
+        const { x, y, reach, scene, panel, wide } = M.primerLayout(width, height);
+        expect(wide).toBe(width >= 560);
+        expect(wide ? scene.width + panel.width : scene.height + panel.height).toBeCloseTo(wide ? width : height, 9);
+        const outside = [];
+        for (const r of [0.25, 0.5, 1, 1.2]) {
+            expect(M.armRadius(M.armLength(r, reach), reach)).toBeCloseTo(r, 12);
+            for (let angle = -Math.PI; angle < Math.PI; angle += 0.05) {
+                const R = M.armLength(r, reach), side = M.squareSide(angle);
+                const corners = [[1, 0], [1, 1], [0, 1]].map(([along, across]) => [
+                    x + R * (along * Math.cos(angle) + side * across * Math.sin(angle)),
+                    y + R * (along * Math.sin(angle) - side * across * Math.cos(angle))
+                ]);
+                outside.push(...corners.filter(([cx, cy]) => cx <= 0 || cx >= scene.width || cy <= 0 || cy >= scene.height));
+            }
+        }
+        expect(outside).toEqual([]);
+    }
+});
+
+test('the labels of the first scene stay clear of the balls, of each other and of the edge', () => {
+    const length = { width: 66, height: 15 }, mass = { width: 42, height: 15 };
+    const hits = (at, size, circle) => Math.hypot(Math.max(0, Math.abs(circle.x - at.x) - size.width / 2), Math.max(0, Math.abs(circle.y - at.y) - size.height / 2)) < circle.radius;
+    const bad = [];
+    for (const [width, height] of [[294, 360], [342, 390], [733, 376], [900, 520]]) {
+        const { x, y, reach, scene } = M.primerLayout(width, height);
+        for (const r of [0.25, 0.35, 0.5, 0.7, 1, 1.2]) for (const m of [0.5, 1, 2, 4]) for (let turn = 0; turn < 72; turn++) {
+            const angle = turn * Math.PI / 36, side = M.squareSide(angle), arm = M.armLength(r, reach), start = arm * 0.5 / r;
+            const on = (d, radius) => ({ x: x + d * Math.cos(angle), y: y + d * Math.sin(angle), radius });
+            const ball = 12 * Math.sqrt(m), grey = on(start, 12);
+            const at = M.primerLabels({ x, y, angle, side, arm, ball, grey, bounds: scene }, length, mass);
+            const outside = [[at.length, length], [at.mass, mass]].some(([p, s]) => p.x < s.width / 2 || p.x > scene.width - s.width / 2 || p.y < s.height / 2 || p.y > scene.height - s.height / 2);
+            const overlap = Math.abs(at.mass.x - at.length.x) < 54 && Math.abs(at.mass.y - at.length.y) < 15;
+            const end = on(arm, ball);
+            if (outside || overlap || hits(at.length, length, end) || hits(at.mass, mass, end) || hits(at.length, length, grey) || hits(at.mass, mass, grey)) bad.push([width, r, m, turn * 5, outside, overlap]);
+        }
+    }
+    expect(bad).toEqual([]);
+});
+
+test('the square changes sides only when the other one is clearly better, and the scale fits the largest bar', () => {
+    expect(M.squareSide(0.2)).toBe(1);
+    expect(M.squareSide(-0.2)).toBe(-1);
+    expect(M.squareSide(-0.05, 1)).toBe(1);
+    expect(M.squareSide(-0.6, 1)).toBe(-1);
+    expect([0.13, 4, 4.1, 8, 15.9, 23.04].map(M.comparisonEnd)).toEqual([4, 4, 8, 8, 16, 24]);
+});
+
 test.describe('inertia lab in the browser', () => {
     test.beforeEach(async ({ page }) => {
         await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
@@ -164,6 +213,20 @@ test.describe('inertia lab in the browser', () => {
         el.dispatchEvent(new Event('input', { bubbles: true }));
     }, value);
     const pixels = (page, id) => page.locator('#' + id).evaluate(c => c.toDataURL());
+    const scene = async page => {
+        const canvas = page.locator('#primer-canvas');
+        await canvas.scrollIntoViewIfNeeded();
+        const box = await canvas.boundingBox();
+        const { unit, reach, ...at } = JSON.parse(await canvas.getAttribute('data-scene'));
+        return { box, reach: reach * unit, ax: box.x + at.ax * unit, ay: box.y + at.ay * unit, bx: box.x + at.bx * unit, by: box.y + at.by * unit };
+    };
+    const dragBall = async (page, target) => {
+        const from = await scene(page), to = target(from);
+        await page.mouse.move(from.bx, from.by);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 6 });
+        await page.mouse.up();
+    };
 
     test('uses the shared physics-lab template and theme', async ({ page }) => {
         await page.goto('/tools/moment_of_inertia/');
@@ -203,15 +266,13 @@ test.describe('inertia lab in the browser', () => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/tools/moment_of_inertia/');
         const canvas = page.locator('#primer-canvas');
-        await canvas.scrollIntoViewIfNeeded();
-        const box = await canvas.boundingBox();
+        await expect(page.locator('#primer-insight')).toContainText('I is ×4.00');
+        // The picture opens with the ball twice as far out as the grey one. Move it onto the grey one, then back.
+        await dragBall(page, ({ ax, ay, reach }) => ({ x: ax + reach * Math.sqrt(0.5 / 1.2), y: ay }));
+        await expect(page.locator('#primer-I')).toHaveText('1.0 × 0.50² = 0.250 kg·m²');
+        await expect(page.locator('#primer-insight')).toContainText('This is the starting ball');
         const before = await pixels(page, 'primer-canvas');
-        const ax = box.x + box.width * 0.42, ay = box.y + box.height * 0.5;
-        const px = Math.min(box.width * 0.4, box.height * 0.46) / (1.2 * Math.SQRT2);
-        await page.mouse.move(ax + 0.5 * px * Math.cos(-0.4), ay + 0.5 * px * Math.sin(-0.4));
-        await page.mouse.down();
-        await page.mouse.move(ax + px, ay, { steps: 6 });
-        await page.mouse.up();
+        await dragBall(page, ({ ax, ay, reach }) => ({ x: ax, y: ay - reach * Math.sqrt(1 / 1.2) }));
         await expect(page.locator('#primer-r')).toHaveValue('1');
         await expect(page.locator('#primer-I')).toHaveText('1.0 × 1.00² = 1.000 kg·m²');
         await expect(page.locator('#primer-insight')).toContainText('r² ×4.00');
@@ -226,6 +287,80 @@ test.describe('inertia lab in the browser', () => {
         await page.locator('#primer-twist').click();
         await expect(page.locator('#primer-race')).toContainText('After 2 s at 1 N·m');
         await expect(page.locator('#primer-race')).toContainText('1.27 turns');
+    });
+
+    for (const [width, height] of [[320, 700], [390, 844], [820, 1180], [1366, 768], [1920, 1080], [2560, 1440]]) {
+        test(`the first scene is in view and fills its box at ${width}px`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await page.goto('/tools/moment_of_inertia/');
+            const { box, ax, ay, bx, by } = await scene(page);
+            expect(await page.evaluate(() => scrollY)).toBeLessThan(width < 760 ? 320 : 40);
+            const arm = Math.hypot(bx - ax, by - ay);
+            expect(arm / Math.min(box.width, box.height)).toBeGreaterThan(0.24);
+            // The number and its unit share one frame, on the same line as the name of the setting.
+            for (const id of ['primer-r', 'primer-m', 'mass', 'torque']) {
+                const field = await page.locator(`#${id} + .optics-num-wrap`).evaluate(wrap => {
+                    const [w, i, u] = [wrap, ...wrap.children].map(e => e.getBoundingClientRect());
+                    const label = wrap.parentElement.querySelector('label').getBoundingClientRect();
+                    return { gap: u.left - i.right, inside: u.right <= w.right, row: Math.abs((label.top + label.bottom - w.top - w.bottom) / 2), clear: w.left - label.right };
+                });
+                expect(field.gap).toBeLessThan(8);
+                expect(field.inside).toBe(true);
+                expect(field.row).toBeLessThan(6);
+                expect(field.clear).toBeGreaterThan(0);
+            }
+        });
+    }
+
+    test('a finger drags the ball, and scrolls the page beside it', async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', baseURL: 'http://127.0.0.1:8000' });
+        const page = await context.newPage();
+        await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+        await page.goto('/tools/moment_of_inertia/');
+        const cdp = await context.newCDPSession(page);
+        const swipe = async (from, to) => {
+            const point = k => [{ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }];
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) });
+            for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(i / 8) });
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(150);
+        };
+        const s = await scene(page);
+        const top = await page.evaluate(() => scrollY);
+        await swipe({ x: s.bx, y: s.by }, { x: s.ax, y: s.ay - s.reach * Math.sqrt(0.5 / 1.2) });
+        await expect(page.locator('#primer-r')).toHaveValue('0.5');
+        expect(await page.evaluate(() => scrollY)).toBe(top);
+        const next = await scene(page);
+        await swipe({ x: next.box.x + 30, y: next.box.y + next.box.height - 40 }, { x: next.box.x + 30, y: next.box.y + next.box.height - 240 });
+        expect(await page.evaluate(() => scrollY)).toBeGreaterThan(top + 50);
+        await expect(page.locator('#primer-r')).toHaveValue('0.5');
+        await context.close();
+    });
+
+    test('long background opens on request and nothing is lost', async ({ page }) => {
+        await page.goto('/tools/moment_of_inertia/');
+        for (const [summary, content] of [
+            ['Why distance counts twice', '.lab-why ol'],
+            ['Every shape in this lab', '#count-table'],
+            ['The math for this body', '#integral-equation math'],
+            ['What you will learn', '.optics-objectives'],
+            ['The model and its symbols', '.lab-folds .optics-symbols'],
+            ['Worked example', '.optics-worked-example'],
+            ['When the model fails', '.optics-limits p'],
+            ['References', '.optics-references a >> nth=0'],
+        ]) {
+            await expect(page.locator(content)).toBeHidden();
+            await page.locator('summary', { hasText: summary }).click();
+            await expect(page.locator(content)).toBeVisible();
+        }
+        const step = page.locator('#formula-table .formula-integral').first();
+        await expect(step).toBeHidden();
+        await page.getByRole('button', { name: 'Show every step' }).click();
+        await expect(step).toBeVisible();
+        await expect(page.locator('#formula-table thead')).toBeVisible();
+        await page.getByRole('button', { name: 'Hide the steps' }).click();
+        await expect(step).toBeHidden();
     });
 
     test('dragging a 3D view turns the camera; a click still picks a piece', async ({ page }) => {
@@ -474,6 +609,7 @@ test.describe('inertia lab in the browser', () => {
         await page.goto('/tools/moment_of_inertia/');
         await expect(page.locator('#count-table tr')).toHaveCount(7);
         await expect(page.locator('#count-table tr.current-shape .sign-cell')).toHaveText('∫∫ double');
+        await page.locator('#all-shapes > summary').click();
         await page.locator('[data-load-shape="sphere"]').click();
         await expect(page.locator('#specimen-title')).toHaveText('Solid sphere');
         await expect(page.locator('.dimension-cards .current-shape')).toHaveAttribute('data-dims', '3');
@@ -578,6 +714,7 @@ test.describe('inertia lab in the browser', () => {
         await context.addCookies([{ name: 'darkMode', value: 'true', domain: '127.0.0.1', path: '/' }]);
         await page.goto('/tools/moment_of_inertia/');
         await expect(page.locator('body')).toHaveClass(/dark-mode/);
+        await page.locator('#math > summary').click();
         await expect(page.locator('#integral-equation math')).toBeVisible();
         const dark = await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--lv-outer').trim());
         await page.getByRole('button', { name: 'Toggle dark mode' }).click();
