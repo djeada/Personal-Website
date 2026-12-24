@@ -988,6 +988,8 @@ for (const language of ["en", "de", "ar"]) {
         await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
         await expect(page.locator("#stat-level")).toHaveText(returning ? "10" : "0");
         await expect(page.locator("#play-next")).toBeInViewport({ ratio: 1 });
+        // Fonts differ between devices, so the size must not come from the height of the text.
+        await page.addStyleTag({ content: ".pa .pa-language a { line-height: 1 !important; }" });
         // Everything a finger should hit is at least 44 px in both directions, and its text stays inside.
         const small = await page.locator(".pa-language a, #sound-toggle, .pa-tools .pa-sticker-button, .pa-path-tab, #play-next").evaluateAll((nodes) => nodes.filter((node) => {
           const box = node.getBoundingClientRect();
@@ -1220,5 +1222,272 @@ test("no picture on the map or in the header is missing", async ({ page }) => {
     await expect(page.locator(".pa-node-finn")).toHaveCount(1);
     const broken = await page.locator("#phonics-app img").evaluateAll((images) => Promise.all(images.map((image) => { image.loading = "eager"; return image.decode().then(() => "", () => image.getAttribute("src")); })));
     expect(broken.filter(Boolean)).toEqual([]);
+  }
+});
+
+/* ---------- One size for everything: the app grows and shrinks with the screen ---------- */
+const SCREENS = [[360, 740], [390, 844], [844, 390], [820, 1180], [1024, 768], [1366, 768], [1920, 1080], [2560, 1440]];
+const BOARD = "#stage :is(.pa-card, .pa-big-letter, .pa-letter-option, .pa-hunt-cell, .pa-word-option, .pa-slot, .pa-tile, .pa-read-tile, .pa-sentence, .pa-question, .pa-stars-big, .pa-sticker, .pa-reward p, .pa-reward h2)";
+// How far the pieces reach across the room they have, and whether each stays inside it.
+const board = (page) => page.locator(BOARD).evaluateAll((nodes) => {
+  const room = document.querySelector("#stage").getBoundingClientRect();
+  const boxes = nodes.map((node) => node.getBoundingClientRect()).filter((box) => box.width);
+  const reach = (from, to) => Math.max(...boxes.map((box) => box[to])) - Math.min(...boxes.map((box) => box[from]));
+  const play = document.querySelector("#play");
+  return {
+    wide: reach("left", "right") / room.width,
+    high: reach("top", "bottom") / room.height,
+    outside: boxes.filter((box) => box.left < room.left - 1 || box.right > room.right + 1 || box.top < room.top - 1 || box.bottom > room.bottom + 1).length,
+    scrolls: play.scrollHeight > play.clientHeight + 1 || play.scrollWidth > play.clientWidth + 1,
+    smallest: Math.min(...[...document.querySelectorAll("#stage button:not(.pa-word), #play-foot button")].map((node) => Math.min(node.offsetWidth, node.offsetHeight)))
+  };
+});
+
+for (const language of ["en", "de", "ar"]) {
+  test(`${language}: every kind of task fills the screen at every size without scrolling`, async ({ page }) => {
+    test.setTimeout(120000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+    await page.locator("#sound-toggle").click();
+    await unlockAll(page);
+    // A window in full screen cannot be resized.
+    await page.locator("#auto-fullscreen").uncheck();
+    const small = await page.evaluate((code) => window.PhonicsContent[code].paths.letters.levels.findIndex((level) => level.kind === "small"), language);
+    const seen = new Set();
+    for (const [path, level] of [["letters", 1], ["letters", small], ["words", 9], ["words", 10], ["stories", 0], ["stories", 2], ["stories", 4], ["stories", 1]]) {
+      await openLevel(page, path, level);
+      for (let guard = 0; guard < 12; guard += 1) {
+        const type = await taskType(page);
+        if (!seen.has(type)) {
+          seen.add(type);
+          for (const [width, height] of SCREENS) {
+            await page.setViewportSize({ width, height });
+            await expect.poll(async () => {
+              const found = await board(page);
+              return found.outside === 0 && !found.scrolls && found.smallest >= 44 && Math.max(found.wide, found.high) > 0.85 ? "fills" : JSON.stringify(found);
+            }, { message: `${type} at ${width}x${height}`, timeout: 4000 }).toBe("fills");
+          }
+        }
+        if (type === "reward") break;
+        await solve(page);
+      }
+      await page.locator("#close-play").click();
+    }
+    expect([...seen].sort()).toEqual(["build", "cloze", "hunt", "match", "matchCase", "meet", "missing", "order", "pickLetter", "pickPicture", "question", "read", "reward", "sentencePic", "story"]);
+  });
+}
+
+test("icons, stones and text of the start page grow together with the screen", async ({ page }) => {
+  const sizes = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(tool, { waitUntil: "load" });
+    return page.evaluate(() => Object.fromEntries([".pa-path-icon", ".pa-welcome-finn", ".pa-node:not(.is-current) button", ".pa-lock", "#play-next", ".pa-header h1", ".pa-map"].map((selector) => [selector, document.querySelector(selector).getBoundingClientRect().height])));
+  };
+  const laptop = await sizes(1280, 720);
+  const monitor = await sizes(2560, 1440);
+  for (const [selector, height] of Object.entries(laptop)) expect(monitor[selector] / height, selector).toBeCloseTo(2, 1);
+});
+
+test("Finn stands beside his bubble, and both share the edges of the page", async ({ page }) => {
+  for (const language of ["en", "ar"]) {
+    for (const [width, height] of [[390, 844], [1366, 768], [2560, 1440]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+      const gap = await page.evaluate(() => {
+        const [finn, bubble] = [".pa-welcome-finn", ".pa-bubble"].map((selector) => document.querySelector(selector).getBoundingClientRect());
+        return Math.max(bubble.left - finn.right, finn.left - bubble.right) / Math.min(innerWidth, innerHeight);
+      });
+      expect(gap, `${language} ${width}`).toBeGreaterThan(0);
+      expect(gap, `${language} ${width}`).toBeLessThan(0.06);
+    }
+  }
+});
+
+for (const language of ["en", "de", "ar"]) {
+  test(`${language}: the map says where the child is and nothing covers the signs`, async ({ page }) => {
+    // The child stands at the edges and in the middle of the map, and on lower rows below the stars of others.
+    for (const finished of [0, 2, 3, 5, 13]) {
+      await page.addInitScript(([storageKey, count]) => {
+        const paths = { letters: Object.fromEntries(Array.from({ length: count }, (_, i) => [i, 2])), words: {}, stories: {} };
+        const journey = { paths, stats: {} };
+        localStorage.setItem(storageKey, JSON.stringify({ version: 4, language: "en", path: "letters", sound: true, journeys: { en: journey, de: journey, ar: journey } }));
+      }, [key, finished]);
+      for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1366, 768], [2560, 1440]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+        await expect(page.locator(".pa-node.is-current")).toHaveCount(1);
+        await expect(page.locator(".pa-node.is-current .pa-node-here")).toHaveText({ en: "You are here", de: "Du bist hier", ar: "أنت هنا" }[language]);
+        await expect(page.locator(`[data-level="${finished}"]`)).toHaveAttribute("aria-current", "step");
+        // A computer that blocks web fonts may show the signs in a much wider letter.
+        if (finished === 13 && width >= 820) await page.addStyleTag({ content: '.pa .pa-node-label { font-family: "DejaVu Sans", Verdana, sans-serif !important; letter-spacing: .02em }' });
+        const covered = await page.evaluate(() => [...document.querySelectorAll(".pa-node button")].filter((stone) => {
+          const number = stone.querySelector(".pa-node-number").getBoundingClientRect();
+          return [...stone.querySelectorAll(".pa-node-letters > span")].some((letters) => {
+            const box = letters.getBoundingClientRect();
+            // Letters have air around them in their box, so only a clear overlap counts.
+            const size = stone.offsetWidth;
+            return Math.min(box.right, number.right) - Math.max(box.left, number.left) > size * 0.04 && Math.min(box.bottom, number.bottom) - Math.max(box.top, number.top) > size * 0.07;
+          });
+        }).map((stone) => stone.getAttribute("aria-label")));
+        expect(covered, `letters under a number at ${width}`).toEqual([]);
+        const clash = await page.evaluate(() => {
+          const map = document.querySelector("#level-map").getBoundingClientRect();
+          // The words themselves count, not the box around them: a long word can stick out of its box.
+          const box = (node) => {
+            if (!node.matches(".pa-node-label, .pa-node-here")) return node.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect();
+          };
+          const meets = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const here = document.querySelector(".pa-node.is-current");
+          const signs = [here.querySelector(".pa-node-here"), here.querySelector(".pa-node-finn"), ...document.querySelectorAll(".pa-node-label, .is-done .pa-stars")].filter((node) => node.offsetWidth || node.width);
+          return signs.flatMap((sign) => {
+            const found = [];
+            if (box(sign).left < map.left || box(sign).right > map.right || box(sign).top < map.top) found.push(`${sign.className} leaves the map`);
+            for (const stone of document.querySelectorAll(".pa-node button, .pa-node-number")) {
+              if (!sign.parentElement.contains(stone) && meets(box(sign), box(stone))) found.push(`${sign.className} meets ${stone.className || stone.dataset.level}`);
+            }
+            if (sign.matches(".pa-node-finn")) for (const other of signs) {
+              if (!sign.parentElement.contains(other) && meets(box(sign), box(other))) found.push(`Finn covers ${other.className}`);
+            }
+            return found;
+          });
+        });
+        expect(clash, `${finished} finished at ${width}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+}
+
+test("on a phone held sideways every button of the start page is on the screen", async ({ page }) => {
+  for (const language of ["en", "de", "ar"]) {
+    for (const [width, height] of [[667, 375], [740, 360], [844, 390], [932, 430]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${tool}${PAGES[language]}`, { waitUntil: "load" });
+      for (const control of await page.locator(".pa-language a, #sound-toggle, .pa-tools .pa-sticker-button, .pa-path-tab, .pa-welcome .pa-play-button").all()) {
+        const box = await control.boundingBox();
+        expect(box.x, `${language} ${width}`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${language} ${width}`).toBeLessThanOrEqual(width);
+        expect(box.y, `${language} ${width}`).toBeLessThan(height - 40);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("when a whole path is done, Finn stands at the castle at the end of the road", async ({ page }) => {
+  await page.addInitScript((storageKey) => {
+    const every = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i, 3]));
+    const journey = { paths: { letters: every, words: every, stories: every }, stats: {} };
+    localStorage.setItem(storageKey, JSON.stringify({ version: 4, language: "en", path: "letters", sound: true, journeys: { en: journey, de: journey, ar: journey } }));
+  }, key);
+  await page.goto(`${tool}${PAGES.ar}`, { waitUntil: "load" });
+  await expect(page.locator(".pa-node.is-current")).toHaveCount(0);
+  await expect(page.locator(".pa-scene.is-goal .pa-node-finn")).toHaveCount(1);
+  // Arabic has no capitals, so its map shows a joined letter where the others show "Aa".
+  await expect(page.locator(".pa-kind-small .pa-node-letters").first()).toHaveText("\u0640\u0628\u0640");
+});
+
+test("the board stays still when an answer is right, and Next appears below it", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page);
+  await unlockAll(page);
+  await openLevel(page, "words", 9);
+  const places = () => page.locator("#stage .pa-card, #stage .pa-slot, #stage .pa-tile").evaluateAll((nodes) => nodes.map((node) => [node.offsetLeft, node.offsetTop, node.offsetWidth].join()));
+  while ((await taskType(page)) !== "build") await solve(page);
+  const before = await places();
+  const target = (await page.locator("#slots").getAttribute("data-target")).split("|");
+  for (const piece of target) await page.locator(".pa-tile:not(:disabled)").filter({ hasText: exact(piece) }).first().click();
+  await expect(page.locator("#play-foot #task-next")).toBeInViewport({ ratio: 1 });
+  expect(await places()).toEqual(before);
+});
+
+test("the speaker on a picture card shows its icon", async ({ page }) => {
+  await start(page);
+  await openLevel(page, "letters", 0);
+  while ((await taskType(page)) !== "pickPicture") await solve(page);
+  for (const icon of await page.locator(".pa-hear > span").all()) expect((await icon.boundingBox()).width).toBeGreaterThan(15);
+});
+
+test("the pictures are large enough for a card on a big monitor", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto(tool, { waitUntil: "load" });
+  await page.locator("#sound-toggle").click();
+  await unlockAll(page);
+  await openLevel(page, "words", 0);
+  while ((await taskType(page)) !== "match") {
+    if ((await taskType(page)) === "reward") await page.locator("#reward-again").click();
+    else await solve(page);
+  }
+  const image = page.locator("#prompt-picture img");
+  await image.evaluate((node) => node.decode());
+  // A little enlargement does not show; more than that looks blurred.
+  expect(await image.evaluate((node) => node.clientWidth / node.naturalWidth)).toBeLessThan(1.5);
+});
+
+test("the preview stands beside the choices on a wide screen and below them on a phone", async ({ page }) => {
+  for (const kind of ["", "name/", "books/"]) {
+    for (const [width, beside] of [[390, false], [1366, true], [2560, true]]) {
+      await page.setViewportSize({ width, height: Math.round(width * (beside ? 0.5625 : 2)) });
+      await page.goto(`${tool}worksheets/${kind}`, { waitUntil: "load" });
+      await expect(page.locator(".pa-sheet").first()).toBeVisible();
+      const [controls, sheet] = await Promise.all([".pa-sheets-controls", ".pa-sheet"].map((selector) => page.locator(selector).first().boundingBox()));
+      if (beside) expect(sheet.x, `${kind} ${width}`).toBeGreaterThan(controls.x + controls.width);
+      else expect(sheet.y, `${kind} ${width}`).toBeGreaterThan(controls.y + controls.height);
+    }
+  }
+});
+
+test("on a wide screen the button to print is in view at every point of the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const language of ["en", "de", "ar"]) {
+    await page.goto(`${tool}${PAGES[language]}worksheets/`, { waitUntil: "load" });
+    await page.locator("#choose-all").click();
+    await expect(page.locator(".pa-sheet").nth(20)).toBeAttached();
+    for (const at of [0, 0.02, 0.1, 0.5, 0.9]) {
+      await page.evaluate((part) => window.scrollTo(0, part * document.querySelector("#sheets").getBoundingClientRect().height), at);
+      await expect(page.locator("#print-sheets"), `${language} ${at}`).toBeInViewport({ ratio: 1 });
+    }
+    // At the end of the page the choices stop above the text for parents.
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    const [panel, about] = await Promise.all([".pa-sheets-controls", ".pa-about"].map((selector) => page.locator(selector).boundingBox()));
+    expect(panel.y + panel.height).toBeLessThanOrEqual(about.y);
+    await page.evaluate(() => window.scrollTo({ top: document.querySelector("#sheets").offsetHeight / 2, behavior: "instant" }));
+    // Every choice can be reached: with the page scrolled a little, the last one stands above the button.
+    const [last, button] = await Promise.all(["#choice .pa-chip:last-child", "#print-sheets"].map((selector) => page.locator(selector).boundingBox()));
+    expect(last.y + last.height).toBeLessThanOrEqual(button.y);
+    expect(last.y).toBeGreaterThanOrEqual(0);
+  }
+  // Short choices stay below the menu of the site.
+  await page.goto(`${tool}worksheets/books/`, { waitUntil: "load" });
+  await page.locator("#choose-all").click();
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+  const [menu, books] = await Promise.all(["body > nav", ".pa-sheets-controls"].map((selector) => page.locator(selector).boundingBox()));
+  expect(books.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+});
+
+test("nothing on the page moves while fonts, pictures and scripts are still loading", async ({ browser }) => {
+  test.setTimeout(90000);
+  // The same limit as in layout-shift.spec.js.
+  for (const address of ["", "de/", "ar/", "worksheets/", "de/worksheets/books/", "ar/worksheets/name/"]) {
+    for (const [width, height] of [[390, 844], [844, 390], [1366, 768]]) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      await page.route("**/*", async (route) => {
+        const request = new URL(route.request().url());
+        if (!["127.0.0.1", "localhost"].includes(request.hostname)) return route.abort();
+        if (/\.(woff2|js|svg|webp)$/.test(request.pathname)) await new Promise((resolve) => setTimeout(resolve, 250));
+        return route.continue();
+      });
+      await page.addInitScript(() => {
+        window.shifts = [];
+        new PerformanceObserver((list) => list.getEntries().forEach((entry) => window.shifts.push(entry.value))).observe({ type: "layout-shift", buffered: true });
+      });
+      await page.goto(`${tool}${address}`);
+      await page.waitForTimeout(900);
+      expect(await page.evaluate(() => window.shifts.reduce((sum, value) => sum + value, 0)), `${address} ${width}`).toBeLessThan(0.03);
+      await page.close();
+    }
   }
 });

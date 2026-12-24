@@ -284,7 +284,9 @@ test.describe("data structure lab graph", () => {
     await page.click(`[data-operation="${operation}"]`);
     if (traversal) await page.selectOption("#graph-traversal", traversal);
     await page.fill("#value-input", primary);
-    await page.fill("#secondary-input", secondary);
+    // The second field is only on show for an operation that reads it.
+    if (secondary) await page.fill("#secondary-input", secondary);
+    else await expect(page.locator("#secondary-input")).toBeHidden();
     await page.click("#execute-operation");
     await page.waitForFunction(
       () =>

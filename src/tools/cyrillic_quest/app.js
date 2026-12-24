@@ -47,6 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const total = stats.correct + stats.incorrect;
         const accuracy = total > 0 ? Math.round((stats.correct / total) * 100) : 0;
         accuracyEl.textContent = `${accuracy}%`;
+        document.getElementById("stats-bar").toggleAttribute("data-empty", total === 0);
     }
 
 
@@ -59,12 +60,10 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .then(data => {
             words = data;
-            console.log('Successfully loaded word database:', words);
             populateCategories(Object.keys(words));
             loadCategory(categorySelect.value);
             loadingMessage.style.display = 'none';
             gameArea.style.display = 'block';
-            showToast("Word database loaded successfully!", "success");
         })
         .catch(error => {
             console.error('Error loading word database:', error);
@@ -74,14 +73,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     categorySelect.addEventListener("change", () => {
         loadCategory(categorySelect.value);
-
         stats = {
             correct: 0,
             incorrect: 0,
             attempted: new Set()
         };
         updateStats();
-        showToast(`Category changed to ${capitalizeFirstLetter(categorySelect.value)}`, "info");
     });
 
     cyrillicInput.addEventListener("input", () => {
@@ -114,24 +111,27 @@ document.addEventListener("DOMContentLoaded", () => {
                 row.dataset.wordIndex = index;
 
                 const cyrillicCell = document.createElement('td');
-                cyrillicCell.innerHTML = `<span class="cyrillic-word">${word.cyrillic}</span>`;
+                cyrillicCell.innerHTML = `<span class="cyrillic-word" lang="ru">${word.cyrillic}</span>`;
 
 
                 const resultCell = document.createElement('td');
                 resultCell.className = 'result-message';
+                resultCell.setAttribute('aria-live', 'polite');
 
                 const transliterationCell = document.createElement('td');
                 const transliterationInput = document.createElement('input');
                 transliterationInput.className = 'transliteration-input';
                 transliterationInput.setAttribute('type', 'text');
-                transliterationInput.setAttribute('placeholder', 'Type here...');
+                transliterationInput.setAttribute('aria-label', `${word.cyrillic} in Latin letters`);
+                transliterationInput.setAttribute('autocapitalize', 'off');
+                if (index === 0) transliterationInput.setAttribute('placeholder', 'Start here');
                 transliterationInput.setAttribute('autocomplete', 'off');
                 transliterationInput.setAttribute('spellcheck', 'false');
 
 
                 transliterationInput.addEventListener('keypress', (e) => {
                     if (e.key === 'Enter') {
-                        validateTransliteration(transliterationInput, word.transliteration, resultCell, index);
+                        validateTransliteration(transliterationInput, word, resultCell, index);
                     }
                 });
 
@@ -144,8 +144,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 hintButton.title = `English: ${word.translation}`;
                 hintButton.addEventListener('click', () => {
                     transliterationInput.value = word.transliteration;
-                    transliterationInput.classList.add('input-success');
-                    showToast(`Hint: "${word.cyrillic}" = "${word.transliteration}" (${word.translation})`, "info");
+                    transliterationInput.classList.remove('input-failure');
+                    resultCell.textContent = `It means "${word.translation}"`;
                 });
                 hintCell.appendChild(hintButton);
 
@@ -154,13 +154,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 validateButton.className = 'action-btn validate-btn';
                 validateButton.textContent = 'Check';
                 validateButton.title = 'Check your answer';
-                validateButton.addEventListener('click', () => validateTransliteration(transliterationInput, word.transliteration, resultCell, index));
+                validateButton.addEventListener('click', () => validateTransliteration(transliterationInput, word, resultCell, index));
                 validateCell.appendChild(validateButton);
 
                 row.appendChild(cyrillicCell);
                 row.appendChild(transliterationCell);
-                row.appendChild(hintCell);
                 row.appendChild(validateCell);
+                row.appendChild(hintCell);
                 row.appendChild(resultCell);
 
                 wordList.appendChild(row);
@@ -171,22 +171,28 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function validateTransliteration(input, correctTransliteration, resultCell, wordIndex) {
+    function validateTransliteration(input, word, resultCell, wordIndex) {
         const userAnswer = input.value.trim().toLowerCase();
-        const correctAnswer = correctTransliteration.toLowerCase();
-
+        const correctAnswer = word.transliteration.toLowerCase();
+        if (!userAnswer) {
+            resultCell.textContent = 'Type the word first';
+            input.focus();
+            return;
+        }
 
         const wasAttempted = stats.attempted.has(wordIndex);
 
         if (userAnswer === correctAnswer) {
             input.classList.add('input-success');
             input.classList.remove('input-failure');
-            resultCell.innerHTML = '<span class="success">Correct</span>';
+            resultCell.innerHTML = '<span class="success">Correct</span>' + `, ${word.translation}`;
+
+            const open = [...wordList.querySelectorAll('.transliteration-input:not(.input-success)')];
+            (open.find(next => input.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING) || open[0])?.focus();
 
             if (!wasAttempted) {
                 stats.correct++;
                 stats.attempted.add(wordIndex);
-                showToast("Correct. Well done.", "success");
             }
         } else {
             input.classList.add('input-failure');
@@ -196,7 +202,6 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!wasAttempted) {
                 stats.incorrect++;
                 stats.attempted.add(wordIndex);
-                showToast("Not quite right. Try again!", "error");
             }
         }
 

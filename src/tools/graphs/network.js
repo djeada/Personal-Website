@@ -206,7 +206,7 @@
 
     const ALGOS = {
         kahn: {
-            name: "Kahn's algorithm (topological sort)",
+            name: "Kahn's topological sort",
             short: "Kahn",
             needs: "directed",
             preset: "course-schedule"
@@ -2051,7 +2051,8 @@
                     <div class="net-panel" id="network-panel" aria-live="polite"></div>
                 </div>
             </div>`);
-        actionBar.insertAdjacentElement("beforebegin", container);
+        // Filmed pages keep the buttons under the drawing; on the page they stand above it, as for the grid.
+        actionBar.insertAdjacentElement("__reelDraws" in window ? "beforebegin" : "afterend", container);
 
         const backButton = el(`<button class="action-btn net-only" id="net-back" title="Step back one step (Left arrow)" type="button">Back</button>`);
         const stepButton = document.getElementById("step");
@@ -2062,7 +2063,7 @@
                 <div class="legend-header"><h3>Legend</h3></div>
                 <div class="legend-content" id="net-legend"></div>
             </div>`);
-        actionBar.insertAdjacentElement("afterend", legend);
+        ("__reelDraws" in window ? actionBar : container).insertAdjacentElement("afterend", legend);
 
         if (statsBar) {
             const stat = (id, label) => el(`<div class="stat-item net-stat"><span class="stat-value" id="${id}">0</span><span class="stat-label">${label}</span></div>`);
@@ -2319,7 +2320,7 @@
                 }
                 if (hint) {
                     hint.dataset.gridHtml = hint.dataset.gridHtml || hint.innerHTML;
-                    hint.innerHTML = "Drag nodes to move them &bull; <kbd>Space</kbd> to play/pause &bull; arrow keys to step";
+                    hint.innerHTML = "Drag nodes to move them. Press <kbd>Space</kbd> to play or pause, and the arrow keys to step.";
                 }
                 if (startText) {
                     startText.dataset.gridText = startText.dataset.gridText || startText.textContent;
@@ -2393,13 +2394,15 @@
 
         function resize() {
             const wrap = canvas.parentElement;
-            const width = Math.max(280, Math.min(1240, (wrap.clientWidth || 800) - 2));
-            const height = Math.round(st.algo === "floyd" ? Math.max(300, Math.min(520, width * 0.8)) : Math.max(260, Math.min(460, width * 0.5)));
+            const width = Math.max(280, Math.min("__reelDraws" in window ? 1240 : Infinity, (wrap.clientWidth || 800) - 2));
+            // On a tall monitor the drawing takes more of the height, and its nodes and labels grow with it.
+            const tall = "__reelDraws" in window ? 0 : window.innerHeight * 0.5;
+            const height = Math.round(st.algo === "floyd" ? Math.max(300, Math.min(Math.max(520, tall), width * 0.8)) : Math.max(260, Math.min(Math.max(460, tall), width * 0.5)));
             const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
             view.w = width;
             view.h = height;
             view.dpr = dpr;
-            view.r = Math.max(16, Math.min(26, width / 34));
+            view.r = Math.max(16, Math.min(26 * Math.max(1, Math.min(1.4, height / 460)), width / 34));
             view.pad = view.r + 22;
             canvas.width = Math.round(width * dpr);
             canvas.height = Math.round(height * dpr);

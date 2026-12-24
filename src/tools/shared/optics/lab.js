@@ -41,11 +41,22 @@
         return sweep;
     }
 
+    // A long caption shows its first sentence. The rest is one tap away.
+    function firstSentence(text) {
+        const ends = /[.?!][”")]?\s+(?=[^\sa-z])/g;
+        for (let m = ends.exec(text); m; m = ends.exec(text)) {
+            const end = m.index + m[0].trimEnd().length;
+            if (end >= 30 && !/\b(?:e\.g|i\.e|vs|no|cf|approx)\.$/i.test(text.slice(0, end))) return end;
+        }
+        return text.length;
+    }
+
     const api = {
         easeInOut,
         pingPong,
         parseSet,
-        parseSweep
+        parseSweep,
+        firstSentence
     };
     if (typeof document === "undefined") return api;
 
@@ -70,8 +81,15 @@
         const m = motion;
         motion = null;
         cancelAnimationFrame(m.raf);
+        markMoving(m.range, false);
         if (m.range) fire(m.range, "change");
         m.onStop();
+    }
+
+    // The control that moves by itself is marked, so that the eye finds it among the others.
+    function markMoving(range, on) {
+        const group = range && range.closest(".control-group");
+        if (group) group.classList.toggle("is-moving", on);
     }
 
     function animate({
@@ -93,6 +111,7 @@
             else m.raf = requestAnimationFrame(tick);
         };
         motion = m;
+        markMoving(range, true);
         m.raf = requestAnimationFrame(tick);
     }
 
@@ -122,7 +141,6 @@
         document.querySelectorAll(".options-sidebar input[type=range]:not([data-no-sweep])").forEach((range) => {
             const num = range.__opticsNum;
             if (!num) return;
-            const wrap = num.input.closest(".optics-num-wrap");
             const name = range.getAttribute("aria-label") || "this value";
             const button = document.createElement("button");
             button.type = "button";
@@ -146,7 +164,7 @@
                 });
                 paint(true);
             });
-            wrap.appendChild(button);
+            range.after(button);
 
 
             const group = range.closest(".control-group");
@@ -168,6 +186,171 @@
 
 
 
+    // The words beside a switch belong to the switch.
+    function addSwitchLabels() {
+        document.querySelectorAll(".options-sidebar .option-item").forEach((item) => {
+            const box = item.querySelector("input[type=checkbox]"),
+                label = item.querySelector(".option-label");
+            if (box && label && !label.closest("label")) label.addEventListener("click", () => box.click());
+        });
+    }
+
+
+
+    // The groups of controls. The simple ones are open. The others open when the tour or a
+    // shared link uses them, and a small mark shows where an experiment changed something.
+    const groups = [...document.querySelectorAll(".options-sidebar details.option-card:not(.preset-card)")];
+    const start = new Map();
+    const valueOf = (el) => (el.type === "checkbox" || el.type === "radio" ? String(el.checked) : el.value);
+    const valueInPage = (el) => {
+        if (el.type === "checkbox" || el.type === "radio") return String(el.defaultChecked);
+        if (el.tagName !== "SELECT") return el.defaultValue;
+        return ([...el.options].find((option) => option.defaultSelected) || el.options[0] || el).value;
+    };
+    const controlsOf = (group) => [...group.querySelectorAll("input:not(.optics-num-input, .seed-input), select")];
+    const isChanged = (group) => controlsOf(group).some((el) => !el.disabled && !el.closest("[hidden]") && start.has(el) && start.get(el) !== valueOf(el));
+
+    function markGroups() {
+        groups.forEach((group) => {
+            const changed = isChanged(group);
+            group.classList.toggle("is-changed", changed);
+            group.firstElementChild.title = changed ? "Changed from the starting setup" : "";
+        });
+    }
+
+    function initGroups() {
+        groups.forEach((group) => controlsOf(group).forEach((el) => start.set(el, valueOf(el))));
+        ["click", "change"].forEach((type) => document.addEventListener(type, () => setTimeout(markGroups, 0)));
+        // A worksheet names its controls, so somebody who comes from one sees all of them.
+        if (/\/optics\/worksheets\//.test(document.referrer)) groups.forEach((group) => {
+            group.open = true;
+        });
+        const state = window.OpticsUI.pageState();
+        if (state) state.ready.then((restored) => {
+            if (!restored) return;
+            groups.forEach((group) => controlsOf(group).forEach((el) => start.set(el, valueInPage(el))));
+            groups.filter(isChanged).forEach((group) => {
+                group.open = true;
+            });
+            markGroups();
+        });
+    }
+
+    let openedByTour = [];
+
+    function showControls(controls) {
+        const wanted = new Set(controls.map((el) => el && el.closest("details.option-card")).filter(Boolean));
+        openedByTour.forEach((group) => {
+            if (!wanted.has(group)) group.open = false;
+        });
+        openedByTour = openedByTour.filter((group) => wanted.has(group));
+        wanted.forEach((group) => {
+            if (group.open) return;
+            group.open = true;
+            openedByTour.push(group);
+        });
+        const last = controls[controls.length - 1],
+            sidebar = last && last.closest(".options-sidebar");
+        if (!sidebar || sidebar.scrollHeight <= sidebar.clientHeight) return;
+        const box = (last.closest(".control-group") || last).getBoundingClientRect(),
+            view = sidebar.getBoundingClientRect();
+        if (box.top >= view.top && box.bottom <= view.bottom) return;
+        sidebar.scrollTo({
+            top: sidebar.scrollTop + box.top - view.top - view.height / 3,
+            behavior: reducedMotion() ? "auto" : "smooth"
+        });
+    }
+
+
+
+    // A caption marked data-continues opens and closes with the caption before it.
+    function foldCaption(caption) {
+        const next = caption.nextElementSibling,
+            more = next && next.matches("[data-continues]") ? next : null;
+        let open = false;
+        if (caption.matches("[data-continues]")) return;
+        const observer = new MutationObserver(fold);
+
+        function fold() {
+            if (caption.querySelector(".caption-more")) return;
+            const text = caption.textContent,
+                end = firstSentence(text);
+            if (text.replace(/\s+/g, " ").trim().length < 150 || text.length - end < 40) return;
+            const walker = document.createTreeWalker(caption, NodeFilter.SHOW_TEXT);
+            let left = end,
+                node = walker.nextNode();
+            while (node && node.length < left) {
+                left -= node.length;
+                node = walker.nextNode();
+            }
+            const range = document.createRange(),
+                rest = document.createElement("span"),
+                button = document.createElement("button");
+            range.setStart(node, left);
+            range.setEnd(caption, caption.childNodes.length);
+            rest.className = "caption-rest";
+            rest.append(range.extractContents());
+            button.type = "button";
+            button.className = "caption-more";
+            const paint = () => {
+                rest.hidden = !open;
+                if (more) more.hidden = !open;
+                button.textContent = open ? "Less" : "More";
+                button.setAttribute("aria-label", open ? "Less about this plot" : "More about this plot");
+                button.setAttribute("aria-expanded", String(open));
+            };
+            button.addEventListener("click", () => {
+                open = !open;
+                paint();
+            });
+            paint();
+            caption.append(" ", button, rest);
+            observer.takeRecords();
+        }
+        fold();
+        observer.observe(caption, {
+            childList: true,
+            characterData: true,
+            subtree: true
+        });
+    }
+
+
+
+    // Most notes and readouts are plain text. "S_z" in them gets a real subscript.
+    function setSubscripts(root) {
+        const name = /_[\p{L}\p{N}]/u,
+            skip = "script, style, code, pre, math, option, textarea, [contenteditable]";
+
+        function write(node) {
+            if (!name.test(node.data) || !node.parentElement || node.parentElement.closest(skip)) return;
+            node.replaceWith(...node.data.split(/_([\p{L}\p{N}]+)/u).map((part, i) => {
+                if (i % 2 === 0) return part;
+                const sub = document.createElement("sub");
+                sub.textContent = part;
+                return sub;
+            }));
+        }
+
+        function look(node) {
+            if (node.nodeType === Node.TEXT_NODE) return write(node);
+            if (node.nodeType !== Node.ELEMENT_NODE || !name.test(node.textContent)) return;
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT),
+                found = [];
+            while (walker.nextNode()) found.push(walker.currentNode);
+            found.forEach(write);
+        }
+        look(root);
+        new MutationObserver((changes) => changes.forEach((change) => {
+            if (change.type === "characterData") write(change.target);
+            else change.addedNodes.forEach(look);
+        })).observe(root, {
+            childList: true,
+            characterData: true,
+            subtree: true
+        });
+    }
+
     const tourEnds = [];
 
     function leaveTour() {
@@ -179,6 +362,8 @@
         stopMotion();
         const preset = step.dataset.use && document.querySelector("[data-preset=\"" + step.dataset.use + "\"]");
         if (preset) preset.click();
+        const sweep = parseSweep(step.dataset.sweep);
+        showControls([...parseSet(step.dataset.set).map(([id]) => id), ...(sweep ? [sweep.id] : [])].map((id) => document.getElementById(id)));
         for (const [id, value] of parseSet(step.dataset.set)) {
             const el = document.getElementById(id);
             if (!el) throw new Error("guide: no control #" + id);
@@ -272,7 +457,8 @@
         const setOpen = (open) => {
             document.body.classList.toggle("optics-sheet-open", open);
             toggle.setAttribute("aria-expanded", String(open));
-            toggle.textContent = open ? "Close controls" : "Controls";
+            toggle.textContent = open ? "Close" : "Controls";
+            toggle.setAttribute("aria-label", open ? "Close controls" : "Controls");
         };
         setOpen(false);
         toggle.addEventListener("click", () => setOpen(!document.body.classList.contains("optics-sheet-open")));
@@ -483,6 +669,10 @@
     function init() {
         if (!document.body.classList.contains("optics-lab")) return;
         addSweepButtons();
+        addSwitchLabels();
+        initGroups();
+        document.querySelectorAll(".canvas-area .optics-caption").forEach(foldCaption);
+        document.querySelectorAll(".stats-bar, .tool-content").forEach(setSubscripts);
         document.querySelectorAll("[data-optics-guide]").forEach(initGuide);
         addDock();
         if (embedded) addEmbedBar();

@@ -254,7 +254,7 @@
         label: "Bit rate"
     });
     UI.enhanceSlider($("swSlider"), {
-        unit: "×Vπ",
+        unit: "×V_π",
         label: "Drive swing"
     });
     UI.enhanceSlider($("riseSlider"), {
@@ -262,7 +262,7 @@
         label: "Rise time"
     });
     UI.enhanceSlider($("pcvSlider"), {
-        unit: "×Vπ",
+        unit: "×V_π",
         label: "Pockels cell voltage"
     });
     UI.enhanceSlider($("pcdSlider"), {
@@ -294,7 +294,7 @@
         label: "Acoustic power"
     });
     UI.enhanceSlider($("incSlider"), {
-        unit: "θB",
+        unit: "θ_B",
         label: "Incidence angle"
     });
     UI.enhanceSlider($("lcSlider"), {
@@ -881,12 +881,12 @@
             sy = ny;
         }
         arrow(ctx, cx0, cy0, cx0 + rad * Math.cos(phi), cy0 - rad * Math.sin(phi), SER[0], 3);
-        text(ctx, "Re a", cx0 + rad + 6, cy0 + 12, {
+        text(ctx, "Re a", cx0 + rad - 6, cy0 - 8, {
             size: 11,
             color: PAL.textMuted,
             align: "right"
         });
-        text(ctx, "Im a", cx0 + 6, cy0 - rad - 2, {
+        text(ctx, "Im a", cx0 + 6, cy0 - rad + 16, {
             size: 11,
             color: PAL.textMuted
         });
@@ -1886,7 +1886,7 @@
             setText("pmNullV", fmtSI(2.404825557695773 * r.Vpi / Math.PI, "V"));
             setText("pmSpecBadge", S.lg ? "dB, power-normalised" : "power-normalised");
             stats([
-                ["V", fmtSI(r.Vpi, "V"), "Vπ (phase)"],
+                ["V", fmtSI(r.Vpi, "V"), "V_π (phase)"],
                 ["β", fx(r.beta, 3), "Modulation index"],
                 ["J₀²", fp(J(0), 3), "Carrier power"],
                 ["Σ", fx(r.sum, 6), "Sum of all lines"]
@@ -1924,7 +1924,7 @@
                 desc.mzmTimeCanvas.update(`First 24 bits of the NRZ drive (±${fp(S.sw * q.Vpi / 2, 3)} V) and the detected power.`);
             }
             stats([
-                ["V", fmtSI(q.Vpi, "V"), "Vπ (Mach–Zehnder)"],
+                ["V", fmtSI(q.Vpi, "V"), "V_π (Mach–Zehnder)"],
                 ["P", fx(r.at0.P2, 3), "Output at bias"],
                 ["∂", fp(r.slope, 3) + " /V", "Slope at bias"], st3
             ]);

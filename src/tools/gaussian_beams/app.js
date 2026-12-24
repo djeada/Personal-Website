@@ -390,9 +390,13 @@
             }],
             cursor: {
                 x: zc / MM,
-                label: "z = " + (zc / MM).toFixed(1) + " mm"
+                label: "z = " + (zc / MM).toFixed(W < 420 ? 0 : 1) + " mm"
             },
+            avoid: tr.lenses.map((lens) => lens.z / MM),
             legend: false,
+            margin: {
+                t: 24
+            },
             fontSize: 12
         });
         envMap = map;
@@ -499,7 +503,8 @@
         });
 
         const top = map.yToPx(1.18 * wMax / wu.s),
-            bot = map.yToPx(-1.18 * wMax / wu.s);
+            bot = map.yToPx(-1.18 * wMax / wu.s),
+            lensLabels = [];
         for (const Ls of tr.lenses) {
             if (Ls.z < 0 || Ls.z > L) continue;
             const x = map.xToPx(Ls.z / MM),
@@ -528,30 +533,28 @@
                 ctx.lineTo(x + hd, bot + hd);
             }
             ctx.stroke();
-            const label = "L" + Ls.idx + " f=" + Math.round(Ls.f / MM);
+            const label = "L" + Ls.idx + ": f = " + Math.round(Ls.f / MM) + " mm";
             const tw = ctx.measureText(label).width;
             const lx = Math.min(P.x + P.w - tw - 4, Math.max(P.x + 4, x - tw / 2));
-            ctx.fillStyle = tint(TH.background, 0.8);
-            ctx.fillRect(lx - 2, P.y + 3, tw + 4, 16);
-            ctx.fillStyle = COL.lens;
-            ctx.textAlign = "left";
-            ctx.textBaseline = "top";
-            ctx.fillText(label, lx, P.y + 5);
+            lensLabels.push([label, lx]);
         }
         ctx.restore();
+        ctx.font = "12px " + TH.font;
+        ctx.fillStyle = COL.lens;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        for (const [label, lx] of lensLabels) ctx.fillText(label, lx, P.y - 4);
         if (E != null) {
             ctx.font = "12px " + TH.font;
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            const lines = ["curvature drawn ×" + Number(E).toLocaleString("en")];
-            if (cur.invR === 0) lines.push("cursor: planar (R = ∞)");
-            lines.forEach((txt, i) => {
-                const y = P.y + P.h - 22 - 18 * (lines.length - i);
-                ctx.fillStyle = tint(TH.background, 0.8);
-                ctx.fillRect(P.x + 4, y - 2, ctx.measureText(txt).width + 8, 16);
-                ctx.fillStyle = TH.textMuted;
-                ctx.fillText(txt, P.x + 8, y);
-            });
+            const drawn = "curvature drawn ×" + Number(E).toLocaleString("en"),
+                full = drawn + (cur.invR === 0 ? " · at the cursor: planar (R = ∞)" : ""),
+                txt = ctx.measureText(full).width + 14 < P.w ? full : drawn;
+            ctx.fillStyle = tint(TH.background, 0.8);
+            ctx.fillRect(P.x + 1, P.y + 4, ctx.measureText(txt).width + 12, 17);
+            ctx.fillStyle = TH.textMuted;
+            ctx.fillText(txt, P.x + 7, P.y + 6);
         }
     }
 
@@ -903,13 +906,13 @@
         draw: drawCurv
     });
     const intH = UI.setupCanvas(intCanvas, {
-        aspect: 1.15,
+        aspect: (w) => w / (w - 86),
         minHeight: 250,
         maxHeight: 460,
         draw: (c, w, h) => drawMap(c, w, h, "int")
     });
     const phH = UI.setupCanvas(phCanvas, {
-        aspect: 1.15,
+        aspect: (w) => w / (w - 86),
         minHeight: 250,
         maxHeight: 460,
         draw: (c, w, h) => drawMap(c, w, h, "ph")
@@ -967,7 +970,8 @@
         setText("statR", cur.invR === 0 ? "∞ (planar)" : fmtLen(1 / cur.invR));
         setText("statGouy", fmtRad(cur.gouy));
         const last = tr.segments[tr.segments.length - 1];
-        setText("statOut", fmtLen(last.w0) + " @ " + (last.z0 / MM).toFixed(1) + " mm");
+        setText("statOut", fmtLen(last.w0));
+        setText("statOutAt", "Final waist, at " + (last.z0 / MM).toFixed(1) + " mm");
         setText("statTheta", (thetaMax * 1e3).toPrecision(3) + " mrad");
 
         setText("rZ", fmtMM(zc, 3) + (segIdx === 0 ? " (input)" : " (after L" + tr.lenses[segIdx - 1].idx + ")"));
@@ -1019,7 +1023,7 @@
 
 
         const wu = wUnit(model.wMax);
-        const waistTxt = tr.segments.map((sg, k) => `${k === 0 ? "input" : "after L" + tr.lenses[k - 1].idx} waist ${fmtLen(sg.w0)} at ${(sg.z0 / MM).toFixed(1)} mm (zR ${fmtLen(sg.zR)})`).join("; ");
+        const waistTxt = tr.segments.map((sg, k) => `${k === 0 ? "input" : "after L" + tr.lenses[k - 1].idx} waist ${fmtLen(sg.w0)} at ${(sg.z0 / MM).toFixed(1)} mm (z_R ${fmtLen(sg.zR)})`).join("; ");
         descEnv.update(`Bench 0–${s.L} mm, ${st.nl} lens(es). ${waistTxt}. Largest radius on bench ${fmtLen(model.wMax)} (${wu.u} axis). Cursor at ${(zc / MM).toFixed(2)} mm: w = ${fmtLen(cur.w)}, R = ${Rtxt}.`);
         descCurv.update(`Curvature 1/R is ${cur.invR === 0 ? "exactly 0 (planar wavefront)" : cur.invR.toPrecision(3) + " per metre"} at the cursor and crosses zero at each waist. Accumulated Gouy phase ${fmtRad(model.gouys[0])} at z = 0 to ${fmtRad(model.gouys[model.gouys.length - 1])} at the bench end.`);
         descInt.update(`Gaussian spot, radius w = ${fmtLen(cur.w)}, peak ${fmtIntensity(GB.intensity(0, cur.w, st.P))}, window ±${fmtLen(transverseWindow())}; integrated power ${(pNum / MW).toPrecision(6)} mW of ${s.pow} mW.`);
@@ -1091,9 +1095,9 @@
         }
     }
     envCanvas.addEventListener("pointerdown", (e) => {
-        const r = envCanvas.getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, envCanvas),
+            px = r.x,
+            py = r.y;
         if (!envMap || !envMap.contains(px, py)) return;
         drag = hitTest(px, py);
         envCanvas.setPointerCapture(e.pointerId);
@@ -1101,9 +1105,9 @@
         e.preventDefault();
     });
     envCanvas.addEventListener("pointermove", (e) => {
-        const r = envCanvas.getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, envCanvas),
+            px = r.x,
+            py = r.y;
         if (drag) {
             setFromPx(px);
             return;
@@ -1326,7 +1330,7 @@
                 L: 3000
             },
             cursor: (m) => m.tr.segments[0].z0 + m.tr.segments[0].zR,
-            note: "Look for: at the cursor (z = zR = 1.241 m) w = √2 w₀ = 707 µm and R = 2zR = 2.48 m, the most curved wavefront anywhere; Gouy phase π/4."
+            note: "Look for: at the cursor (z = z_R = 1.241 m) w = √2 w₀ = 707 µm and R = 2z_R = 2.48 m, the most curved wavefront anywhere; Gouy phase π/4."
         },
         focus: {
             v: {
@@ -1342,7 +1346,7 @@
                 L: 300
             },
             cursor: (m) => m.tr.segments[1].z0,
-            note: "Look for: waist w₀′ = 33.85 µm at 99.885 mm after the lens (0.115 mm before the focal plane), zR′ = 3.38 mm, I₀ = 5.56 × 10⁴ W/cm² at 1 W, planar wavefront at the cursor."
+            note: "Look for: waist w₀′ = 33.85 µm at 99.885 mm after the lens (0.115 mm before the focal plane), z_R′ = 3.38 mm, I₀ = 5.56 × 10⁴ W/cm² at 1 W, planar wavefront at the cursor."
         },
         self: {
             v: {
@@ -1444,7 +1448,7 @@
                 L: 300
             },
             cursor: (m) => m.tr.segments[1].z0,
-            note: "Expected (embedded Gaussian): focused width 1.8 × 33.9 = 61 µm and zR′ 1.8× the TEM₀₀ value. The profile shown is Gaussian by assumption, not measured."
+            note: "Expected (embedded Gaussian): focused width 1.8 × 33.9 = 61 µm and z_R′ 1.8× the TEM₀₀ value. The profile shown is Gaussian by assumption, not measured."
         }
     };
 

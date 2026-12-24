@@ -38,6 +38,23 @@ and one type family.
 - Every style must work in light and in dark mode. Dark mode is
   `.dark-mode` on `<html>` and `<body>`, driven by the `darkMode` cookie.
 
+### Every screen size
+
+- Look at each page at 390, 820, 1366, 1920 and 2560 px wide, in both themes, before calling it done.
+- Large monitors: from 1700 px and again from 2200 px wide, the page width and the root font size grow
+  together. `01_general.css` does it for the site (`--content-max`) and `grimoire.css` for the tools
+  (`--roomy`, which multiplies `--shell`). Change both files together, or the menu bar jumps between pages.
+  Write sizes in `rem` or the `--type-*` tokens so they grow too.
+- A board, canvas or picture fills the space it has. Give it one unit worked out from its own width and
+  height and size everything on it in that unit, so text, icons and touch targets keep their proportions.
+- Touch targets are at least 44 px high. Set that as a size; do not rely on the height of the font.
+
+### Start with the thing itself
+
+The first screen of a tool or game is the tool or game, already showing something and ready to use. A new
+visitor starts at the easiest level with everything helpful switched on. Modes are one row of names.
+Settings, rules, progress and reference text come below it, closed or further down the page.
+
 ## Type
 
 IBM Plex Sans for headings, text, labels and UI; IBM Plex Mono only for code,
@@ -137,6 +154,9 @@ The same palette and type, with a few instrument-like details:
 
 - Page shell: `main` sets the width and the gutter once in `grimoire.css`. A
   narrow tool sets `--shell` at the top of its own `style.css` and nothing else.
+  The shell grows on large monitors, and the menu bar is never narrower than on the rest of the site.
+- A `section` directly inside `main` does not limit the width of what is in it.
+  Limit the text itself (`max-width` in `ch` or `rem`), not the block around it.
 - Header: breadcrumb, title, one sentence, then the key hints, all left-aligned.
 - Panels are plain 1px boxes on `--g-panel`. Panel headings are Plex Sans 600;
   control group labels are small and sentence case.
@@ -201,10 +221,13 @@ tool; `scripts/seo/articles.json` holds article titles that differ from their so
 `scripts/seo/video_dates.json` holds upload dates, without which a lesson gets no video markup.
 `add_search_features.py` writes them into the pages at the end of `run_all.py`. A new tool needs an entry in
 `tools.json` and a preview image: `node scripts/make_social_images.mjs <tool>`. `npm run test:seo` checks both.
+The tools shown on the home page and the projects page also have a card picture: `node scripts/make_tool_previews.mjs [name]`.
 
 ## Nothing moves while a page loads
 
 Fonts are served from `src/resources/fonts` and the main one is preloaded; the fallbacks in `00_fonts.css`
 have the same metrics. `scripts/render_math.mjs` renders the articles' TeX at build time, so articles do not
 load MathJax. Every picture has a width and height. A tool whose script fills an area needs that area at its
-final size in the HTML or CSS. `tests/layout-shift.spec.js` measures this on a slow connection.
+final size in the HTML or CSS: its real first text, or a height on `:empty` or `:not([style])`. A block that a
+script hides starts hidden. `tests/layout-shift.spec.js` measures this on a slow connection and, for every
+tool, on a slow phone.

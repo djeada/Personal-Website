@@ -211,6 +211,7 @@ test('geometric optics keeps readouts and matrix correct when the focus goes thr
 test('geometric optics keeps sequential order with mirrors, refuses virtual detector planes and normalises slope errors by ρ³', async ({ browser }) => {
   const { context, page, errors } = await openTool(browser, 'geometric_optics', VIEWPORTS[2]);
   // adding a mirror puts it behind the detector, which moves to the returning path
+  await page.click('summary:has-text("Elements")');
   await page.click('[data-add="mirror"]');
   const order = await page.locator('#elSelect option').allTextContents();
   expect(order[order.length - 1]).toMatch(/^#3 Detector at z 150 mm$/);
@@ -345,7 +346,7 @@ test('interference presets show the values their notes promise and labels keep t
   await expect(page.locator('#stat-intensity')).toHaveText('0.250 I₁');
   await expect(page.locator('#stat-visibility')).toHaveText('0.800');
   await preset('partial');
-  await expect(readout('I_max')).toHaveText('3.000 / 1.000 I₁');
+  await expect(readout('Imax')).toHaveText('3.000 / 1.000 I₁');
   await expect(page.locator('#stat-visibility')).toHaveText('0.500');
   await preset('gammaPhase');
   await expect(page.locator('#stat-intensity')).toHaveText('2.000 I₁');
@@ -353,7 +354,7 @@ test('interference presets show the values their notes promise and labels keep t
   await expect(page.locator('#stat-visibility')).toHaveText('0.000');
   await expect(page.locator('#regimeWarn')).toContainText('Orthogonal polarizations');
   await preset('analyser');
-  await expect(readout('I_max')).toHaveText('2.000 / 0.000 I₁');
+  await expect(readout('Imax')).toHaveText('2.000 / 0.000 I₁');
   await expect(page.locator('#stat-visibility')).toHaveText('1.000');
   await preset('beating');
   await expect(readout('period')).toHaveText('0.0909 f₁, 11.00 T₁');

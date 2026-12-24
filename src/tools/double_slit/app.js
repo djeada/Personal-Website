@@ -498,7 +498,7 @@
             orderText = lo === -hi ? (hi === 0 ? "0 only" : "±" + hi) : lo + " … " + hi;
         }
         el("stat-orders").textContent = orderText;
-        el("stat-orders-label").textContent = `Orders on Screen (max ±${maxOrder})`;
+        el("stat-orders-label").textContent = `Orders on screen (max ±${maxOrder})`;
 
         const visText = bothOpen && maxOrder === 0 ? "n/a (d < λ)" : analysis.measuredVisibility === null ? "unresolved" : null;
         el("stat-visibility").textContent = visText || fmtNum(analysis.measuredVisibility);
@@ -1120,9 +1120,9 @@
         const orderLabelH = state.showOrders ? 16 : 0;
         plotMap = UI.plot(ctx, {
             x: 0,
-            y: orderLabelH,
+            y: 0,
             w: W,
-            h: H - orderLabelH
+            h: H
         }, {
             x: {
                 min: -hw,
@@ -1142,6 +1142,10 @@
             },
             series,
             cursor: cursorOpt,
+            // The order numbers stand between the key and the frame.
+            margin: {
+                t: 11 + orderLabelH
+            },
         });
         const P = plotMap.plot;
         if (histPts) {
@@ -1202,10 +1206,10 @@
 
     function setCursorFromPx(map, canvas, ev) {
         if (!map) return;
-        const r = canvas.getBoundingClientRect();
-        const px = ev.clientX - r.left;
+        const r = UI.pointer(ev, canvas);
+        const px = r.x;
         const P = map.plot;
-        if (px >= P.x && px <= P.x + P.w && ev.clientY - r.top >= 0) {
+        if (px >= P.x && px <= P.x + P.w && r.y >= 0) {
             const u = screenUnit(state.halfWidth);
             cursorY = map.pxToX(px) / u.f;
         } else cursorY = null;

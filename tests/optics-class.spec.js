@@ -109,6 +109,18 @@ test("the normal page still loads ads, and only the embed blocks them", async ({
   expect(await page.evaluate(() => !!window.thirdPartyRan)).toBe(false);
 });
 
+test("the hub fills a wide screen with pictures that are large and sharp", async ({ page }) => {
+  await guard(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/tools/optics/");
+  const cards = await page.locator(".hub-list > li").evaluateAll((list) => list.map((li) => { const r = li.getBoundingClientRect(), img = li.querySelector("img"); return { left: r.left, right: r.right, picture: img.clientWidth, natural: img.complete ? img.naturalWidth : null }; }));
+  expect(Math.max(...cards.map((c) => c.right)) - Math.min(...cards.map((c) => c.left))).toBeGreaterThan(1300);
+  for (const card of cards) {
+    expect(card.picture).toBeGreaterThan(360);
+    if (card.natural) expect(card.natural).toBeGreaterThan(card.picture);
+  }
+});
+
 test("the hub lists the 23 tools in the order of the tools page, with pictures and what to know first", async ({ page }) => {
   await guard(page);
   await page.goto("/tools/optics/");
@@ -189,7 +201,7 @@ const READINGS = [
   ["polarization", "C", { b: "P~0_P~20_P~90" }, "Output I/I₀", (a) => a["mI-1"]],
   ["polarization", "D", { b: "H~22.5" }, "Orientation θ", (a) => a["hO-2"]],
   ["interference", "A", { ph: "60" }, "Detector reading", (a) => a["I-1"]],
-  ["interference", "A", { a2: "0.8" }, "Detected I_max / I_min", (a) => `${a["max-1"]} / ${a["min-1"]}`],
+  ["interference", "A", { a2: "0.8" }, "Detected Imax / Imin", (a) => `${a["max-1"]} / ${a["min-1"]}`],
   ["interference", "B", { lr: "1.05" }, "Beat |Δf|, period", (a) => a["T-1"]],
   ["interference", "B", { T: "16.5" }, "Visibility V", (a) => a["VT-3"]],
   ["standing_waves", "A", { m: "3" }, "Frequency", (a) => a["nu-2"]],

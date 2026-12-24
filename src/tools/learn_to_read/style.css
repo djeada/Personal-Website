@@ -1,4 +1,27 @@
+/*
+ * Everything on the page is measured in --u, one design pixel: a screen whose shorter side is 720 px shows the
+ * sizes as written, a larger screen enlarges letters, pictures, buttons and gaps together. In a round, the pieces on
+ * the board use --b instead, which app.js sets to the largest size at which the whole task still fits.
+ */
+/* A system font set as wide as Andika, so lines keep their length when Andika arrives. */
+@font-face {
+    font-family: "Andika Stand-in";
+    font-weight: 400;
+    src: local("Arial"), local("Liberation Sans"), local("Roboto");
+    size-adjust: 104.9%;
+}
+
+@font-face {
+    font-family: "Andika Stand-in";
+    font-weight: 700;
+    src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+    size-adjust: 102.6%;
+}
+
 body.phonics-page {
+    --u: clamp(1px, 100vmin / 720, 3px);
+    --pa-shell: calc(1120 * var(--u));
+    --pa-gutter: calc(24 * var(--u));
     --pa-bg: #f4f8f1;
     --pa-paper: #ffffff;
     --pa-ink: #24413a;
@@ -17,9 +40,11 @@ body.phonics-page {
     --pa-sky-soft: #e4f0fa;
     --pa-lilac-soft: #efe9fb;
     --pa-shadow: #d3dfd0;
-    --pa-card: clamp(88px, min(27vw, 19vh), 176px);
-    --pa-card-large: clamp(120px, min(42vw, 27vh), 230px);
-    --pa-read: "Andika", "Trebuchet MS", system-ui, sans-serif;
+    --pa-road: #ffffff;
+    --pa-road-line: #cfe0d0;
+    --pa-stone: #f1f7ef;
+    --pa-stone-ink: #53695f;
+    --pa-read: "Andika", "Andika Stand-in", "Trebuchet MS", system-ui, sans-serif;
     background: var(--pa-bg);
 }
 
@@ -42,16 +67,39 @@ body.phonics-page.dark-mode {
     --pa-sky-soft: #1f3445;
     --pa-lilac-soft: #2e2a40;
     --pa-shadow: #0c1510;
+    --pa-road: #3a5a49;
+    --pa-road-line: #5d7f6c;
+    --pa-stone: #2b4437;
+    --pa-stone-ink: #a9c0b1;
 }
 
 .phonics-page .pa {
     width: 100%;
-    max-width: 1040px;
+    max-width: calc(var(--pa-shell) + 2 * var(--pa-gutter));
     margin: 0 auto;
-    padding: 0 24px 64px;
+    padding: 0 var(--pa-gutter) calc(64 * var(--u));
     color: var(--pa-ink);
     font-family: var(--pa-read);
+    font-size: calc(16 * var(--u));
     line-height: 1.5;
+}
+
+/* The site narrows, centres and indents whatever stands in a section; here every part keeps the full width. */
+.pa :where(section) {
+    padding: 0;
+}
+
+.pa :where(section > *) {
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: 0;
+}
+
+/* The menu bar shares the left and right edge of the page below it. */
+@media (min-width: 1101px) {
+    .phonics-page>nav {
+        padding-inline: max(var(--pa-gutter), calc((100% - var(--pa-shell)) / 2));
+    }
 }
 
 .pa *,
@@ -80,8 +128,8 @@ body.phonics-page.dark-mode {
 }
 
 .pa :focus-visible {
-    outline: 3px solid var(--pa-sky);
-    outline-offset: 3px;
+    outline: calc(3 * var(--u)) solid var(--pa-sky);
+    outline-offset: calc(3 * var(--u));
 }
 
 .pa [hidden] {
@@ -89,10 +137,10 @@ body.phonics-page.dark-mode {
 }
 
 .pa .breadcrumbs {
-    margin: 22px 0 0;
+    margin: calc(18 * var(--u)) 0 0;
     padding: 0;
     color: var(--pa-muted);
-    font-size: 12px;
+    font-size: calc(13 * var(--u));
 }
 
 .pa .breadcrumbs a {
@@ -143,14 +191,14 @@ body.phonics-page.dark-mode {
 .pa .pa-play-icon {
     --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z'/%3E%3C/svg%3E");
     flex: 0 0 auto;
-    width: 26px;
-    height: 26px;
+    width: calc(30 * var(--u));
+    height: calc(30 * var(--u));
 }
 
 .pa .pa-fullscreen>span {
     --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'/%3E%3C/svg%3E");
-    width: 22px;
-    height: 22px;
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
 }
 
 .pa .pa-fullscreen[aria-pressed="true"]>span {
@@ -161,11 +209,11 @@ body.phonics-page.dark-mode {
     flex: 0 0 auto;
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: calc(48 * var(--u));
+    height: calc(48 * var(--u));
     padding: 0;
     border-radius: 50%;
-    border: 2px solid var(--pa-line);
+    border: calc(2 * var(--u)) solid var(--pa-line);
     background: var(--pa-paper);
     color: var(--pa-muted);
 }
@@ -198,43 +246,48 @@ body.phonics-page.dark-mode {
 .pa .pa-header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
-    gap: 20px;
+    align-items: center;
+    gap: calc(12 * var(--u)) calc(24 * var(--u));
     flex-wrap: wrap;
-    padding: 26px 0 20px;
+    padding: calc(12 * var(--u)) 0 calc(20 * var(--u));
     margin: 0;
     background: none;
     color: inherit;
-    font-size: 16px;
+    font-size: inherit;
     font-weight: 400;
     text-align: start;
 }
 
+.pa .pa-header>div:first-child {
+    flex: 1 1 calc(380 * var(--u));
+}
+
 .pa .pa-header h1 {
-    font: 700 clamp(30px, 4.4vw, 44px)/1.1 var(--pa-read);
+    font: 700 calc(42 * var(--u))/1.1 var(--pa-read);
     letter-spacing: -.01em;
-    margin: 0 0 6px;
+    margin: 0 0 calc(6 * var(--u));
 }
 
 .pa .pa-intro {
     color: var(--pa-muted);
-    font-size: 16px;
-    max-width: 520px;
+    font-size: calc(17 * var(--u));
+    line-height: 1.45;
+    max-width: calc(560 * var(--u));
 }
 
 .pa .pa-tools {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: calc(12 * var(--u));
     flex-wrap: wrap;
 }
 
 .pa .pa-language {
     display: inline-flex;
-    padding: 4px;
-    gap: 2px;
+    padding: calc(4 * var(--u));
+    gap: calc(2 * var(--u));
     background: var(--pa-green-soft);
-    border-radius: 999px;
+    border-radius: calc(999 * var(--u));
 }
 
 .pa .pa-language a {
@@ -242,9 +295,9 @@ body.phonics-page.dark-mode {
     align-items: center;
     justify-content: center;
     background: transparent;
-    border-radius: 999px;
-    padding: 8px 16px;
-    min-height: 40px;
+    border-radius: calc(999 * var(--u));
+    padding: calc(8 * var(--u)) calc(16 * var(--u));
+    min-height: calc(44 * var(--u));
     font-weight: 700;
     line-height: normal;
     text-decoration: none;
@@ -254,46 +307,48 @@ body.phonics-page.dark-mode {
 .pa .pa-language a[aria-current] {
     background: var(--pa-paper);
     color: var(--pa-green);
-    box-shadow: 0 2px 0 var(--pa-shadow);
+    box-shadow: 0 calc(2 * var(--u)) 0 var(--pa-shadow);
 }
 
 .pa .pa-sound-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 8px 16px;
-    border: 2px solid var(--pa-line);
-    border-radius: 999px;
+    gap: calc(8 * var(--u));
+    min-height: calc(48 * var(--u));
+    padding: calc(8 * var(--u)) calc(16 * var(--u));
+    border: calc(2 * var(--u)) solid var(--pa-line);
+    border-radius: calc(999 * var(--u));
     background: var(--pa-paper);
     font-weight: 700;
     color: var(--pa-green);
 }
 
 .pa .pa-sound-icon {
-    width: 22px;
-    height: 22px;
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
 }
 
 
 .pa .pa-path-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 20px;
+    gap: calc(16 * var(--u));
+    /* The cards are written by app.js. Their height is kept free, so nothing below them moves on load. */
+    min-height: calc(128 * var(--u));
+    margin-bottom: calc(20 * var(--u));
 }
 
 .pa .pa-path-tab {
     display: flex;
-    align-items: center;
-    gap: 14px;
+    align-items: flex-start;
+    gap: calc(16 * var(--u));
     min-width: 0;
-    padding: 14px 16px;
+    padding: calc(12 * var(--u)) calc(16 * var(--u));
     text-align: start;
-    border: 3px solid var(--pa-line);
-    border-radius: 26px;
+    border: calc(3 * var(--u)) solid var(--pa-line);
+    border-radius: calc(28 * var(--u));
     background: var(--pa-paper);
-    box-shadow: 0 5px 0 var(--pa-shadow);
+    box-shadow: 0 calc(5 * var(--u)) 0 var(--pa-shadow);
     transition: border-color .12s ease, transform .12s ease;
 }
 
@@ -310,45 +365,53 @@ body.phonics-page.dark-mode {
     flex: 0 0 auto;
     display: grid;
     place-items: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 20px;
+    width: calc(92 * var(--u));
+    height: calc(92 * var(--u));
+    border-radius: calc(24 * var(--u));
     background: var(--pa-sun-soft);
 }
 
 .pa .pa-path-icon .pa-pic {
-    width: 82%;
-    height: 82%;
+    width: 80%;
+    height: 80%;
+}
+
+/* A thin light edge, like on a sticker: the ant, the spider and the hat are as dark as the dark theme. */
+body.dark-mode .pa :is(.pa-card, .pa-path-icon, .pa-node:not(.is-locked), .pa-scene, .pa-sticker.is-won) .pa-pic,
+body.dark-mode .pa .pa-sticker-button img {
+    --edge-light: rgb(238 245 232 / 75%);
+    filter: drop-shadow(0 0 1px var(--edge-light)) drop-shadow(0 0 1px var(--edge-light));
 }
 
 .pa .pa-path-letters {
-    font: 700 22px/1 var(--pa-read);
+    font: 700 calc(33 * var(--u))/1 var(--pa-read);
     color: var(--pa-sky);
-    letter-spacing: .02em;
+    letter-spacing: .01em;
     white-space: nowrap;
 }
 
 .pa .pa-path-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: calc(2 * var(--u));
     min-width: 0;
 }
 
 .pa .pa-path-text strong {
-    font-size: 20px;
+    font-size: calc(24 * var(--u));
     line-height: 1.2;
 }
 
 .pa .pa-path-text small {
-    font-size: 13px;
-    line-height: 1.3;
+    font-size: calc(14 * var(--u));
+    line-height: 1.35;
+    text-wrap: balance;
     color: var(--pa-muted);
 }
 
 .pa .pa-path-meta {
-    margin-top: 4px;
-    font-size: 14px;
+    margin-top: calc(3 * var(--u));
+    font-size: calc(16 * var(--u));
     font-weight: 700;
     color: var(--pa-sun-text);
 }
@@ -356,32 +419,32 @@ body.phonics-page.dark-mode {
 .pa .pa-sticker-button {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 4px;
-    padding-inline: 6px 16px;
-    border: 2px solid color-mix(in srgb, var(--pa-sun) 50%, var(--pa-line));
-    border-radius: 999px;
+    gap: calc(8 * var(--u));
+    min-height: calc(48 * var(--u));
+    padding: calc(4 * var(--u));
+    padding-inline: calc(6 * var(--u)) calc(16 * var(--u));
+    border: calc(2 * var(--u)) solid color-mix(in srgb, var(--pa-sun) 50%, var(--pa-line));
+    border-radius: calc(999 * var(--u));
     background: var(--pa-sun-soft);
     font-weight: 700;
     color: var(--pa-ink);
 }
 
 .pa .pa-sticker-button img {
-    width: 38px;
-    height: 38px;
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
 }
 
 .pa .pa-sticker-button b {
     display: grid;
     place-items: center;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
-    border-radius: 999px;
+    min-width: calc(28 * var(--u));
+    height: calc(28 * var(--u));
+    padding: 0 calc(6 * var(--u));
+    border-radius: calc(999 * var(--u));
     background: var(--pa-sun);
     color: #4d3404;
-    font-size: 15px;
+    font-size: calc(15 * var(--u));
 }
 
 .pa .pa-sticker-button:hover {
@@ -390,15 +453,15 @@ body.phonics-page.dark-mode {
 
 .pa .pa-sticker-mini {
     flex: 0 0 auto;
-    padding: 2px;
-    padding-inline-end: 8px;
-    gap: 4px;
-    min-height: 44px;
+    padding: calc(2 * var(--u)) calc(6 * var(--u));
+    padding-inline-end: calc(8 * var(--u));
+    gap: calc(4 * var(--u));
+    min-height: calc(44 * var(--u));
 }
 
 .pa .pa-sticker-mini img {
-    width: 34px;
-    height: 34px;
+    width: calc(34 * var(--u));
+    height: calc(34 * var(--u));
 }
 
 .pa .pa-book-dialog {
@@ -407,16 +470,20 @@ body.phonics-page.dark-mode {
     z-index: 10002;
     display: grid;
     place-items: center;
-    padding: 16px;
+    padding: calc(16 * var(--u));
     background: color-mix(in srgb, var(--pa-ink) 45%, transparent);
 }
 
+body.dark-mode .pa .pa-book-dialog {
+    background: color-mix(in srgb, #000 65%, transparent);
+}
+
 .pa .pa-book-inner {
-    width: min(860px, 100%);
-    max-height: calc(100dvh - 32px);
+    width: min(calc(960 * var(--u)), 100%);
+    max-height: calc(100dvh - 32 * var(--u));
     overflow-y: auto;
-    padding: 20px 22px 24px;
-    border-radius: 32px;
+    padding: calc(20 * var(--u)) calc(22 * var(--u)) calc(24 * var(--u));
+    border-radius: calc(32 * var(--u));
     background: var(--pa-paper);
 }
 
@@ -424,59 +491,92 @@ body.phonics-page.dark-mode {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: calc(12 * var(--u));
 }
 
 
 .pa .pa-welcome {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 8px 26px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: calc(30 * var(--u));
     align-items: center;
-    padding: 22px 28px;
+    padding: calc(18 * var(--u)) calc(28 * var(--u));
     background: var(--pa-sun-soft);
-    border: 2px solid color-mix(in srgb, var(--pa-sun) 45%, var(--pa-line));
-    border-radius: 32px;
+    border: calc(2 * var(--u)) solid color-mix(in srgb, var(--pa-sun) 45%, var(--pa-line));
+    border-radius: calc(32 * var(--u));
 }
 
 .pa .pa-welcome-finn {
-    width: clamp(110px, 18vw, 180px);
+    width: calc(204 * var(--u));
     height: auto;
 }
 
+/* Next to Finn: what he says, then the Play button with the progress beside it. */
+.pa .pa-welcome-copy {
+    display: grid;
+    grid-template-columns: calc(480 * var(--u)) minmax(0, 1fr);
+    grid-template-areas: "says says" "play stats" "play bar";
+    align-content: center;
+    align-items: center;
+    column-gap: calc(28 * var(--u));
+}
+
 .pa .pa-bubble {
+    grid-area: says;
+    justify-self: start;
     position: relative;
-    display: inline-block;
-    padding: 12px 18px;
-    margin-bottom: 14px;
+    padding: calc(13 * var(--u)) calc(22 * var(--u));
+    margin-bottom: calc(18 * var(--u));
     background: var(--pa-paper);
-    border-radius: 20px;
-    border-end-start-radius: 6px;
-    font-size: clamp(17px, 2.2vw, 22px);
+    border-radius: calc(22 * var(--u));
+    font-size: calc(24 * var(--u));
+    line-height: 1.35;
     font-weight: 700;
-    box-shadow: 0 3px 0 var(--pa-shadow);
+    box-shadow: 0 calc(3 * var(--u)) 0 var(--pa-shadow);
+}
+
+/* The point of the bubble, towards Finn. */
+.pa .pa-bubble::before,
+.pa .pa-guide-text::before {
+    content: "";
+    position: absolute;
+    inset-inline-end: calc(100% - 1 * var(--u));
+    top: 50%;
+    width: calc(15 * var(--u));
+    height: calc(24 * var(--u));
+    transform: translateY(-50%);
+    background: inherit;
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+#phonics-app[dir="rtl"] .pa-bubble::before,
+#phonics-app[dir="rtl"] .pa-guide-text::before {
+    clip-path: polygon(100% 50%, 0 0, 0 100%);
 }
 
 .pa .pa-welcome-stats {
+    grid-area: stats;
+    align-self: end;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 22px;
+    align-items: baseline;
+    gap: calc(4 * var(--u)) calc(22 * var(--u));
     color: var(--pa-muted);
-    font-size: 15px;
+    font-size: calc(16 * var(--u));
 }
 
 .pa .pa-welcome-stats b {
     color: var(--pa-ink);
-    font-size: 20px;
+    font-size: calc(22 * var(--u));
 }
 
 .pa .pa-star-icon,
 .pa .pa-sticker-icon {
     display: inline-block;
-    width: 18px;
-    height: 18px;
-    margin-inline-end: 4px;
-    vertical-align: -2px;
+    width: 1.15em;
+    height: 1.15em;
+    margin-inline-end: .25em;
+    vertical-align: -.15em;
     background: var(--pa-sun-deep);
     clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
@@ -488,12 +588,13 @@ body.phonics-page.dark-mode {
 }
 
 .pa .pa-journey-bar {
-    height: 12px;
-    margin: 12px 0 16px;
+    grid-area: bar;
+    height: calc(16 * var(--u));
+    margin: calc(8 * var(--u)) 0 0;
     background: var(--pa-paper);
-    border-radius: 999px;
+    border-radius: calc(999 * var(--u));
     overflow: hidden;
-    border: 2px solid color-mix(in srgb, var(--pa-sun) 40%, var(--pa-line));
+    border: calc(2 * var(--u)) solid color-mix(in srgb, var(--pa-sun) 40%, var(--pa-line));
 }
 
 .pa .pa-journey-bar i {
@@ -501,24 +602,30 @@ body.phonics-page.dark-mode {
     height: 100%;
     width: 0;
     background: var(--pa-green);
-    border-radius: 999px;
+    border-radius: calc(999 * var(--u));
     transition: width .5s ease;
+}
+
+.pa .pa-welcome .pa-play-button {
+    grid-area: play;
+    justify-self: start;
 }
 
 .pa .pa-play-button {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    min-height: 64px;
-    padding: 12px;
-    padding-inline: 24px 30px;
+    gap: calc(12 * var(--u));
+    min-height: calc(76 * var(--u));
+    padding: calc(12 * var(--u));
+    padding-inline: calc(28 * var(--u)) calc(36 * var(--u));
     border: 0;
-    border-radius: 999px;
+    border-radius: calc(999 * var(--u));
     background: var(--pa-green);
     color: var(--pa-paper);
-    font-size: clamp(19px, 2.4vw, 24px);
+    font-size: calc(27 * var(--u));
+    line-height: 1.25;
     font-weight: 700;
-    box-shadow: 0 6px 0 color-mix(in srgb, var(--pa-green) 55%, #000);
+    box-shadow: 0 calc(6 * var(--u)) 0 color-mix(in srgb, var(--pa-green) 55%, #000);
     transition: transform .12s ease, box-shadow .12s ease;
 }
 
@@ -535,8 +642,8 @@ body.phonics-page.dark-mode {
 }
 
 .pa .pa-play-button:active {
-    transform: translateY(4px);
-    box-shadow: 0 2px 0 color-mix(in srgb, var(--pa-green) 55%, #000);
+    transform: translateY(calc(4 * var(--u)));
+    box-shadow: 0 calc(2 * var(--u)) 0 color-mix(in srgb, var(--pa-green) 55%, #000);
 }
 
 body.dark-mode .pa .pa-play-button:not(:disabled),
@@ -546,25 +653,26 @@ body.dark-mode .pa .pa-next {
 
 
 .pa .pa-map-section {
-    margin-top: 40px;
+    margin-top: calc(40 * var(--u));
 }
 
 .pa h2 {
-    font: 700 clamp(22px, 2.8vw, 28px)/1.2 var(--pa-read);
+    font: 700 calc(28 * var(--u))/1.2 var(--pa-read);
 }
 
 .pa .pa-section-hint {
     color: var(--pa-muted);
-    margin-top: 4px;
-    font-size: 15px;
+    margin-top: calc(4 * var(--u));
+    font-size: calc(15 * var(--u));
 }
 
+/* The map: a road over a meadow, one stone for every level, and a castle where the path ends. */
 .pa .pa-map {
     position: relative;
-    margin-top: 18px;
-    padding: 26px 12px 18px;
+    margin-top: calc(16 * var(--u));
+    padding: calc(66 * var(--u)) calc(20 * var(--u)) calc(30 * var(--u));
     background: var(--pa-green-soft);
-    border-radius: 32px;
+    border-radius: calc(36 * var(--u));
     overflow: hidden;
 }
 
@@ -576,19 +684,26 @@ body.dark-mode .pa .pa-next {
     pointer-events: none;
 }
 
-.pa .pa-path-all {
+.pa .pa-map-path path {
     fill: none;
-    stroke: var(--pa-paper);
-    stroke-width: 14;
     stroke-linecap: round;
-    stroke-dasharray: 2 22;
+    stroke-linejoin: round;
+}
+
+.pa .pa-path-all {
+    stroke: var(--pa-road);
+    stroke-width: calc(34 * var(--u));
+}
+
+.pa .pa-path-line {
+    stroke: var(--pa-road-line);
+    stroke-width: calc(4 * var(--u));
+    stroke-dasharray: calc(12 * var(--u)) calc(16 * var(--u));
 }
 
 .pa .pa-path-done {
-    fill: none;
     stroke: var(--pa-sun);
-    stroke-width: 10;
-    stroke-linecap: round;
+    stroke-width: calc(18 * var(--u));
 }
 
 .pa .pa-nodes {
@@ -598,32 +713,44 @@ body.dark-mode .pa .pa-next {
     padding: 0;
     display: grid;
     grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
-    gap: 30px 8px;
 }
 
 .pa .pa-node {
+    min-height: calc(212 * var(--u));
+}
+
+.pa .pa-node,
+.pa .pa-scene {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     min-width: 0;
+    margin: 0;
 }
 
-.pa .pa-node.is-low {
-    transform: translateY(28px);
+.pa .is-low {
+    transform: translateY(calc(22 * var(--u)));
+}
+
+/* Finn stands on this row, below the stars of another. There is room for a sign of two lines above him,
+   because "Kleine Buchstaben" needs two when the browser shows another font than Andika. */
+.pa .has-finn {
+    margin-top: calc(44 * var(--u));
 }
 
 .pa .pa-node button {
     position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
-    width: 88px;
-    height: 88px;
+    width: calc(112 * var(--u));
+    height: calc(112 * var(--u));
     padding: 0;
     border-radius: 50%;
-    border: 4px solid var(--pa-paper);
+    border: calc(6 * var(--u)) solid var(--pa-sun);
     background: var(--pa-paper);
-    box-shadow: 0 6px 0 var(--pa-shadow);
+    box-shadow: 0 calc(7 * var(--u)) 0 var(--pa-shadow);
     transition: transform .12s ease;
 }
 
@@ -631,99 +758,283 @@ body.dark-mode .pa .pa-next {
     border-color: var(--pa-sky);
 }
 
+.pa .pa-node.is-open button {
+    border-color: var(--pa-line);
+}
+
 .pa .pa-node .pa-pic {
-    width: 70%;
-    height: 70%;
+    width: 68%;
+    height: 68%;
 }
 
 .pa .pa-node-letters {
-    font: 700 22px/1 var(--pa-read);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .1em .3em;
+    max-width: calc(94 * var(--u));
+    font: 700 calc(28 * var(--u) * var(--fit, 1))/1 var(--pa-read);
     color: var(--pa-sky);
-    word-spacing: -2px;
-    padding: 0 6px;
-    text-align: center;
+}
+
+/* Four letters stand two by two. */
+.pa .pa-node-letters.is-many {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
+    gap: .15em .45em;
+    font-size: calc(26 * var(--u) * var(--fit, 1));
+}
+
+/* Five stand as two and three. */
+.pa .pa-node-letters.is-many:has(>:nth-child(5)) {
+    display: flex;
+    max-width: 3.3em;
+    --fit: .86;
+}
+
+/* Groups of letters, and the wide Arabic ones, are set smaller to stay clear of the number and the edge. */
+.pa .pa-node-letters.is-wide {
+    --fit: .8;
+}
+
+.pa#phonics-app[dir="rtl"] .pa-node-letters:not(.is-many) {
+    --fit: .88;
 }
 
 .pa .pa-node-number {
     position: absolute;
-    inset-inline-start: -6px;
-    top: -6px;
+    inset-inline-start: calc(-12 * var(--u));
+    top: calc(-12 * var(--u));
     display: grid;
     place-items: center;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
+    min-width: calc(34 * var(--u));
+    height: calc(34 * var(--u));
+    padding: 0 calc(6 * var(--u));
     border-radius: 999px;
     background: var(--pa-ink);
     color: var(--pa-bg);
-    font-size: 13px;
+    font-size: calc(17 * var(--u));
+    line-height: 1;
     font-weight: 700;
 }
 
+/* The meadow behind the words keeps them readable where the road passes. */
 .pa .pa-node-label {
-    margin-top: 8px;
-    font-size: 14px;
+    position: relative;
+    z-index: 1;
+    max-width: 100%;
+    margin-top: calc(13 * var(--u));
+    padding: 0 calc(6 * var(--u));
+    border-radius: calc(8 * var(--u));
+    background: var(--pa-green-soft);
+    font-size: calc(16 * var(--u));
     font-weight: 700;
     text-align: center;
     line-height: 1.2;
 }
 
-.pa .pa-node.is-done button {
-    border-color: var(--pa-sun);
+/* A stone that shows its letters does not repeat them below. */
+.pa .pa-kind-letters .pa-node-label {
+    display: none;
 }
 
+.pa .pa-node .pa-stars {
+    position: relative;
+    z-index: 1;
+    margin-top: calc(4 * var(--u));
+    padding: 0 calc(4 * var(--u));
+    background: var(--pa-green-soft);
+}
+
+.pa .pa-kind-letters .pa-stars {
+    margin-top: calc(13 * var(--u));
+}
+
+.pa .pa-node:not(.is-done) .pa-stars {
+    display: none;
+}
+
+/* Locked levels still show what is coming, quietly and with a small lock. */
+.pa .pa-node.is-locked button {
+    border-color: var(--pa-road);
+    background: var(--pa-stone);
+    box-shadow: none;
+}
+
+.pa .pa-node.is-locked .pa-pic {
+    filter: grayscale(.85);
+    opacity: .5;
+}
+
+.pa .pa-node.is-locked .pa-node-letters,
+.pa .pa-node.is-locked .pa-node-label {
+    color: var(--pa-stone-ink);
+}
+
+.pa .pa-node.is-locked .pa-node-number {
+    background: var(--pa-stone-ink);
+    color: var(--pa-stone);
+}
+
+.pa .pa-lock,
+.pa .pa-node-play {
+    position: absolute;
+    inset-inline-end: calc(-8 * var(--u));
+    bottom: calc(-8 * var(--u));
+    display: grid;
+    place-items: center;
+    width: calc(36 * var(--u));
+    height: calc(36 * var(--u));
+    border-radius: 50%;
+    background: var(--pa-road);
+    color: var(--pa-stone-ink);
+}
+
+.pa .pa-lock::before,
+.pa .pa-node-play::before {
+    content: "";
+    width: 58%;
+    height: 58%;
+    background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11' fill='none' stroke='%23000' stroke-width='2.8'/%3E%3Crect x='4' y='10.5' width='16' height='11.5' rx='3'/%3E%3C/svg%3E");
+}
+
+body.dark-mode .pa .pa-lock {
+    color: var(--pa-ink);
+}
+
+/* You are here: a larger stone with a play mark, Finn behind it and a sign below. */
 .pa .pa-node.is-current button {
+    width: calc(136 * var(--u));
+    height: calc(136 * var(--u));
+    margin: calc(-12 * var(--u)) 0;
+    border-width: calc(8 * var(--u));
     border-color: var(--pa-green);
-    box-shadow: 0 6px 0 color-mix(in srgb, var(--pa-green) 60%, #000);
+    box-shadow: 0 calc(8 * var(--u)) 0 color-mix(in srgb, var(--pa-green) 60%, #000);
+}
+
+.pa .pa-node.is-current .pa-node-letters {
+    max-width: calc(100 * var(--u));
+    font-size: calc(34 * var(--u) * var(--fit, 1));
+}
+
+.pa .pa-node.is-current .pa-node-letters.is-many {
+    font-size: calc(29 * var(--u) * var(--fit, 1));
 }
 
 .pa .pa-node.is-current button::before {
     content: "";
     position: absolute;
-    inset: -12px;
+    inset: calc(-17 * var(--u));
     border-radius: 50%;
-    border: 6px solid color-mix(in srgb, var(--pa-green) 30%, transparent);
+    border: calc(7 * var(--u)) solid color-mix(in srgb, var(--pa-green) 35%, transparent);
     animation: pa-breathe 1.8s ease-in-out infinite;
     pointer-events: none;
 }
 
-.pa .pa-node.is-locked button {
-    background: color-mix(in srgb, var(--pa-paper) 60%, var(--pa-line));
-    box-shadow: none;
+.pa .pa-node-play {
+    inset-inline-end: calc(-10 * var(--u));
+    bottom: calc(-6 * var(--u));
+    width: calc(48 * var(--u));
+    height: calc(48 * var(--u));
+    border: calc(4 * var(--u)) solid var(--pa-paper);
+    background: var(--pa-green);
+    color: var(--pa-paper);
 }
 
-.pa .pa-node.is-locked .pa-node-label {
-    color: var(--pa-muted);
-    opacity: .7;
+.pa .pa-node-play::before {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z'/%3E%3C/svg%3E");
 }
 
-.pa .pa-node.is-locked .pa-lock {
-    width: 46%;
-    height: 46%;
-    opacity: .55;
-    filter: grayscale(1);
+.pa .pa-node-here {
+    position: relative;
+    z-index: 2;
+    margin-top: calc(26 * var(--u));
+    padding: calc(5 * var(--u)) calc(14 * var(--u));
+    border-radius: 999px;
+    background: var(--pa-green);
+    color: var(--pa-paper);
+    font-size: calc(16 * var(--u));
+    line-height: 1.25;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.pa .pa-node.is-current .pa-node-label {
+    margin-top: calc(24 * var(--u));
+}
+
+.pa .pa-node.is-current .pa-node-label+.pa-node-here {
+    margin-top: calc(26 * var(--u));
+}
+
+.pa .pa-node.is-current:not(.pa-kind-letters) .pa-node-here {
+    margin-top: calc(4 * var(--u));
+}
+
+body.dark-mode .pa .pa-node-here,
+body.dark-mode .pa .pa-node-play {
+    color: #10231a;
 }
 
 .pa .pa-node-finn {
     position: absolute;
-    inset-inline-start: calc(50% + 38px);
-    top: 6px;
-    width: 64px;
+    inset-inline-start: calc(50% + 2 * var(--u));
+    top: calc(-56 * var(--u));
+    width: calc(84 * var(--u));
     height: auto;
     pointer-events: none;
     animation: pa-bob 2.4s ease-in-out infinite;
 }
 
+.pa .pa-node.is-edge .pa-node-finn {
+    inset-inline: auto calc(50% + 2 * var(--u));
+}
+
+/* The number moves out of Finn's way. */
+.pa .pa-node.is-edge.is-current .pa-node-number {
+    inset-inline: auto calc(-8 * var(--u));
+}
+
+.pa .pa-scene .pa-node-finn {
+    top: auto;
+    bottom: calc(-30 * var(--u));
+}
+
+/* The end of the road, and what grows beside it. */
+.pa .pa-scene {
+    justify-content: flex-start;
+    height: calc(112 * var(--u));
+    margin-bottom: calc(56 * var(--u));
+    pointer-events: none;
+}
+
+.pa .pa-scene .pa-pic {
+    position: absolute;
+    bottom: 0;
+    width: calc(84 * var(--u));
+    height: calc(84 * var(--u));
+}
+
+.pa .pa-scene.is-goal .pa-pic {
+    bottom: calc(-18 * var(--u));
+    width: calc(148 * var(--u));
+    height: calc(148 * var(--u));
+}
+
 .pa .pa-stars {
     display: inline-flex;
-    gap: 3px;
-    margin-top: 4px;
+    gap: calc(3 * var(--u));
+    margin-top: calc(4 * var(--u));
 }
 
 .pa .pa-stars i {
-    width: 16px;
-    height: 16px;
-    background: color-mix(in srgb, var(--pa-ink) 15%, transparent);
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
+    background: color-mix(in srgb, var(--pa-ink) 18%, transparent);
     clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 
@@ -731,50 +1042,44 @@ body.dark-mode .pa .pa-next {
     background: var(--pa-sun-deep);
 }
 
-.pa .pa-node.is-locked .pa-stars,
-.pa .pa-node.is-open .pa-stars,
-.pa .pa-node.is-current .pa-stars {
-    visibility: hidden;
-}
-
 
 .pa .pa-sticker-book {
     display: grid;
-    gap: 18px;
-    margin-top: 14px;
-    padding: 14px;
-    border: 2px dashed var(--pa-line);
-    border-radius: 26px;
+    gap: calc(18 * var(--u));
+    margin-top: calc(14 * var(--u));
+    padding: calc(14 * var(--u));
+    border: calc(2 * var(--u)) dashed var(--pa-line);
+    border-radius: calc(26 * var(--u));
 }
 
 .pa .pa-sticker-group h3 {
-    margin: 0 0 8px;
-    font: 700 17px/1.2 var(--pa-read);
-    color: var(--pa-muted);
+    margin: 0 0 calc(8 * var(--u));
+    font: 700 calc(20 * var(--u))/1.2 var(--pa-read);
+    color: var(--pa-ink);
 }
 
 .pa .pa-sticker-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(calc(66 * var(--u)), 1fr));
+    gap: calc(10 * var(--u));
 }
 
 .pa .pa-sticker {
     display: grid;
     place-items: center;
     aspect-ratio: 1;
-    border-radius: 22px;
+    border-radius: calc(22 * var(--u));
     background: var(--pa-bg);
 }
 
 .pa .pa-sticker .pa-pic {
     width: 76%;
     height: 76%;
-    filter: brightness(0) opacity(.12);
+    filter: brightness(0) opacity(.16);
 }
 
 body.dark-mode .pa .pa-sticker:not(.is-won) .pa-pic {
-    filter: brightness(0) invert(1) opacity(.12);
+    filter: brightness(0) invert(1) opacity(.16);
 }
 
 .pa .pa-sticker.is-won {
@@ -787,76 +1092,76 @@ body.dark-mode .pa .pa-sticker:not(.is-won) .pa-pic {
 
 
 .pa .pa-grownups {
-    margin-top: 40px;
-    border-top: 2px solid var(--pa-line);
-    border-bottom: 2px solid var(--pa-line);
+    margin-top: calc(40 * var(--u));
+    border-top: calc(2 * var(--u)) solid var(--pa-line);
+    border-bottom: calc(2 * var(--u)) solid var(--pa-line);
 }
 
 .pa .pa-grownups>summary {
     cursor: pointer;
-    padding: 18px 4px;
+    padding: calc(18 * var(--u)) calc(4 * var(--u));
     font-weight: 700;
-    font-size: 17px;
+    font-size: calc(17 * var(--u));
     color: var(--pa-muted);
 }
 
 .pa .pa-grownups-body {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px;
-    padding: 6px 4px 28px;
+    gap: calc(32 * var(--u));
+    padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(28 * var(--u));
     font-family: system-ui, sans-serif;
 }
 
 .pa .pa-grownups-body h2 {
-    font: 700 18px/1.3 var(--pa-read);
-    margin-bottom: 10px;
+    font: 700 calc(18 * var(--u))/1.3 var(--pa-read);
+    margin-bottom: calc(10 * var(--u));
 }
 
 .pa .pa-grownups-body p {
-    font-size: 14px;
+    font-size: calc(14 * var(--u));
     color: var(--pa-muted);
-    margin-bottom: 10px;
+    margin-bottom: calc(10 * var(--u));
 }
 
 .pa .pa-about {
-    margin-top: 40px;
+    margin-top: calc(40 * var(--u));
 }
 
 .pa .pa-about>h2 {
-    font: 700 24px/1.3 var(--pa-read);
-    margin-bottom: 16px;
+    font: 700 calc(24 * var(--u))/1.3 var(--pa-read);
+    margin-bottom: calc(16 * var(--u));
 }
 
 .pa .pa-about-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 40px;
+    gap: calc(24 * var(--u)) calc(40 * var(--u));
 }
 
 .pa .pa-about h3 {
-    margin: 0 0 6px;
+    margin: 0 0 calc(6 * var(--u));
     padding: 0;
-    font: 700 18px/1.4 var(--pa-read);
+    font: 700 calc(18 * var(--u))/1.4 var(--pa-read);
     color: var(--pa-ink);
     text-align: start;
 }
 
 .pa .pa-about p {
     max-width: 62ch;
-    font-size: 16px;
+    font-size: calc(16 * var(--u));
     color: var(--pa-muted);
 }
 
 .pa .pa-paper-link {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    margin-top: 10px;
-    padding: 8px 18px;
-    border: 2px solid var(--pa-green);
-    border-radius: 999px;
-    font: 700 16px/1.3 var(--pa-read);
+    min-height: calc(44 * var(--u));
+    margin-top: calc(10 * var(--u));
+    padding: calc(8 * var(--u)) calc(18 * var(--u));
+    border: calc(2 * var(--u)) solid var(--pa-green);
+    border-radius: calc(999 * var(--u));
+    font: 700 calc(16 * var(--u))/1.3 var(--pa-read);
     text-decoration: none;
     color: var(--pa-green);
 }
@@ -869,8 +1174,8 @@ body.dark-mode .pa .pa-sticker:not(.is-won) .pa-pic {
 .pa .pa-paper-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 10px;
+    gap: calc(10 * var(--u));
+    margin-top: calc(10 * var(--u));
 }
 
 .pa .pa-tools .pa-paper-links,
@@ -891,25 +1196,25 @@ body.dark-mode .pa .pa-sticker:not(.is-won) .pa-pic {
 }
 
 .pa .pa-note {
-    font-size: 13px;
+    font-size: calc(13 * var(--u));
     color: var(--pa-muted);
 }
 
 .pa .pa-mastery {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: calc(6 * var(--u));
+    margin-bottom: calc(12 * var(--u));
 }
 
 .pa .pa-mastery-item {
-    min-width: 40px;
-    padding: 6px 8px;
+    min-width: calc(40 * var(--u));
+    padding: calc(6 * var(--u)) calc(8 * var(--u));
     text-align: center;
-    border-radius: 10px;
+    border-radius: calc(10 * var(--u));
     background: var(--pa-bg);
-    border: 2px solid var(--pa-line);
-    font: 700 18px/1 var(--pa-read);
+    border: calc(2 * var(--u)) solid var(--pa-line);
+    font: 700 calc(18 * var(--u))/1 var(--pa-read);
 }
 
 .pa .pa-mastery-item.is-secure {
@@ -927,30 +1232,29 @@ body.dark-mode .pa .pa-sticker:not(.is-won) .pa-pic {
 .pa .pa-setting {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    font-size: 15px;
+    gap: calc(10 * var(--u));
+    min-height: calc(44 * var(--u));
+    font-size: calc(15 * var(--u));
     cursor: pointer;
 }
 
 .pa .pa-setting input {
-    width: 20px;
-    height: 20px;
+    width: calc(20 * var(--u));
+    height: calc(20 * var(--u));
     accent-color: var(--pa-green);
 }
 
 .pa .pa-reset {
-    margin-top: 6px;
-    padding: 10px 0;
-    min-height: 44px;
+    margin-top: calc(6 * var(--u));
+    padding: calc(10 * var(--u)) 0;
+    min-height: calc(44 * var(--u));
     border: 0;
     background: none;
     color: var(--pa-coral-text);
     text-decoration: underline;
-    text-underline-offset: 4px;
-    font-size: 14px;
+    text-underline-offset: calc(4 * var(--u));
+    font-size: calc(14 * var(--u));
 }
-
 
 body.pa-playing {
     overflow: hidden;
@@ -961,6 +1265,7 @@ body.pa-playing {
     inset: 0;
     z-index: 10000;
     background: var(--pa-bg);
+    overflow-x: hidden;
     overflow-y: auto;
 }
 
@@ -968,25 +1273,25 @@ body.pa-playing {
     display: flex;
     flex-direction: column;
     min-height: 100%;
-    max-width: 900px;
+    max-width: calc(1260 * var(--u));
     margin: 0 auto;
-    padding: 12px 20px 20px;
+    padding: calc(12 * var(--u)) calc(22 * var(--u)) calc(14 * var(--u));
 }
 
 .pa .pa-play-top {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: calc(14 * var(--u));
 }
 
 .pa .pa-close {
     flex: 0 0 auto;
-    width: 48px;
-    height: 48px;
+    width: calc(50 * var(--u));
+    height: calc(50 * var(--u));
     min-width: 0;
     padding: 0;
     border-radius: 50%;
-    border: 2px solid var(--pa-line);
+    border: calc(2 * var(--u)) solid var(--pa-line);
     background: var(--pa-paper);
     display: grid;
     place-items: center;
@@ -995,16 +1300,16 @@ body.pa-playing {
 
 .pa .pa-close::before {
     content: "";
-    width: 20px;
-    height: 20px;
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
 }
 
 .pa .pa-progress {
     flex: 1;
-    height: 18px;
+    height: calc(22 * var(--u));
     border-radius: 999px;
     background: var(--pa-paper);
-    border: 2px solid var(--pa-line);
+    border: calc(2 * var(--u)) solid var(--pa-line);
     overflow: hidden;
 }
 
@@ -1021,31 +1326,32 @@ body.pa-playing {
     flex: 0 0 auto;
     display: grid;
     place-items: center;
-    min-width: 44px;
-    height: 44px;
-    padding: 0 8px;
+    min-width: calc(48 * var(--u));
+    height: calc(48 * var(--u));
+    padding: 0 calc(8 * var(--u));
     border-radius: 999px;
     background: var(--pa-ink);
     color: var(--pa-bg);
     font-weight: 700;
-    font-size: 17px;
+    font-size: calc(20 * var(--u));
 }
 
 .pa .pa-guide {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin: 12px 0 6px;
-    min-height: 80px;
+    gap: calc(24 * var(--u));
+    min-height: calc(92 * var(--u));
+    margin-top: calc(8 * var(--u));
 }
 
 .pa .pa-finn {
     position: relative;
     flex: 0 0 auto;
-    width: 84px;
-    height: 78px;
+    width: calc(98 * var(--u));
+    height: calc(90 * var(--u));
     padding: 0;
     border: 0;
+    border-radius: calc(24 * var(--u));
     background: none;
 }
 
@@ -1061,42 +1367,132 @@ body.pa-playing {
 
 .pa .pa-replay-badge {
     position: absolute;
-    inset-inline-end: -4px;
-    bottom: -2px;
+    inset-inline-end: calc(-6 * var(--u));
+    bottom: calc(-2 * var(--u));
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
     border-radius: 50%;
     background: var(--pa-sun);
     color: #4d3404;
-    border: 3px solid var(--pa-bg);
+    border: calc(3 * var(--u)) solid var(--pa-bg);
 }
 
 .pa .pa-replay-badge::before {
     content: "";
-    width: 18px;
-    height: 18px;
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
 }
 
 .pa .pa-guide-text {
-    padding: 12px 18px;
+    position: relative;
+    padding: calc(12 * var(--u)) calc(22 * var(--u));
     background: var(--pa-paper);
-    border-radius: 20px;
-    border-end-start-radius: 6px;
-    font-size: clamp(18px, 2.6vw, 24px);
+    border-radius: calc(22 * var(--u));
+    font-size: calc(26 * var(--u));
+    line-height: 1.35;
     font-weight: 700;
-    box-shadow: 0 3px 0 var(--pa-shadow);
+    box-shadow: 0 calc(3 * var(--u)) 0 var(--pa-shadow);
 }
 
+/* The board takes all the room between Finn and the buttons below, whatever is on it. */
+.pa .pa-board {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: calc(180 * var(--u));
+}
+
+.pa .pa-foot {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: calc(12 * var(--u)) calc(16 * var(--u));
+    min-height: calc(74 * var(--u));
+}
+
+/*
+ * A task has a prompt and answers. fitBoard() in app.js tries three arrangements, prompt above the answers (stack),
+ * the same for a narrow screen (tall) and side by side (split), and keeps the one with the largest answers.
+ */
 .pa .pa-stage {
-    flex: 1;
+    --prompt: calc(250 * var(--b) * var(--grow, 1));
+    --letter: calc(180 * var(--b));
+    --picture: calc(240 * var(--b));
+    --tile: calc(104 * var(--b));
+    --cell: calc(120 * var(--b));
+    --text: calc(46 * var(--b));
+    --edge: min(calc(5 * var(--b)), calc(7 * var(--u)));
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: clamp(14px, 3vh, 28px);
-    padding: 8px 0 12px;
+    gap: calc(34 * var(--b));
+    padding: calc(8 * var(--u)) calc(4 * var(--u)) calc(12 * var(--u));
+}
+
+.pa .pa-stage[data-shape="tall"] {
+    --prompt: calc(290 * var(--b) * var(--grow, 1));
+    --letter: calc(176 * var(--b));
+    --picture: calc(260 * var(--b));
+    --tile: calc(130 * var(--b));
+    --cell: calc(176 * var(--b));
+    --text: calc(60 * var(--b));
+}
+
+.pa .pa-stage[data-shape="split"] {
+    --prompt: calc(390 * var(--b) * var(--grow, 1));
+    --letter: calc(210 * var(--b));
+    --picture: calc(270 * var(--b));
+    --tile: calc(136 * var(--b));
+    --cell: calc(170 * var(--b));
+    --text: calc(54 * var(--b));
+    flex-direction: row;
+    gap: calc(60 * var(--b));
+}
+
+/* A story page has nothing to choose, so its sentence can be larger. */
+.pa .pa-stage.pa-task-story {
+    --text: calc(60 * var(--b));
+}
+
+.pa .pa-stage.pa-task-story[data-shape="split"] {
+    --text: calc(76 * var(--b));
+}
+
+.pa .pa-prompt,
+.pa .pa-answers {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(28 * var(--b));
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pa .pa-stage[data-shape="split"]>.pa-prompt {
+    flex-shrink: 0;
+    max-width: 60%;
+}
+
+/* Letters, pictures and tiles keep their size; fitBoard() makes sure that they fit. */
+.pa .pa-stage :where(button, .pa-card, .pa-read-tile, .pa-option, .pa-sticker) {
+    flex-shrink: 0;
+}
+
+.pa .pa-prompt:has(>.pa-big-letter+.pa-card) {
+    flex-direction: row;
+    gap: calc(34 * var(--b));
+}
+
+.pa .pa-stage[data-shape="tall"] .pa-prompt:has(>.pa-big-letter+.pa-card) {
+    flex-direction: column;
+    gap: calc(28 * var(--b));
 }
 
 
@@ -1104,23 +1500,23 @@ body.pa-playing {
     position: relative;
     display: grid;
     place-items: center;
-    width: var(--pa-card);
+    width: var(--picture);
     aspect-ratio: 1;
     padding: 0;
-    border: 4px solid var(--pa-paper);
-    border-radius: 28px;
+    border: var(--edge) solid var(--pa-paper);
+    border-radius: calc(38 * var(--b));
     background: var(--pa-paper);
-    box-shadow: 0 6px 0 var(--pa-shadow);
+    box-shadow: 0 calc(8 * var(--b)) 0 var(--pa-shadow);
     transition: transform .12s ease, border-color .12s ease;
 }
 
 .pa .pa-card-large {
-    width: var(--pa-card-large);
+    width: var(--prompt);
 }
 
 .pa .pa-card .pa-pic {
-    width: 78%;
-    height: 78%;
+    width: 82%;
+    height: 82%;
     object-fit: contain;
     pointer-events: none;
     user-select: none;
@@ -1133,13 +1529,13 @@ body.pa-playing {
 .pa .pa-card-word {
     position: absolute;
     left: 50%;
-    bottom: -16px;
+    bottom: calc(-14 * var(--b));
     transform: translateX(-50%);
-    padding: 2px 12px;
+    padding: calc(2 * var(--b)) calc(16 * var(--b));
     border-radius: 999px;
     background: var(--pa-ink);
     color: var(--pa-bg);
-    font: 700 clamp(16px, 2.6vw, 22px)/1.3 var(--pa-read);
+    font: 700 max(15px, calc(32 * var(--b)))/1.3 var(--pa-read);
     white-space: nowrap;
 }
 
@@ -1147,24 +1543,38 @@ body.pa-playing {
     color: var(--pa-sun);
 }
 
-.pa .pa-card-badge {
+body.dark-mode .pa .pa-card-word b {
+    color: #8a5a00;
+}
+
+.pa .pa-card-badge,
+.pa .pa-hear {
     position: absolute;
-    inset-inline-end: -6px;
-    bottom: -6px;
+    inset-inline-end: calc(-10 * var(--b));
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    --badge: max(44px, calc(60 * var(--b)));
+    width: var(--badge);
+    height: var(--badge);
+    padding: 0;
     border-radius: 50%;
+    border: calc(4 * var(--b)) solid var(--pa-bg);
     background: var(--pa-sun);
     color: #4d3404;
-    border: 3px solid var(--pa-bg);
+}
+
+.pa .pa-card-badge {
+    bottom: calc(-10 * var(--b));
 }
 
 .pa .pa-card-badge::before {
     content: "";
-    width: 22px;
-    height: 22px;
+}
+
+.pa .pa-card-badge::before,
+.pa .pa-hear>span {
+    width: calc(var(--badge) * .52);
+    height: calc(var(--badge) * .52);
 }
 
 .pa .pa-option {
@@ -1172,25 +1582,8 @@ body.pa-playing {
 }
 
 .pa .pa-hear {
-    position: absolute;
-    inset-inline-end: -8px;
-    top: -8px;
+    top: calc(-10 * var(--b));
     z-index: 1;
-    display: grid;
-    place-items: center;
-    width: 46px;
-    height: 46px;
-    padding: 0;
-    border-radius: 50%;
-    border: 3px solid var(--pa-bg);
-    background: var(--pa-sun);
-    color: #4d3404;
-    box-shadow: 0 3px 0 var(--pa-shadow);
-}
-
-.pa .pa-hear>span {
-    width: 22px;
-    height: 22px;
 }
 
 .pa .pa-hear:hover {
@@ -1200,14 +1593,24 @@ body.pa-playing {
 .pa .pa-choices {
     display: flex;
     justify-content: center;
+    gap: calc(28 * var(--b));
+}
+
+/* On a narrow screen two pictures stand side by side and the third below them, instead of three small ones. */
+.pa .pa-stage[data-shape="tall"] .pa-picture-options {
     flex-wrap: wrap;
-    gap: clamp(12px, 3vw, 26px);
+    width: calc(2 * var(--picture) + 29 * var(--b));
 }
 
 .pa .is-right {
     border-color: var(--pa-green) !important;
     background: var(--pa-green-soft) !important;
     animation: pa-hop .5s ease;
+}
+
+/* The finished letters are marked one by one, not the row they stand in. */
+.pa .pa-slots.is-right {
+    background: none !important;
 }
 
 .pa .is-wrong {
@@ -1227,15 +1630,16 @@ body.pa-playing {
 .pa .pa-big-letter {
     display: grid;
     place-items: center;
-    min-width: var(--pa-card-large);
-    height: var(--pa-card-large);
-    padding: 0 24px;
-    border: 4px solid var(--pa-paper);
-    border-radius: 36px;
+    min-width: var(--prompt);
+    height: var(--prompt);
+    padding: 0 calc(34 * var(--b));
+    border: var(--edge) solid var(--pa-paper);
+    border-radius: calc(44 * var(--b));
     background: var(--pa-sky-soft);
     color: var(--pa-sky);
-    font: 700 clamp(72px, 15vw, 128px)/1 var(--pa-read);
-    box-shadow: 0 6px 0 var(--pa-shadow);
+    font: 700 calc(var(--prompt) * .56)/1 var(--pa-read);
+    white-space: nowrap;
+    box-shadow: 0 calc(8 * var(--b)) 0 var(--pa-shadow);
 }
 
 .pa .pa-listen-card {
@@ -1245,52 +1649,40 @@ body.pa-playing {
 
 .pa .pa-listen-card>span {
     display: block;
-    width: 46%;
+    width: calc(var(--prompt) * .5);
     aspect-ratio: 1;
-    min-width: 56px;
     background: currentColor;
     -webkit-mask: var(--icon) center / contain no-repeat;
     mask: var(--icon) center / contain no-repeat;
     --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11 4 5.5 9H2v6h3.5L11 20z'/%3E%3Cpath d='M15 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
-.pa .pa-big-letter-small.pa-listen-card {
-    width: clamp(110px, 24vw, 150px);
-    height: clamp(100px, 20vw, 130px);
-    padding: 0;
+/* Where the pictures are the answers, the letter above them takes less room. */
+.pa .pa-stage:not([data-shape="split"]) .pa-big-letter-small {
+    --prompt: calc(190 * var(--b) * var(--grow, 1));
 }
 
-.pa .pa-big-letter-small {
-    height: auto;
-    min-width: 0;
-    padding: 6px 30px 14px;
-    font-size: clamp(64px, 12vw, 104px);
-}
-
-.pa .pa-meet {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: clamp(18px, 5vw, 48px);
+.pa .pa-stage[data-shape="split"] .pa-big-letter-small {
+    --prompt: calc(270 * var(--b) * var(--grow, 1));
 }
 
 .pa .pa-letter-option {
     display: grid;
     place-items: center;
-    width: var(--pa-card);
-    aspect-ratio: 1;
-    border: 4px solid var(--pa-paper);
-    border-radius: 28px;
+    min-width: var(--letter);
+    height: var(--letter);
+    padding: 0 calc(14 * var(--b));
+    border: var(--edge) solid var(--pa-paper);
+    border-radius: calc(38 * var(--b));
     background: var(--pa-paper);
-    font: 700 clamp(44px, 10vw, 80px)/1 var(--pa-read);
+    font: 700 calc(var(--letter) * .56)/1 var(--pa-read);
     color: var(--pa-ink);
-    box-shadow: 0 6px 0 var(--pa-shadow);
+    box-shadow: 0 calc(8 * var(--b)) 0 var(--pa-shadow);
     transition: transform .12s ease;
 }
 
 .pa .pa-letter-option.pa-long {
-    font-size: clamp(30px, 6.5vw, 54px);
+    font-size: calc(var(--letter) * .42);
 }
 
 .pa .pa-letter-option:nth-child(1) {
@@ -1314,10 +1706,10 @@ body.pa-playing {
 .pa .pa-slots,
 .pa .pa-bank,
 .pa .pa-read-word {
+    position: relative;
     display: flex;
     justify-content: center;
-    flex-wrap: wrap;
-    gap: clamp(8px, 2vw, 14px);
+    gap: calc(16 * var(--b));
 }
 
 .pa .pa-slot,
@@ -1325,15 +1717,24 @@ body.pa-playing {
 .pa .pa-read-tile {
     display: grid;
     place-items: center;
-    min-width: clamp(58px, 15vw, 88px);
-    height: clamp(66px, 17vw, 96px);
-    padding: 0 10px;
-    border-radius: 20px;
-    font: 700 clamp(36px, 9vw, 60px)/1 var(--pa-read);
+    align-content: center;
+    min-width: var(--tile);
+    height: calc(var(--tile) * 1.12);
+    padding: 0 calc(12 * var(--b));
+    border-radius: calc(28 * var(--b));
+    font: 700 calc(var(--tile) * .62)/1 var(--pa-read);
+}
+
+/* Every slot is as wide as the longest piece, so filling one never moves the others. */
+.pa .pa-slot::before {
+    content: attr(data-widest);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
 }
 
 .pa .pa-slot {
-    border: 4px dashed var(--pa-line);
+    border: var(--edge) dashed color-mix(in srgb, var(--pa-ink) 28%, var(--pa-bg));
     background: transparent;
     color: var(--pa-ink);
 }
@@ -1355,10 +1756,10 @@ body.pa-playing {
 }
 
 .pa .pa-tile {
-    border: 4px solid var(--pa-paper);
+    border: var(--edge) solid var(--pa-paper);
     background: var(--pa-sun-soft);
     color: var(--pa-ink);
-    box-shadow: 0 6px 0 var(--pa-shadow);
+    box-shadow: 0 calc(7 * var(--b)) 0 var(--pa-shadow);
     transition: transform .12s ease, opacity .12s ease;
 }
 
@@ -1383,8 +1784,7 @@ body.pa-playing {
     border: 0;
     background: var(--pa-paper);
     color: var(--pa-ink);
-    box-shadow: 0 5px 0 var(--pa-shadow);
-    font-size: clamp(44px, 11vw, 76px);
+    box-shadow: 0 calc(7 * var(--b)) 0 var(--pa-shadow);
 }
 
 
@@ -1395,7 +1795,7 @@ body.pa-playing {
 #phonics-app[lang="ar"] .pa-sentence,
 #phonics-app[lang="ar"] .pa-word-option,
 #phonics-app[lang="ar"] .pa-question {
-    line-height: 1.9;
+    line-height: 1.7;
 }
 
 #phonics-app[lang="ar"] :where(h1, h2, p) {
@@ -1409,37 +1809,61 @@ body.pa-playing {
 }
 
 .pa .pa-joined {
-    padding: 0 24px;
-    font-size: clamp(52px, 13vw, 88px);
+    height: auto;
+    padding: calc(6 * var(--b)) calc(40 * var(--b)) calc(18 * var(--b));
+    font-size: var(--tile);
+    line-height: 1.5;
+}
+
+/* The finished word stands where its loose letters were, so nothing on the board moves. */
+.pa .pa-bank:has(.pa-joined-word) .pa-tile {
+    visibility: hidden;
 }
 
 .pa .pa-joined-word {
-    margin: -6px 0 0;
-    text-align: center !important;
-    font: 700 clamp(44px, 10vw, 72px)/1.4 var(--pa-read);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    font: 700 var(--tile)/1 var(--pa-read);
+    white-space: nowrap;
     color: var(--pa-green);
 }
 
 
 .pa .pa-hunt {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: clamp(8px, 2vw, 14px);
-    width: min(100%, 520px);
+    grid-template-columns: repeat(4, var(--cell));
+    gap: calc(16 * var(--b));
+}
+
+.pa .pa-stage[data-shape="tall"] .pa-hunt {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: calc(3 * var(--cell) + 33 * var(--b));
+}
+
+.pa .pa-stage[data-shape="tall"] .pa-hunt-cell {
+    width: var(--cell);
 }
 
 .pa .pa-hunt-cell {
-    aspect-ratio: 1;
-    border: 4px solid var(--pa-paper);
-    border-radius: 22px;
+    display: grid;
+    place-items: center;
+    height: var(--cell);
+    padding: 0;
+    border: var(--edge) solid var(--pa-paper);
+    border-radius: calc(30 * var(--b));
     background: var(--pa-paper);
-    box-shadow: 0 5px 0 var(--pa-shadow);
-    font: 700 clamp(30px, 8vw, 56px)/1 var(--pa-read);
+    box-shadow: 0 calc(7 * var(--b)) 0 var(--pa-shadow);
+    font: 700 calc(var(--cell) * .54)/1 var(--pa-read);
     color: var(--pa-ink);
 }
 
 .pa .pa-hunt-cell.pa-long {
-    font-size: clamp(22px, 5.5vw, 40px);
+    font-size: calc(var(--cell) * .4);
 }
 
 .pa .pa-hunt-cell:nth-child(4n+1) {
@@ -1459,28 +1883,26 @@ body.pa-playing {
 }
 
 .pa .pa-gap {
-    min-width: clamp(58px, 15vw, 88px);
-    border: 4px dashed var(--pa-sun-deep) !important;
+    border: var(--edge) dashed var(--pa-sun-deep) !important;
     background: var(--pa-sun-soft) !important;
     color: var(--pa-green);
 }
 
 .pa .pa-word-options {
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    width: min(100%, 460px);
+    display: grid;
+    gap: calc(20 * var(--b));
+    min-width: min(100%, calc(400 * var(--b)));
 }
 
 .pa .pa-word-option {
-    width: 100%;
-    min-height: 64px;
-    padding: 8px 20px;
-    border: 4px solid var(--pa-paper);
-    border-radius: 22px;
+    min-height: calc(var(--text) * 2);
+    padding: calc(6 * var(--b)) calc(36 * var(--b));
+    border: var(--edge) solid var(--pa-paper);
+    border-radius: calc(30 * var(--b));
     background: var(--pa-paper);
-    box-shadow: 0 5px 0 var(--pa-shadow);
-    font: 700 clamp(28px, 6vw, 40px)/1.2 var(--pa-read);
+    box-shadow: 0 calc(7 * var(--b)) 0 var(--pa-shadow);
+    font: 700 calc(var(--text) * 1.1)/1.2 var(--pa-read);
+    white-space: nowrap;
     color: var(--pa-ink);
 }
 
@@ -1488,18 +1910,33 @@ body.pa-playing {
     opacity: .45;
 }
 
+/* Below a sentence the words share one row. */
+.pa .pa-sentence+.pa-word-options {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+}
+
+.pa .pa-stage[data-shape="tall"] .pa-sentence+.pa-word-options {
+    grid-auto-flow: row;
+}
+
 .pa .pa-question {
-    max-width: 720px;
     text-align: center !important;
-    font: 700 clamp(26px, 5vw, 40px)/1.35 var(--pa-read);
+    text-wrap: balance;
+    font: 700 calc(var(--text) * 1.1)/1.3 var(--pa-read);
+}
+
+.pa .pa-slots-words,
+.pa .pa-bank-words {
+    flex-wrap: wrap;
 }
 
 .pa .pa-slots-words .pa-slot,
 .pa .pa-bank-words .pa-tile {
-    min-width: clamp(70px, 18vw, 120px);
-    height: clamp(56px, 12vw, 76px);
-    font-size: clamp(24px, 5.5vw, 36px);
-    padding: 0 14px;
+    min-width: calc(var(--text) * 2.4);
+    height: calc(var(--text) * 2);
+    padding: 0 calc(18 * var(--b));
+    font-size: var(--text);
 }
 
 .pa .pa-sentence .pa-gap {
@@ -1507,32 +1944,38 @@ body.pa-playing {
     min-width: 3.2em;
     min-height: 1.3em;
     vertical-align: bottom;
-    border-radius: 14px;
+    border-radius: calc(16 * var(--b));
 }
 
 
 .pa .pa-story-pictures {
     display: flex;
     justify-content: center;
-    gap: 16px;
+    gap: calc(22 * var(--b));
 }
 
 .pa .pa-card-static {
     cursor: default;
-    width: min(var(--pa-card-large), 40vw);
+    width: var(--prompt);
+}
+
+/* Two pictures share the room of a story page. */
+.pa .pa-stage:not([data-shape="stack"]) .pa-card-static:not(:only-child) {
+    width: calc(var(--prompt) * .8);
 }
 
 .pa .pa-sentence {
-    max-width: 760px;
+    max-width: min(100%, calc(1000 * var(--b)));
     text-align: center !important;
-    font: 400 clamp(28px, 5.4vw, 44px)/1.7 var(--pa-read);
+    text-wrap: balance;
+    font: 400 calc(var(--text) * 1.08)/1.5 var(--pa-read);
 }
 
 .pa .pa-word {
-    padding: 0 8px;
-    margin: 0 -2px;
-    border: 3px solid transparent;
-    border-radius: 14px;
+    padding: 0 calc(8 * var(--b));
+    margin: 0 calc(-2 * var(--b));
+    border: calc(4 * var(--b)) solid transparent;
+    border-radius: calc(16 * var(--b));
     background: transparent;
     font: inherit;
     line-height: 1.35;
@@ -1556,93 +1999,72 @@ body.pa-playing {
     cursor: default;
 }
 
-.pa .pa-story-tools {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-    justify-content: center;
-}
-
-.pa .pa-read-aloud {
+.pa .pa-read-aloud,
+.pa .pa-secondary {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    min-height: 52px;
-    padding: 8px 22px;
-    border: 3px solid var(--pa-line);
+    gap: calc(10 * var(--u));
+    min-height: calc(60 * var(--u));
+    padding: calc(8 * var(--u)) calc(24 * var(--u));
+    border: calc(3 * var(--u)) solid var(--pa-line);
     border-radius: 999px;
     background: var(--pa-paper);
     font-weight: 700;
-    font-size: 18px;
+    font-size: calc(21 * var(--u));
+    line-height: 1.2;
+}
+
+.pa .pa-read-aloud {
     color: var(--pa-green);
 }
 
-.pa .pa-read-aloud>span {
-    width: 24px;
-    height: 24px;
+.pa .pa-read-aloud:hover,
+.pa .pa-secondary:hover {
+    border-color: var(--pa-sky);
 }
 
-.pa .pa-actions {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 12px;
+.pa .pa-read-aloud>span {
+    width: calc(28 * var(--u));
+    height: calc(28 * var(--u));
 }
 
 .pa .pa-next {
-    min-height: 60px;
-    min-width: 200px;
-    padding: 12px 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(62 * var(--u));
+    min-width: calc(210 * var(--u));
+    padding: calc(10 * var(--u)) calc(34 * var(--u));
     border: 0;
     border-radius: 999px;
     background: var(--pa-green);
     color: var(--pa-paper);
-    font-size: 22px;
+    font-size: calc(25 * var(--u));
+    line-height: 1.2;
     font-weight: 700;
-    box-shadow: 0 6px 0 color-mix(in srgb, var(--pa-green) 55%, #000);
-}
-
-.pa .pa-task-done {
-    margin-top: 12px;
+    box-shadow: 0 calc(6 * var(--u)) 0 color-mix(in srgb, var(--pa-green) 55%, #000);
 }
 
 .pa .pa-next:active {
-    transform: translateY(4px);
-    box-shadow: 0 2px 0 color-mix(in srgb, var(--pa-green) 55%, #000);
+    transform: translateY(calc(4 * var(--u)));
+    box-shadow: 0 calc(2 * var(--u)) 0 color-mix(in srgb, var(--pa-green) 55%, #000);
 }
 
-.pa .pa-secondary {
-    min-height: 56px;
-    padding: 10px 24px;
-    border: 3px solid var(--pa-line);
-    border-radius: 999px;
-    background: var(--pa-paper);
-    font-size: 18px;
-    font-weight: 700;
-}
-
-
-.pa .pa-reward {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-    text-align: center;
-}
 
 .pa .pa-reward h2 {
     text-align: center;
-    font-size: clamp(30px, 6vw, 46px);
+    text-wrap: balance;
+    font-size: calc(58 * var(--b));
 }
 
 .pa .pa-stars-big {
-    gap: 10px;
+    gap: calc(16 * var(--b));
+    margin: 0;
 }
 
 .pa .pa-stars-big i {
-    width: clamp(60px, 14vw, 96px);
-    height: clamp(60px, 14vw, 96px);
+    width: calc(130 * var(--b));
+    height: calc(130 * var(--b));
 }
 
 .pa .pa-stars-big i.is-on {
@@ -1653,19 +2075,24 @@ body.pa-playing {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    font-size: 20px;
+    gap: calc(12 * var(--b));
+    font-size: calc(32 * var(--b));
+    line-height: 1.3;
     font-weight: 700;
 }
 
 .pa .pa-reward-sticker .pa-sticker {
-    width: clamp(110px, 26vw, 150px);
+    width: calc(230 * var(--b));
+    border-radius: calc(44 * var(--b));
+}
+
+.pa .pa-stage[data-shape="split"] .pa-reward-sticker .pa-sticker {
+    width: calc(320 * var(--b));
 }
 
 .pa .pa-sticker.is-new {
     animation: pa-sticker-in .7s .9s ease both;
 }
-
 
 .pa-burst {
     position: fixed;
@@ -1677,9 +2104,9 @@ body.pa-playing {
 
 .pa-burst i {
     position: absolute;
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
+    width: calc(12 * var(--u));
+    height: calc(12 * var(--u));
+    border-radius: calc(3 * var(--u));
     background: #ffc94d;
     animation: pa-burst .8s ease-out forwards;
     transform: rotate(var(--a));
@@ -1705,7 +2132,7 @@ body.pa-playing {
     }
 
     to {
-        transform: rotate(var(--a)) translateY(calc(-1 * var(--d))) scale(.4);
+        transform: rotate(var(--a)) translateY(calc(-1 * var(--d) * var(--u))) scale(.4);
         opacity: 0;
     }
 }
@@ -1730,7 +2157,7 @@ body.pa-playing {
     }
 
     50% {
-        transform: translateY(-6px);
+        transform: translateY(calc(-6 * var(--u)));
     }
 }
 
@@ -1742,7 +2169,7 @@ body.pa-playing {
     }
 
     50% {
-        transform: rotate(3deg) translateY(-3px);
+        transform: rotate(3deg) translateY(calc(-3 * var(--u)));
     }
 }
 
@@ -1752,7 +2179,7 @@ body.pa-playing {
     }
 
     40% {
-        transform: scale(1.1) translateY(-6px);
+        transform: scale(1.1) translateY(calc(-6 * var(--u)));
     }
 
     100% {
@@ -1768,11 +2195,11 @@ body.pa-playing {
     }
 
     25% {
-        transform: translateX(-8px);
+        transform: translateX(calc(-8 * var(--u)));
     }
 
     75% {
-        transform: translateX(8px);
+        transform: translateX(calc(8 * var(--u)));
     }
 }
 
@@ -1780,11 +2207,11 @@ body.pa-playing {
 
     0%,
     100% {
-        box-shadow: 0 6px 0 var(--pa-shadow), 0 0 0 0 color-mix(in srgb, var(--pa-sun) 60%, transparent);
+        box-shadow: 0 calc(6 * var(--u)) 0 var(--pa-shadow), 0 0 0 0 color-mix(in srgb, var(--pa-sun) 60%, transparent);
     }
 
     50% {
-        box-shadow: 0 6px 0 var(--pa-shadow), 0 0 0 12px color-mix(in srgb, var(--pa-sun) 30%, transparent);
+        box-shadow: 0 calc(6 * var(--u)) 0 var(--pa-shadow), 0 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--pa-sun) 30%, transparent);
     }
 }
 
@@ -1822,43 +2249,107 @@ body.pa-playing {
     animation: pa-hop .4s ease;
 }
 
-@media (max-width: 820px) {
+/* Tablets held upright and small windows: the pictures of the three paths stand above their text. */
+/* Tablets held sideways: no room for the numbers beside the button, so they go below it. */
+@media (max-aspect-ratio: 3/2) {
+    .pa .pa-path-tabs {
+        min-height: calc(146 * var(--u));
+    }
+
+    .pa:lang(de) .pa-path-tabs {
+        min-height: calc(165 * var(--u));
+    }
+
+    .pa .pa-welcome-copy {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "says" "play" "stats" "bar";
+    }
+
+    .pa .pa-welcome .pa-play-button {
+        justify-self: start;
+        margin-bottom: calc(18 * var(--u));
+    }
+
+    .pa .pa-bubble {
+        font-size: calc(23 * var(--u));
+    }
+}
+
+@media (max-width: 900px) {
+    .pa .pa-path-tabs {
+        min-height: calc(231 * var(--u));
+    }
+
+    .pa:lang(de) .pa-path-tabs {
+        min-height: calc(250 * var(--u));
+    }
+
     .pa .pa-about-grid {
         grid-template-columns: 1fr;
     }
 
     .pa .pa-grownups-body {
         grid-template-columns: 1fr;
-        gap: 18px;
-    }
-
-    .pa .pa-path-tabs {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        gap: calc(18 * var(--u));
     }
 
     .pa .pa-path-tab {
-        padding: 10px 14px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        gap: calc(8 * var(--u));
+        padding: calc(14 * var(--u)) calc(10 * var(--u));
+        text-align: center;
     }
 
-    .pa .pa-path-icon {
-        width: 52px;
-        height: 52px;
+    .pa .pa-path-text {
+        align-items: center;
+        max-width: 100%;
     }
 
-    .pa .pa-path-letters {
-        font-size: 18px;
+    .pa .pa-welcome {
+        gap: calc(28 * var(--u));
+        padding-inline: calc(20 * var(--u));
+    }
+
+    .pa .pa-welcome-finn {
+        width: calc(180 * var(--u));
+    }
+
+    .pa .pa-welcome-copy {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "says" "stats" "bar" "play";
+    }
+
+    .pa .pa-bubble {
+        margin-bottom: calc(10 * var(--u));
+        font-size: calc(22 * var(--u));
+    }
+
+    .pa .pa-journey-bar {
+        margin-bottom: calc(14 * var(--u));
+    }
+
+    .pa .pa-welcome .pa-play-button {
+        justify-self: stretch;
+        justify-content: center;
+        margin-bottom: 0;
     }
 }
 
 /* On a phone everything up to the Play button fits on the first screen. */
 @media (max-width: 600px) {
+    body.phonics-page {
+        --pa-gutter: 16px;
+    }
+
     .phonics-page .pa {
-        padding: 0 16px 48px;
+        padding-bottom: 48px;
     }
 
     .pa .breadcrumbs {
         margin-top: 8px;
+        font-size: 12px;
     }
 
     .pa .pa-header {
@@ -1866,7 +2357,9 @@ body.pa-playing {
         padding: 8px 0 12px;
     }
 
-    .pa .pa-header>div {
+    .pa .pa-header>div,
+    .pa .pa-header>div:first-child {
+        flex: 0 0 auto;
         width: 100%;
     }
 
@@ -1878,6 +2371,7 @@ body.pa-playing {
     .pa .pa-intro {
         font-size: 15px;
         line-height: 1.4;
+        text-wrap: balance;
     }
 
     .pa .pa-tools {
@@ -1905,33 +2399,27 @@ body.pa-playing {
         height: 28px;
     }
 
-    .pa .pa-path-tabs {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+    .pa .pa-path-tabs,
+    .pa:lang(de) .pa-path-tabs {
         gap: 8px;
+        min-height: 112px;
         margin-bottom: 13px;
     }
 
     .pa .pa-path-tab {
-        flex-direction: column;
         gap: 4px;
         padding: 8px 4px;
         border-radius: 20px;
-        text-align: center;
     }
 
     .pa .pa-path-icon {
-        width: 40px;
-        height: 40px;
+        width: 46px;
+        height: 46px;
         border-radius: 14px;
     }
 
     .pa .pa-path-letters {
-        font-size: 15px;
-    }
-
-    .pa .pa-path-text {
-        align-items: center;
-        max-width: 100%;
+        font-size: 17px;
     }
 
     .pa .pa-path-text strong {
@@ -1952,36 +2440,49 @@ body.pa-playing {
         white-space: nowrap;
     }
 
-    .pa .pa-path-meta .pa-star-icon {
-        width: 14px;
-        height: 14px;
-        margin-inline-end: 2px;
-    }
-
     .pa .pa-path-hint {
         display: block;
     }
 
     .pa .pa-welcome {
-        grid-template-columns: 1fr;
-        justify-items: stretch;
-        padding: 10px 14px 14px;
+        grid-template-columns: 76px minmax(0, 1fr);
+        gap: 0 14px;
+        padding: 10px 14px 16px;
         border-radius: 26px;
     }
 
+    /* Finn stands beside his bubble, and the rest takes the full width below. */
     .pa .pa-welcome-copy {
-        padding: 0;
+        display: contents;
+    }
+
+    .pa .pa-welcome-finn {
+        width: 76px;
+        margin-bottom: 4px;
     }
 
     .pa .pa-bubble {
+        grid-area: auto;
+        margin-bottom: 4px;
         padding: 8px 14px;
-        margin-bottom: 10px;
         font-size: 16px;
         line-height: 1.35;
     }
 
+    .pa .pa-bubble::before {
+        width: 11px;
+        height: 18px;
+    }
+
+    .pa .pa-welcome-stats,
+    .pa .pa-journey-bar,
+    .pa .pa-welcome .pa-play-button {
+        grid-area: auto;
+        grid-column: 1 / -1;
+    }
+
     .pa .pa-welcome-stats {
-        gap: 2px 16px;
+        gap: 2px 14px;
         font-size: 14px;
     }
 
@@ -1990,7 +2491,13 @@ body.pa-playing {
     }
 
     .pa .pa-journey-bar {
+        height: 12px;
         margin: 6px 0 10px;
+    }
+
+    /* These two languages need a second line on most phones, so the levels always have the first to themselves. */
+    .pa:is(:lang(de), :lang(ar)) .pa-welcome-stats>:first-child {
+        flex-basis: 100%;
     }
 
     .pa .pa-tools .pa-paper-links {
@@ -2002,20 +2509,17 @@ body.pa-playing {
         font-size: 14px;
     }
 
-    .pa .pa-welcome-finn {
-        position: absolute;
-        width: 0;
-        height: 0;
-        opacity: 0;
-    }
-
-    .pa .pa-play-button {
+    .pa .pa-welcome .pa-play-button {
         width: 100%;
         min-height: 56px;
         padding-block: 8px;
         padding-inline: 14px;
-        justify-content: center;
-        line-height: 1.25;
+        font-size: 19px;
+    }
+
+    .pa .pa-play-icon {
+        width: 24px;
+        height: 24px;
     }
 
     .pa .pa-language {
@@ -2030,28 +2534,370 @@ body.pa-playing {
         font-size: 17px;
     }
 
+    .pa h2 {
+        font-size: 24px;
+    }
+
+    .pa .pa-map {
+        padding: 54px 6px 20px;
+        border-radius: 28px;
+    }
+
+    .pa .pa-path-all {
+        stroke-width: 24px;
+    }
+
+    .pa .pa-path-line {
+        stroke-width: 3px;
+        stroke-dasharray: 9px 12px;
+    }
+
+    .pa .pa-path-done {
+        stroke-width: 13px;
+    }
+
+    .pa .is-low {
+        transform: translateY(14px);
+    }
+
+    .pa .has-finn {
+        margin-top: 32px;
+    }
+
     .pa .pa-node button {
-        width: 76px;
-        height: 76px;
+        width: 80px;
+        height: 80px;
+        border-width: 5px;
+    }
+
+    .pa .pa-node {
+        min-height: 172px;
+    }
+
+    .pa .pa-scene {
+        height: 80px;
+        margin-bottom: 40px;
+    }
+
+    .pa .pa-node.is-current button {
+        width: 94px;
+        height: 94px;
+        margin: -7px 0;
+        border-width: 6px;
+    }
+
+    .pa .pa-node.is-current button::before {
+        inset: -13px;
+        border-width: 5px;
+    }
+
+    .pa .pa-node-letters {
+        max-width: 68px;
+        font-size: calc(21px * var(--fit, 1));
+    }
+
+    .pa .pa-node-letters.is-many {
+        font-size: calc(18px * var(--fit, 1));
+    }
+
+    .pa .pa-node.is-current .pa-node-letters {
+        max-width: 72px;
+        font-size: calc(25px * var(--fit, 1));
+    }
+
+    .pa .pa-node.is-current .pa-node-letters.is-many {
+        font-size: calc(21px * var(--fit, 1));
+    }
+
+    .pa .pa-node-number {
+        min-width: 28px;
+        height: 28px;
+        font-size: 14px;
+    }
+
+    .pa .pa-lock {
+        width: 28px;
+        height: 28px;
+        inset-inline-end: -9px;
+        bottom: -7px;
+    }
+
+    .pa .pa-node-play {
+        width: 38px;
+        height: 38px;
+        border-width: 3px;
+    }
+
+    .pa .pa-node-label {
+        margin-top: 10px;
+        padding: 0 clamp(0px, calc((100vw - 320px) / 18), 4px);
+        font-size: clamp(13px, 3.9vw, 14px);
+    }
+
+    .pa .pa-stars {
+        gap: 2px;
+    }
+
+    .pa .pa-stars i {
+        width: 16px;
+        height: 16px;
+    }
+
+    .pa .pa-stars-big i {
+        width: calc(130 * var(--b));
+        height: calc(130 * var(--b));
+    }
+
+    .pa .pa-kind-letters .pa-stars {
+        margin-top: 11px;
+    }
+
+    .pa .pa-node-here {
+        max-width: 100%;
+        padding: 3px 7px;
+        border-radius: 14px;
+        font-size: 13px;
+        line-height: 1.2;
+        text-align: center;
+        white-space: normal;
     }
 
     .pa .pa-node-finn {
-        width: 50px;
-        inset-inline-start: calc(50% + 30px);
+        top: -42px;
+        width: 54px;
+    }
+
+    /* The stones stand closer together, so Finn looks over the middle of his. */
+    .pa .pa-node .pa-node-finn,
+    .pa .pa-node.is-edge .pa-node-finn {
+        inset-inline: calc(50% - 25px) auto;
+    }
+
+    .pa .pa-node.is-edge.is-current .pa-node-number {
+        inset-inline: calc(-8 * var(--u)) auto;
+    }
+
+    .pa .pa-scene .pa-pic {
+        width: 62px;
+        height: 62px;
+    }
+
+    .pa .pa-scene.is-goal .pa-pic {
+        bottom: -10px;
+        width: 104px;
+        height: 104px;
+    }
+
+    .pa .pa-sticker-grid {
+        grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
     }
 
     .pa .pa-play-inner {
-        padding: 10px 12px 16px;
+        padding: 10px 12px 14px;
+    }
+
+    .pa .pa-play-top {
+        gap: 10px;
     }
 
     .pa .pa-guide {
-        min-height: 64px;
-        margin-top: 8px;
+        gap: 20px;
+        min-height: 78px;
     }
 
     .pa .pa-finn {
-        width: 64px;
-        height: 60px;
+        width: 74px;
+        height: 68px;
+    }
+
+    .pa .pa-replay-badge {
+        width: 32px;
+        height: 32px;
+    }
+
+    .pa .pa-replay-badge::before {
+        width: 17px;
+        height: 17px;
+    }
+
+    .pa .pa-guide-text {
+        padding: 9px 14px;
+        font-size: 19px;
+    }
+
+    .pa .pa-foot {
+        gap: 10px;
+    }
+
+    .pa .pa-next {
+        min-width: 150px;
+        padding-inline: 20px;
+        font-size: 21px;
+    }
+
+    .pa .pa-read-aloud,
+    .pa .pa-secondary {
+        min-height: 54px;
+        padding-inline: 15px;
+        font-size: 17px;
+    }
+}
+
+/* A phone held sideways: every row above the game is one line, and Finn stands beside the top bar. */
+@media (max-height: 540px) and (min-aspect-ratio: 5/4) {
+    .pa .breadcrumbs {
+        margin-top: 8px;
+    }
+
+    .pa .pa-header {
+        flex-wrap: nowrap;
+        padding: 4px 0 10px;
+    }
+
+    .pa .pa-header>div:first-child {
+        flex: 1 1 auto;
+    }
+
+    .pa .pa-header h1 {
+        margin: 0;
+        font-size: 22px;
+        white-space: nowrap;
+    }
+
+    .pa .pa-header .pa-intro {
+        display: none;
+    }
+
+    .pa .pa-tools {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .pa .pa-language a {
+        padding-inline: 9px;
+        font-size: 15px;
+    }
+
+    .pa .pa-sound-toggle,
+    .pa .pa-tools .pa-sticker-button {
+        width: auto;
+        padding-inline: 10px;
+        font-size: 15px;
+        white-space: nowrap;
+    }
+
+    .pa .pa-path-tabs,
+    .pa:lang(de) .pa-path-tabs {
+        gap: 10px;
+        min-height: 60px;
+        margin-bottom: 12px;
+    }
+
+    .pa .pa-path-tab {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 5px 10px;
+        border-radius: 20px;
+    }
+
+    .pa .pa-path-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+    }
+
+    .pa .pa-path-letters {
+        font-size: 16px;
+    }
+
+    .pa .pa-path-text {
+        align-items: flex-start;
+    }
+
+    .pa .pa-path-text strong {
+        font-size: 17px;
+    }
+
+    .pa .pa-path-text small {
+        display: none;
+    }
+
+    .pa .pa-path-meta {
+        margin: 0;
+        font-size: 13px;
+        white-space: nowrap;
+    }
+
+    .pa .pa-path-hint {
+        display: block;
+    }
+
+    .pa .pa-welcome {
+        padding: 10px 20px;
+        border-radius: 26px;
+    }
+
+    .pa .pa-welcome-finn {
+        width: 128px;
+    }
+
+    .pa .pa-welcome-copy {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "says says" "play stats" "play bar";
+        column-gap: 20px;
+    }
+
+    .pa .pa-bubble {
+        padding: 7px 16px;
+        margin-bottom: 10px;
+        font-size: 18px;
+    }
+
+    .pa .pa-welcome-stats {
+        font-size: 14px;
+        gap: 0 12px;
+    }
+
+    .pa .pa-welcome-stats b {
+        font-size: 17px;
+    }
+
+    .pa .pa-journey-bar {
+        height: 12px;
+        margin: 5px 0 0;
+    }
+
+    .pa .pa-welcome .pa-play-button {
+        min-height: 60px;
+        padding-inline: 20px 24px;
+        font-size: 20px;
+    }
+
+    .pa .pa-play-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto minmax(150px, 1fr) auto;
+        column-gap: 20px;
+        max-width: 1100px;
+        padding: 6px 14px 8px;
+    }
+
+    .pa .pa-play-top {
+        gap: 10px;
+    }
+
+    .pa .pa-guide {
+        gap: 18px;
+        min-height: 58px;
+        margin: 0;
+    }
+
+    .pa .pa-finn {
+        width: 62px;
+        height: 57px;
     }
 
     .pa .pa-replay-badge {
@@ -2065,19 +2911,95 @@ body.pa-playing {
     }
 
     .pa .pa-guide-text {
-        padding: 10px 14px;
+        padding: 5px 14px;
+        font-size: 17px;
+        line-height: 1.25;
+    }
+
+    .pa .pa-board,
+    .pa .pa-foot {
+        grid-column: 1 / -1;
+    }
+
+    .pa .pa-board {
+        min-height: 0;
+    }
+
+    .pa .pa-stage {
+        padding-block: 4px 8px;
+    }
+
+    .pa .pa-foot {
+        flex-wrap: nowrap;
+        gap: 10px;
+        min-height: 54px;
+    }
+
+    .pa .pa-next {
+        min-height: 48px;
+        min-width: 160px;
+        padding: 6px 22px;
+        font-size: 19px;
+        box-shadow: 0 4px 0 color-mix(in srgb, var(--pa-green) 55%, #000);
+    }
+
+    .pa .pa-read-aloud,
+    .pa .pa-secondary {
+        min-height: 48px;
+        padding: 4px 18px;
+        font-size: 17px;
+        white-space: nowrap;
+    }
+
+    /* Finn's bubble already shows the question. */
+    .pa .pa-prompt:has(>.pa-question) {
+        display: none;
     }
 }
 
-@media (max-height: 700px) {
-    .pa .pa-guide {
-        min-height: 60px;
-        margin: 6px 0 2px;
+/* Short sideways phones: the butterfly and the number stand for the sticker book, and the buttons may take a row of their own. */
+@media (max-height: 540px) and (min-aspect-ratio: 5/4) and (max-width: 800px) {
+    .pa .pa-header {
+        flex-wrap: wrap;
+        gap: 6px 10px;
     }
 
-    .pa .pa-finn {
-        width: 60px;
-        height: 56px;
+    .pa .pa-tools {
+        gap: 6px;
+    }
+
+    /* The button to play comes first, the numbers below it. */
+    .pa .pa-welcome {
+        align-items: flex-start;
+    }
+
+    .pa .pa-welcome-finn {
+        width: 112px;
+    }
+
+    .pa .pa-welcome-copy {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "says" "play" "stats" "bar";
+    }
+
+    .pa .pa-welcome .pa-play-button {
+        justify-self: start;
+        min-height: 54px;
+        margin-bottom: 12px;
+    }
+
+    .pa .pa-bubble {
+        margin-bottom: 8px;
+        font-size: 16px;
+    }
+
+    .pa .pa-tools .pa-sticker-button>span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }
 

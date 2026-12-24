@@ -315,7 +315,7 @@
                 tint: "read",
                 text: `read ×${reads}`
             });
-            const callNote = [memo ? `${reads} read from the notebook` : "", rootValue !== null ? `ways(${n}) = ${rootValue}` : ""].filter(Boolean).join(" · ");
+            const callNote = [memo ? `${reads} read from the notebook` : "", rootValue !== null ? `ways(${n}) = ${rootValue}` : ""].filter(Boolean).join(", ");
             const panel = [{
                     label: "CALLS",
                     big: String(calls),

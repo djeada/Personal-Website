@@ -9,6 +9,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // The German and Arabic pages sit one folder deeper than the pictures and clips.
     const BASE = app.dataset.base || "";
     const stage = $("stage");
+    const foot = $("play-foot");
     const play = $("play");
     const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
         "&": "&amp;",
@@ -42,7 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const allWords = () => Object.keys(L().pictures);
     const allLetters = () => Object.keys(L().sounds);
     const pictureOf = (word) => L().pictures[word] ?? L().pictures[allWords().find((key) => wordKey(key) === wordKey(word))];
-    const imageHtml = (pic, cls = "") => `<img class="pa-pic ${cls}" src="${BASE}pics/${pic}.webp" alt="" draggable="false" width="240" height="240" />`;
+    const imageHtml = (pic, cls = "") => `<img class="pa-pic ${cls}" src="${BASE}pics/${pic}.webp" alt="" draggable="false" width="512" height="512" />`;
     const levelItems = (level) => (level.items ? level.items.split(" ") : []);
 
     function tilesFor(word) {
@@ -521,13 +522,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function levelIcon(level, index, path = state.path) {
-        if (level.kind === "letters") return `<span class="pa-node-letters">${escape(levelName(level, index, path))}</span>`;
-        if (level.kind === "small") return '<span class="pa-node-letters">Aa</span>';
+        if (level.kind === "letters") return `<span class="pa-node-letters ${levelItems(level).length > 3 ? "is-many" : ""} ${levelItems(level).filter((item) => item.length > 1).length > 2 ? "is-wide" : ""}">${levelName(level, index, path).split(" ").map((item) => `<span>${escape(item)}</span>`).join(" ")}</span>`;
+        // Arabic has no capitals; these levels are about the shape a letter takes inside a word.
+        if (level.kind === "small") return `<span class="pa-node-letters">${L().caseless ? "\u0640\u0628\u0640" : "Aa"}</span>`;
         if (level.kind === "words") return imageHtml(pictureOf(levelItems(level)[0]));
         if (level.kind === "sentences") return imageHtml(pictureOf(L().sentences[Number(levelItems(level)[0])].answer));
         if (level.kind === "story") return imageHtml(L().stories[level.story].cover);
         return imageHtml("trophy");
     }
+    const finnHtml = `<img class="pa-node-finn" src="${BASE}assets/finn.webp" alt="" width="64" height="58" />`;
     const starsHtml = (n, cls = "") => `<span class="pa-stars ${cls}" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= n ? "is-on" : ""}"></i>`).join("")}</span>`;
     const stickerOf = (path, index) => {
         const offset = PATHS.slice(0, PATHS.indexOf(path)).reduce((sum, item) => sum + levels(item).length, 0);
@@ -575,9 +578,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const status = stars !== undefined ? "is-done" : index === current && open ? "is-current" : open ? "is-open" : "is-locked";
             const label = `${t("levelName", { n: index + 1, name: levelName(level, index) })}. ${!open ? t("locked") : stars !== undefined ? t("stars", { n: stars }) : t("notPlayed")}`;
             return `<li class="pa-node ${status} pa-kind-${level.kind}">
-                <button type="button" data-level="${index}" ${open ? "" : "disabled"} aria-label="${escape(label)}">${open ? levelIcon(level, index) : imageHtml("lock", "pa-lock")}<span class="pa-node-number" aria-hidden="true">${index + 1}</span></button>
-                ${index === current && open ? '<img class="pa-node-finn" src="' + BASE + 'assets/finn.webp" alt="" width="64" height="58" />' : ""}
-                <span class="pa-node-label" aria-hidden="true">${escape(levelName(level, index))}</span>${starsHtml(stars || 0)}</li>`;
+                ${status === "is-current" ? finnHtml : ""}
+                <button type="button" data-level="${index}" ${open ? "" : "disabled"} ${status === "is-current" ? 'aria-current="step"' : ""} aria-label="${escape(label)}">${levelIcon(level, index)}<span class="pa-node-number" aria-hidden="true">${index + 1}</span>${open ? "" : '<span class="pa-lock" aria-hidden="true"></span>'}${status === "is-current" ? '<span class="pa-node-play" aria-hidden="true"></span>' : ""}</button>
+                <span class="pa-node-label" aria-hidden="true">${escape(levelName(level, index))}</span>${status === "is-current" ? `<span class="pa-node-here" aria-hidden="true">${escape(t("youAreHere"))}</span>` : ""}${starsHtml(stars || 0)}</li>`;
         }).join("")}</ol>`;
         $("level-map").querySelectorAll("[data-level]").forEach((button) => {
             button.onclick = () => startLevel(Number(button.dataset.level));
@@ -606,49 +609,73 @@ document.addEventListener("DOMContentLoaded", () => {
             node.textContent = PATHS.reduce((sum, path) => sum + finished(path), 0);
         });
     }
-    // Connects the level stones with a soft path drawn behind them.
+    // Draws the road behind the stones, on to the castle at its end, and in yellow as far as the child has come.
     function drawPath() {
         const map = $("level-map");
         const svg = map.querySelector(".pa-map-path");
         if (!svg) return;
         const box = map.getBoundingClientRect();
-        const points = [...map.querySelectorAll(".pa-node button")].map((button) => {
-            const rect = button.getBoundingClientRect();
+        const stones = [...map.querySelectorAll(".pa-node button, .pa-scene.is-goal")];
+        const points = stones.map((stone) => {
+            const rect = stone.getBoundingClientRect();
             return [rect.left - box.left + rect.width / 2, rect.top - box.top + rect.height / 2];
         });
         if (points.length < 2) return;
-        const curve = (list) => list.map(([x, y], i) => {
+        const columns = Number(map.style.getPropertyValue("--columns"));
+        const cell = map.querySelector(".pa-nodes").clientWidth / columns;
+        const road = (list) => list.map(([x, y], i) => {
             if (i === 0) return `M${x},${y}`;
             const [px, py] = list[i - 1];
-            const mid = (py + y) / 2;
-            return `C${px},${mid} ${x},${mid} ${x},${y}`;
+            // Along a row the road runs level; to the next row it swings around the words below the stone.
+            if (i % columns) return `C${(px + x) / 2},${py} ${(px + x) / 2},${y} ${x},${y}`;
+            const room = Math.min(px, x, box.width - px, box.width - x) - stones[0].offsetWidth * 0.19;
+            const swing = (x > box.width / 2 ? 1 : -1) * Math.min(cell * 0.62, room / 0.75);
+            return `C${px + swing},${py} ${x + swing},${y} ${x},${y}`;
         }).join(" ");
-        const doneCount = levels().findIndex((_, i) => done()[i] === undefined);
-        const reached = points.slice(0, (doneCount === -1 ? points.length : doneCount) + 1);
+        const next = levels().findIndex((_, i) => done()[i] === undefined);
+        const reached = next === -1 ? points : points.slice(0, next + 1);
         svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
-        svg.innerHTML = `<path class="pa-path-all" d="${curve(points)}"/>${reached.length > 1 ? `<path class="pa-path-done" d="${curve(reached)}"/>` : ""}`;
+        svg.innerHTML = `<path class="pa-path-all" d="${road(points)}"/><path class="pa-path-line" d="${road(points)}"/>${reached.length > 1 ? `<path class="pa-path-done" d="${road(reached)}"/>` : ""}`;
     }
-    // Lays the stones out as a snake: left to right, then back, so the path winds across the page.
+    const SCENERY = ["castle", "tree", "tulip", "mushroom", "sunflower", "tree"];
+    // Lays the stones out as a snake: there, then back, so the path winds across the page to the castle.
     function layoutMap() {
         const map = $("level-map");
         const nodes = [...map.querySelectorAll(".pa-node")];
-        const columns = Math.max(1, Math.min(6, Math.floor(map.clientWidth / 150)));
+        if (!nodes.length || !map.clientWidth) return;
+        const stone = map.querySelector(".pa-node:not(.is-current) button").offsetWidth;
+        const columns = Math.max(3, Math.min(6, Math.floor(map.clientWidth / (stone * 1.45))));
         map.style.setProperty("--columns", columns);
-        nodes.forEach((node, i) => {
+        map.querySelectorAll(".pa-scene").forEach((node) => node.remove());
+        const free = columns - (nodes.length % columns);
+        const scene = SCENERY.slice(0, free).map((pic, i) => {
+            const node = document.createElement("li");
+            node.className = `pa-scene ${i ? "" : "is-goal"}`;
+            node.setAttribute("aria-hidden", "true");
+            // Once every level is done, Finn has reached the castle.
+            node.innerHTML = `${imageHtml(pic)}${!i && finished(state.path) === nodes.length ? finnHtml : ""}`;
+            map.querySelector(".pa-nodes").append(node);
+            return node;
+        });
+        const finnRow = Math.floor(nodes.findIndex((node) => node.classList.contains("is-current")) / columns);
+        [...nodes, ...scene].forEach((node, i) => {
             const row = Math.floor(i / columns);
             const column = row % 2 ? columns - 1 - (i % columns) : i % columns;
             node.style.gridRow = String(row + 1);
             node.style.gridColumn = String(column + 1);
-            node.classList.toggle("is-low", columns > 1 && column % 2 === 1);
+            node.classList.toggle("is-low", column % 2 === 1);
+            node.classList.toggle("is-edge", column === columns - 1);
+            node.classList.toggle("has-finn", row > 0 && row === finnRow);
         });
         drawPath();
     }
-    let mapWidth = 0;
+    // The stones follow the height of the window too, so the road is drawn again when either side changes.
+    let mapSize = "";
     if (window.ResizeObserver) new ResizeObserver(() => {
-        if ($("level-map").clientWidth !== mapWidth) {
-            mapWidth = $("level-map").clientWidth;
-            layoutMap();
-        }
+        const size = `${$("level-map").clientWidth}x${$("level-map").clientHeight}`;
+        if (size === mapSize) return;
+        mapSize = size;
+        layoutMap();
     }).observe($("level-map"));
 
     function renderMastery() {
@@ -894,6 +921,70 @@ document.addEventListener("DOMContentLoaded", () => {
     /* ---------- Playing a round ---------- */
     let round = null;
 
+    /*
+     * The size of the board. Every piece on it is measured in --b, so this looks for the largest --b at which the
+     * whole task still fits, in each arrangement style.css offers, and keeps the one with the largest answers.
+     * Room that is left over goes to the picture or letter of the question, up to the factor given here.
+     */
+    const SHAPES = {
+        stack: 1.2,
+        tall: 1.8,
+        split: 1.1
+    };
+    const PIECES = ".pa-card, .pa-big-letter, .pa-letter-option, .pa-hunt-cell, .pa-word-option, .pa-slot, .pa-tile, .pa-read-tile, .pa-sentence, .pa-word, .pa-question, .pa-joined, .pa-stars-big, .pa-sticker, .pa-reward p, .pa-reward h2";
+
+    function boardFits(pieces, box) {
+        return pieces.every((piece) => {
+            const rect = piece.getBoundingClientRect();
+            return rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5;
+        });
+    }
+
+    function fitBoard() {
+        if (play.hidden || !stage.firstElementChild) return;
+        const style = getComputedStyle(stage);
+        const outer = stage.getBoundingClientRect();
+        const box = {
+            left: outer.left + parseFloat(style.paddingLeft),
+            right: outer.right - parseFloat(style.paddingRight),
+            top: outer.top + parseFloat(style.paddingTop),
+            bottom: outer.bottom - parseFloat(style.paddingBottom)
+        };
+        const pieces = [...stage.querySelectorAll(PIECES)].filter((piece) => piece.offsetWidth);
+        const area = (node) => node.offsetWidth * node.offsetHeight * (node.closest(".pa-prompt") ? 0.3 : 1);
+        let best = null;
+        const largest = (name, unit, low, high) => {
+            while (high - low > 0.01) {
+                const size = (low + high) / 2;
+                stage.style.setProperty(name, `${size}${unit}`);
+                if (boardFits(pieces, box)) low = size;
+                else high = size;
+            }
+            stage.style.setProperty(name, `${low}${unit}`);
+            return low;
+        };
+        for (const [shape, most] of Object.entries(SHAPES)) {
+            stage.dataset.shape = shape;
+            stage.style.setProperty("--grow", "1");
+            const size = largest("--b", "px", 0.25, 6);
+            const grow = largest("--grow", "", 1, most);
+            const score = pieces.reduce((sum, piece) => sum + area(piece), 0);
+            // Clearly larger answers are worth another arrangement; a little more is not, so like tasks look alike.
+            if (!best || score > best.score * 1.15) best = {
+                shape,
+                size,
+                grow,
+                score
+            };
+        }
+        stage.dataset.shape = best.shape;
+        stage.style.setProperty("--b", `${best.size}px`);
+        stage.style.setProperty("--grow", best.grow);
+    }
+    if (window.ResizeObserver) new ResizeObserver(fitBoard).observe(stage);
+    // Letters may arrive in another font than the one they were measured in.
+    document.fonts?.addEventListener?.("loadingdone", fitBoard);
+
     function setGuide(text) {
         $("play-title").textContent = text;
     }
@@ -1044,9 +1135,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (round.step >= round.tasks.length) return finishRound();
         const task = round.tasks[round.step];
         stage.className = `pa-stage pa-task-${task.type}`;
+        foot.innerHTML = "";
         renderers[task.type](task, lead);
+        fitBoard();
         const next = round.tasks[round.step + 1];
-        if (next) preload(clipsFor(next));
+        if (next) {
+            preload(clipsFor(next));
+            picturesFor(next).forEach((pic) => {
+                new Image().src = `${BASE}pics/${pic}.webp`;
+            });
+        }
     }
 
     function clipsFor(task) {
@@ -1055,6 +1153,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (task.type === "question") return [`q:${task.story}:${task.question}`];
         if (task.index !== undefined) return [`sn:${task.index}`, `cz:${task.index}`];
         return [task.word && `w:${wordKey(task.word)}`, ...(task.tiles || []).map((tile) => `ph:${tile.toLowerCase()}`)];
+    }
+    // The pictures of the next task load ahead, so no card appears empty.
+    function picturesFor(task) {
+        if (task.type === "story") return L().stories[task.story].pages[task.page].pics;
+        const words = [task.word, task.answer, task.type === "meet" && L().sounds[task.grapheme][0], ...(task.options || [])];
+        return [...new Set(words.filter(Boolean).map(pictureOf).filter(Boolean))];
     }
     const questionLine = (task) => task.type === "pickLetter" ? {
         start: "line:startQ",
@@ -1097,7 +1201,7 @@ document.addEventListener("DOMContentLoaded", () => {
             round.step += 1;
             showTask();
         };
-        stage.insertAdjacentHTML("beforeend", `<div class="pa-actions pa-task-done"><button type="button" class="pa-next" id="task-next">${t("continue")}</button></div>`);
+        foot.insertAdjacentHTML("beforeend", `<button type="button" class="pa-next" id="task-next">${t("continue")}</button>`);
         $("task-next").onclick = advance;
         $("task-next").focus({
             preventScroll: true
@@ -1145,7 +1249,8 @@ document.addEventListener("DOMContentLoaded", () => {
         layer.innerHTML = Array.from({
             length: 14
         }, (_, i) => `<i style="--a:${(i / 14) * 360}deg;--d:${60 + Math.random() * 50}px"></i>`).join("");
-        document.body.append(layer);
+        // Inside the round, because in full screen the rest of the page is not shown.
+        play.append(layer);
         setTimeout(() => layer.remove(), 900);
     }
 
@@ -1154,12 +1259,12 @@ document.addEventListener("DOMContentLoaded", () => {
         void node.offsetWidth;
         node.classList.add("pa-pulse");
     }
-    const pictureButton = (word) => `<div class="pa-prompt-picture"><button type="button" class="pa-card pa-card-large" id="prompt-picture" aria-label="${escape(t("hearPicture", { word: shown(word) }))}">${imageHtml(pictureOf(word))}<span class="pa-card-badge" aria-hidden="true"></span></button></div>`;
+    const pictureButton = (word) => `<div class="pa-prompt"><button type="button" class="pa-card pa-card-large" id="prompt-picture" aria-label="${escape(t("hearPicture", { word: shown(word) }))}">${imageHtml(pictureOf(word))}<span class="pa-card-badge" aria-hidden="true"></span></button></div>`;
     // The prompt card shows the letter, or, when it must be found by ear, a speaker that says its name.
     const listenCard = (grapheme) => (state.sound ?
-        `<div class="pa-prompt-sound"><button type="button" class="pa-big-letter pa-big-letter-small pa-listen-card" id="prompt-sound" aria-label="${escape(t("listen"))}"><span aria-hidden="true"></span></button></div>` :
+        `<div class="pa-prompt"><button type="button" class="pa-big-letter pa-big-letter-small pa-listen-card" id="prompt-sound" aria-label="${escape(t("listen"))}"><span aria-hidden="true"></span></button></div>` :
         bigLetter(grapheme));
-    const bigLetter = (grapheme, small = true) => `<div class="pa-prompt-sound"><button type="button" class="pa-big-letter ${small ? "pa-big-letter-small" : ""}" id="prompt-sound" aria-label="${escape(t("listen"))}: ${escape(grapheme)}">${escape(grapheme)}</button></div>`;
+    const bigLetter = (grapheme, small = true) => `<div class="pa-prompt"><button type="button" class="pa-big-letter ${small ? "pa-big-letter-small" : ""}" id="prompt-sound" aria-label="${escape(t("listen"))}: ${escape(grapheme)}">${escape(grapheme)}</button></div>`;
     // Marks where the letter sits in the example word.
     function highlight(word, grapheme) {
         const tiles = tilesFor(word);
@@ -1223,6 +1328,8 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
+    const answers = (markup) => `<div class="pa-answers">${markup}</div>`;
+
     /* Letters path */
     // A new letter is shown and named, then hidden behind a speaker so the child finds it by hearing its name.
     renderers.meet = (task, lead) => {
@@ -1238,10 +1345,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 return [`ph:${task.grapheme}`];
             }
         });
-        stage.innerHTML = `<div class="pa-meet">
+        stage.innerHTML = `<div class="pa-prompt">
             <button type="button" class="pa-big-letter" id="meet-letter" aria-label="${escape(t("listen"))}: ${escape(letterShown(task.grapheme))}">${escape(letterShown(task.grapheme, true))}</button>
             <button type="button" class="pa-card pa-card-large" id="meet-picture" aria-label="${escape(t("hearPicture", { word: shown(example) }))}">${imageHtml(pictureOf(example))}</button>
-        </div>${options.markup}`;
+        </div>${answers(options.markup)}`;
         const letter = $("meet-letter");
         const showLetter = () => {
             letter.classList.remove("pa-listen-card");
@@ -1293,7 +1400,7 @@ document.addEventListener("DOMContentLoaded", () => {
             label: shape,
             right: () => [`ph:${task.grapheme}`]
         });
-        stage.innerHTML = `${bigLetter(task.grapheme.toUpperCase(), false)}${options.markup}`;
+        stage.innerHTML = `${bigLetter(task.grapheme.toUpperCase(), false)}${answers(options.markup)}`;
         round.replay = () => say(["line:smallQ", `ph:${task.grapheme}`]);
         $("prompt-sound").onclick = () => {
             pulse($("prompt-sound"));
@@ -1310,7 +1417,7 @@ document.addEventListener("DOMContentLoaded", () => {
             label: (option) => cased(option),
             right: () => [`ph:${task.grapheme}`, `w:${wordKey(task.word)}`]
         });
-        stage.innerHTML = `${pictureButton(task.word)}${options.markup}`;
+        stage.innerHTML = `${pictureButton(task.word)}${answers(options.markup)}`;
         round.replay = () => say([`w:${wordKey(task.word)}`, questionLine(task)]);
         $("prompt-picture").onclick = () => say(`w:${wordKey(task.word)}`);
         options.wire();
@@ -1326,7 +1433,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return [`w:${wordKey(task.word)}`];
             }
         });
-        stage.innerHTML = `${bigLetter(letterShown(task.grapheme))}${options.markup}`;
+        stage.innerHTML = `${bigLetter(letterShown(task.grapheme))}${answers(options.markup)}`;
         round.replay = () => say([questionLine(task), `ph:${task.grapheme}`]);
         $("prompt-sound").onclick = () => {
             pulse($("prompt-sound"));
@@ -1338,7 +1445,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderers.hunt = (task, lead) => {
         setGuide(L().lines.huntQ);
         stage.innerHTML = `${listenCard(letterShown(task.grapheme))}
-            <div class="pa-hunt">${task.cells.map((cell, i) => `<button type="button" class="pa-hunt-cell ${cell.length > 2 ? "pa-long" : ""}" data-cell="${i}" data-answer="${cell === task.grapheme}" aria-label="${escape(t("letterChoice", { letter: cased(cell) }))}">${escape(cased(cell))}</button>`).join("")}</div>`;
+            <div class="pa-answers"><div class="pa-hunt">${task.cells.map((cell, i) => `<button type="button" class="pa-hunt-cell ${cell.length > 2 ? "pa-long" : ""}" data-cell="${i}" data-answer="${cell === task.grapheme}" aria-label="${escape(t("letterChoice", { letter: cased(cell) }))}">${escape(cased(cell))}</button>`).join("")}</div></div>`;
         round.replay = () => say(["line:huntQ", `ph:${task.grapheme}`]);
         $("prompt-sound").onclick = () => {
             pulse($("prompt-sound"));
@@ -1375,10 +1482,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const textOf = (id) => pieces.find((piece) => piece.id === id).text;
         // Compare what the child sees: in capitals mode "M" and "m" are the same tile.
         const same = (a, b) => cased(a) === cased(b);
-        stage.insertAdjacentHTML("beforeend", `<div class="pa-slots ${typing ? "" : "pa-slots-words"}" id="slots" data-target="${escape(target.map((text) => cased(text)).join("|"))}"></div>
-            <div class="pa-bank ${typing ? "" : "pa-bank-words"}" id="bank">${pieces.map((piece) => `<button type="button" class="pa-tile" data-tile="${piece.id}" aria-label="${escape(t("tile", { letter: cased(piece.text) }))}">${escape(cased(piece.text))}</button>`).join("")}</div>`);
+        const widest = pieces.map((piece) => cased(piece.text)).reduce((a, b) => (b.length > a.length ? b : a));
+        stage.insertAdjacentHTML("beforeend", answers(`<div class="pa-slots ${typing ? "" : "pa-slots-words"}" id="slots" data-target="${escape(target.map((text) => cased(text)).join("|"))}"></div>
+            <div class="pa-bank ${typing ? "" : "pa-bank-words"}" id="bank">${pieces.map((piece) => `<button type="button" class="pa-tile" data-tile="${piece.id}" aria-label="${escape(t("tile", { letter: cased(piece.text) }))}">${escape(cased(piece.text))}</button>`).join("")}</div>`));
         const sync = () => {
-            $("slots").innerHTML = slots.map((id, i) => `<button type="button" class="pa-slot ${id === null ? "" : "is-filled"}" data-slot="${i}" ${id === null ? "disabled" : ""} aria-label="${escape(id === null ? t("emptySlot", { n: i + 1 }) : t("slot", { n: i + 1, letter: cased(textOf(id)) }))}">${id === null ? "" : escape(cased(textOf(id)))}</button>`).join("");
+            $("slots").innerHTML = slots.map((id, i) => `<button type="button" class="pa-slot ${id === null ? "" : "is-filled"}" data-slot="${i}" data-widest="${escape(widest)}" ${id === null ? "disabled" : ""} aria-label="${escape(id === null ? t("emptySlot", { n: i + 1 }) : t("slot", { n: i + 1, letter: cased(textOf(id)) }))}">${id === null ? "" : escape(cased(textOf(id)))}</button>`).join("");
             $("slots").querySelectorAll("[data-slot]").forEach((button) => {
                 button.onclick = () => {
                     if (!isCurrent() || round.busy) return;
@@ -1408,7 +1516,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (built.every((text, i) => same(text, target[i]))) {
                 $("slots").querySelectorAll(".pa-slot").forEach((slot) => slot.classList.add("is-right"));
                 // In a joined script the separate letters become one word once it is built.
-                if (typing && L().connected) $("slots").insertAdjacentHTML("afterend", `<p class="pa-joined-word">${escape(target.join(""))}</p>`);
+                if (typing && L().connected) $("bank").insertAdjacentHTML("beforeend", `<p class="pa-joined-word">${escape(target.join(""))}</p>`);
                 success(task, $("slots"), finish);
             } else {
                 $("slots").querySelectorAll(".pa-slot").forEach((slot, i) => slot.classList.toggle("is-wrong", !same(built[i], target[i])));
@@ -1476,9 +1584,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 return [`ph:${task.grapheme}`, `w:${wordKey(task.word)}`];
             }
         });
-        stage.innerHTML = `${pictureButton(task.word)}<div class="pa-read-word">${task.tiles.map((tile, i) => i === task.gap
+        stage.innerHTML = `${pictureButton(task.word)}<div class="pa-answers"><div class="pa-read-word">${task.tiles.map((tile, i) => i === task.gap
             ? `<span class="pa-read-tile pa-gap" id="missing-slot" aria-label="${escape(t("emptySlot", { n: i + 1 }))}"></span>`
-            : `<span class="pa-read-tile">${escape(cased(tile))}</span>`).join("")}</div>${options.markup}`;
+            : `<span class="pa-read-tile">${escape(cased(tile))}</span>`).join("")}</div>${options.markup}</div>`;
         round.replay = () => say(["line:missingQ", `w:${wordKey(task.word)}`]);
         $("prompt-picture").onclick = () => say(`w:${wordKey(task.word)}`);
         options.wire();
@@ -1495,7 +1603,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const word = L().connected ?
             `<span class="pa-read-tile pa-joined">${escape(task.word)}</span>` :
             task.tiles.map((tile) => `<button type="button" class="pa-read-tile" data-sound="${escape(tile.toLowerCase())}" aria-label="${escape(t("listen"))}: ${escape(cased(tile))}">${escape(cased(tile))}</button>`).join("");
-        stage.innerHTML = `<div class="pa-read-word">${word}</div>${options.markup}`;
+        stage.innerHTML = `<div class="pa-prompt"><div class="pa-read-word">${word}</div></div>${answers(options.markup)}`;
         round.replay = () => say("line:read");
         stage.querySelectorAll("[data-sound]").forEach((button) => {
             button.onclick = () => {
@@ -1514,7 +1622,7 @@ document.addEventListener("DOMContentLoaded", () => {
             label: (option) => cased(shown(option)),
             right: () => [`w:${wordKey(task.word)}`]
         });
-        stage.innerHTML = `${pictureButton(task.word)}${options.markup}`;
+        stage.innerHTML = `${pictureButton(task.word)}${answers(options.markup)}`;
         round.replay = () => say(["line:matchQ", `w:${wordKey(task.word)}`]);
         $("prompt-picture").onclick = () => say(`w:${wordKey(task.word)}`);
         options.wire();
@@ -1552,7 +1660,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return finishedReading;
         };
     }
-    const readButton = () => `<div class="pa-story-tools"><button type="button" class="pa-read-aloud" id="read-aloud"><span aria-hidden="true"></span>${t("readToMe")}</button></div>`;
+    const readButton = () => `<button type="button" class="pa-read-aloud" id="read-aloud"><span aria-hidden="true"></span>${t("readToMe")}</button>`;
     renderers.sentencePic = (task, lead) => {
         setGuide(L().lines.sentencePicQ);
         const options = choices(task, {
@@ -1560,7 +1668,8 @@ document.addEventListener("DOMContentLoaded", () => {
             kind: "picture",
             right: () => [`sn:${task.index}`]
         });
-        stage.innerHTML = `${sentenceHtml(task.tokens)}${readButton()}${options.markup}`;
+        stage.innerHTML = `<div class="pa-prompt">${sentenceHtml(task.tokens)}</div>${answers(options.markup)}`;
+        foot.innerHTML = readButton();
         $("read-aloud").onclick = wireWords(`sn:${task.index}`);
         round.replay = () => say("line:sentencePicQ");
         options.wire();
@@ -1578,7 +1687,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return [`sn:${task.index}`];
             }
         });
-        stage.innerHTML = `<div class="pa-story-pictures"><span class="pa-card pa-card-static">${imageHtml(pictureOf(task.answer))}</span></div>${sentenceHtml(task.tokens, { gapAt: task.answerAt })}${options.markup}`;
+        stage.innerHTML = `<div class="pa-prompt"><span class="pa-card pa-card-static">${imageHtml(pictureOf(task.answer))}</span></div>${answers(sentenceHtml(task.tokens, { gapAt: task.answerAt }) + options.markup)}`;
         wireWords(`cz:${task.index}`);
         round.replay = () => say(["line:clozeQ", `cz:${task.index}`]);
         options.wire();
@@ -1586,7 +1695,8 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     renderers.order = (task, lead) => {
         setGuide(L().lines.orderQ);
-        stage.innerHTML = readButton();
+        stage.innerHTML = "";
+        foot.innerHTML = readButton();
         round.replay = () => say(["line:orderQ", `sn:${task.index}`]);
         $("read-aloud").onclick = () => say(`sn:${task.index}`);
         slotPuzzle(task, {
@@ -1606,7 +1716,7 @@ document.addEventListener("DOMContentLoaded", () => {
             kind: "picture",
             right: () => [`w:${wordKey(task.answer)}`]
         });
-        stage.innerHTML = `<p class="pa-question">${escape(cased(text))}</p>${options.markup}`;
+        stage.innerHTML = `<div class="pa-prompt"><p class="pa-question">${escape(cased(text))}</p></div>${answers(options.markup)}`;
         round.replay = () => say(id);
         options.wire();
         say([lead, task.question === 0 ? "line:questions" : null, id]);
@@ -1619,9 +1729,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const id = `st:${task.story}:${task.page}`;
         const lastPage = task.page === story.pages.length - 1;
         setGuide(`${story.title} · ${task.page + 1}/${story.pages.length}`);
-        stage.innerHTML = `<div class="pa-story-pictures">${page.pics.map((pic) => `<span class="pa-card pa-card-static">${imageHtml(pic)}</span>`).join("")}</div>
-            ${sentenceHtml(page.text.split(/\s+/))}${readButton()}
-            <div class="pa-actions"><button type="button" class="pa-next" id="story-next">${t(lastPage ? "storyQuestions" : "nextPage")}</button></div>`;
+        stage.innerHTML = `<div class="pa-prompt"><div class="pa-story-pictures">${page.pics.map((pic) => `<span class="pa-card pa-card-static">${imageHtml(pic)}</span>`).join("")}</div></div>${answers(sentenceHtml(page.text.split(/\s+/)))}`;
+        foot.innerHTML = `${readButton()}<button type="button" class="pa-next" id="story-next">${t(lastPage ? "storyQuestions" : "nextPage")}</button>`;
         const readAloud = wireWords(id);
         round.replay = readAloud;
         $("read-aloud").onclick = readAloud;
@@ -1652,16 +1761,15 @@ document.addEventListener("DOMContentLoaded", () => {
         updateProgress();
         setGuide(t("levelDone"));
         stage.className = "pa-stage pa-task-reward";
-        stage.innerHTML = `<div class="pa-reward">
+        stage.innerHTML = `<div class="pa-answers pa-reward">
             <h2>${all && first ? t("allDone") : t("levelDone")}</h2>
-            ${starsHtml(stars, "pa-stars-big")}
-            ${first ? `<div class="pa-reward-sticker"><span class="pa-sticker is-won is-new">${imageHtml(stickerOf(path, index))}</span><p>${t("newSticker")}</p></div>` : ""}
-            <div class="pa-actions">
-                ${index < levels(path).length - 1 ? `<button type="button" class="pa-next" id="reward-next">${t("nextLevel")}</button>` : ""}
-                <button type="button" class="pa-secondary" id="reward-again">${t("playAgainLevel")}</button>
-                ${first ? `<button type="button" class="pa-secondary" id="reward-stickers">${t("stickerTitle")}</button>` : ""}
-                <button type="button" class="pa-secondary" id="reward-map">${t("backToMap")}</button>
-            </div></div>`;
+            ${starsHtml(stars, "pa-stars-big")}</div>
+            ${first ? `<div class="pa-answers pa-reward pa-reward-sticker"><span class="pa-sticker is-won is-new">${imageHtml(stickerOf(path, index))}</span><p>${t("newSticker")}</p></div>` : ""}`;
+        foot.innerHTML = `${index < levels(path).length - 1 ? `<button type="button" class="pa-next" id="reward-next">${t("nextLevel")}</button>` : ""}
+            <button type="button" class="pa-secondary" id="reward-again">${t("playAgainLevel")}</button>
+            ${first ? `<button type="button" class="pa-secondary" id="reward-stickers">${t("stickerTitle")}</button>` : ""}
+            <button type="button" class="pa-secondary" id="reward-map">${t("backToMap")}</button>`;
+        fitBoard();
         stopAudio();
         tone("fanfare");
         if (!reducedMotion()) stage.querySelectorAll(".pa-stars-big i.is-on").forEach((star, i) => {

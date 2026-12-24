@@ -1,13 +1,19 @@
-"""Download the Phonics Adventure picture set (Fluent Emoji 3D, MIT) as WebP.
+"""Download the Phonics Adventure picture set (Fluent Emoji, MIT) as WebP.
 
 Every picture in the game comes from this one illustration family so that the
-cards look the same size and style. Run from the repository root:
-    python3 scripts/phonics/fetch_pictures.py
+cards look the same size and style. The bitmaps of the family are only 256
+pixels wide, too few for a card on a large screen, so the pictures are drawn
+from its colour vector files, which Chromium (from the repository's own
+Playwright) renders. Run from the repository root:
+    python3 scripts/phonics/fetch_pictures.py          only pictures not there yet
+    python3 scripts/phonics/fetch_pictures.py --all    every picture again
 """
 
 import io
 import json
+import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -19,6 +25,25 @@ TREE = (
     "https://api.github.com/repos/microsoft/fluentui-emoji/git/trees/main?recursive=1"
 )
 RAW = "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/"
+SIZE = 512
+
+# Draws every SVG of a folder as a PNG with a clear background.
+RENDER = """
+const fs = require("fs");
+const { chromium } = require("@playwright/test");
+(async () => {
+    const folder = process.argv[1];
+    const browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 768, height: 768 } });
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith(".svg"))) {
+        const data = fs.readFileSync(`${folder}/${file}`).toString("base64");
+        await page.setContent(`<body style="margin:0"><img style="display:block;width:704px;height:704px;margin:32px" src="data:image/svg+xml;base64,${data}">`);
+        await page.evaluate(() => document.querySelector("img").decode());
+        await page.screenshot({ path: `${folder}/${file.replace(".svg", ".png")}`, omitBackground: true });
+    }
+    await browser.close();
+})();
+"""
 
 PICTURES = {
     "sun": "Sun",
@@ -194,40 +219,48 @@ PICTURES = {
 }
 
 
+def save_picture(drawing, target):
+    """Centre the drawing on a square with the same small margin for every picture."""
+    image = Image.open(io.BytesIO(drawing)).convert("RGBA")
+    visible = image.getchannel("A").point(lambda alpha: 255 if alpha > 8 else 0)
+    image = image.crop(visible.getbbox())
+    side = int(max(image.size) * 1.08)
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.paste(image, ((side - image.width) // 2, (side - image.height) // 2))
+    canvas.resize((SIZE, SIZE), Image.LANCZOS).save(
+        target, "WEBP", quality=84, method=6
+    )
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    wanted = {
+        name: folder
+        for name, folder in PICTURES.items()
+        if "--all" in sys.argv or not (OUT / f"{name}.webp").exists()
+    }
+    if not wanted:
+        return
     tree = json.load(urllib.request.urlopen(TREE))["tree"]
     paths = {}
     for item in tree:
         parts = item["path"].split("/")
-        if item["path"].endswith(".png") and "3D" in parts:
-
-            folder = parts[1]
+        if item["path"].endswith(".svg") and "Color" in parts:
+            # People have one folder per skin tone; the yellow default fits the set.
             if len(parts) == 4 or parts[2] == "Default":
-                paths[folder] = item["path"]
-    missing = []
-    for name, folder in PICTURES.items():
-        target = OUT / f"{name}.webp"
-        if target.exists():
-            continue
-        if folder not in paths:
-            missing.append(folder)
-            continue
-        data = urllib.request.urlopen(RAW + urllib.parse.quote(paths[folder])).read()
-        image = Image.open(io.BytesIO(data)).convert("RGBA")
-        bbox = image.getbbox()
-
-        image = image.crop(bbox)
-        side = max(image.size)
-        canvas = Image.new("RGBA", (int(side * 1.08), int(side * 1.08)), (0, 0, 0, 0))
-        canvas.paste(
-            image,
-            ((canvas.width - image.width) // 2, (canvas.height - image.height) // 2),
-        )
-        canvas.resize((240, 240), Image.LANCZOS).save(
-            target, "WEBP", quality=86, method=6
-        )
-        print("saved", target)
+                paths[parts[1]] = item["path"]
+    missing = [folder for folder in wanted.values() if folder not in paths]
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        for name, emoji in wanted.items():
+            if emoji in paths:
+                url = RAW + urllib.parse.quote(paths[emoji])
+                (work / f"{name}.svg").write_bytes(urllib.request.urlopen(url).read())
+        subprocess.run(["node", "-e", RENDER, str(work)], check=True)
+        for drawing in sorted(work.glob("*.png")):
+            target = OUT / f"{drawing.stem}.webp"
+            save_picture(drawing.read_bytes(), target)
+            print("saved", target)
     if missing:
         sys.exit(f"Missing Fluent assets: {missing}")
 

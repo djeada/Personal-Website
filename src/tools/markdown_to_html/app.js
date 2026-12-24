@@ -153,7 +153,13 @@
             }
             setTimeout(() => copy.textContent = "Copy HTML", 1500);
         });
-        if (!input.value) input.value = "# Hello\n\nThis is **bold**, this is *italic*, and this is a [link](https://example.com).\n\n1. First step\n2. Second step\n   - a detail\n\n| Tool | Price |\n| --- | ---: |\n| Converter | free |\n";
+        // The first click into the untouched example selects it, so pasting replaces it.
+        let offered = false;
+        input.addEventListener("click", () => {
+            if (offered || input.value !== input.defaultValue) return;
+            offered = true;
+            if (input.selectionStart === input.selectionEnd) input.select();
+        });
         update();
     });
 })(typeof window === "undefined" ? globalThis : window);

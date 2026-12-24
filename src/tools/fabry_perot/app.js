@@ -44,7 +44,7 @@
         },
         worked: {
             v: {},
-            note: "Worked example: FSR 1.499 GHz, 𝓕 = 312.6, Δν = 4.80 MHz, τₚ = 33.2 ns, ψ = 60° so TEMmn repeat every 3 orders; w₀ = 171 µm."
+            note: "Worked example: FSR 1.499 GHz, 𝓕 = 312.6, Δν = 4.80 MHz, τₚ = 33.2 ns, ψ = 60° so TEM_mn repeat every 3 orders; w₀ = 171 µm."
         },
         ringdown: {
             v: {
@@ -586,6 +586,9 @@
             series,
             legend: false,
             fontSize: small(w) ? 11 : 12,
+            margin: {
+                t: small(w) ? 40 : 26
+            },
             markers: bound ? [{
                 x: md.zWaist * 1e3,
                 label: "waist w₀ = " + fmt(md.w0, "m"),
@@ -623,11 +626,15 @@
             ctx.stroke();
             ctx.font = "12px " + PAL.font;
             ctx.fillStyle = PAL.text;
-            ctx.textBaseline = "top";
+            ctx.textBaseline = "bottom";
             ctx.textAlign = dirIn > 0 ? "left" : "right";
-            ctx.fillText(label + "  R = " + (R * 100).toFixed(2) + " %", x + dirIn * 8, P.y + 4);
-            ctx.fillStyle = PAL.textMuted;
-            ctx.fillText(Number.isFinite(Rc) ? "Rc = " + fmt(Rc, "m") : "planar", x + dirIn * 8, P.y + 20);
+            const shape = Number.isFinite(Rc) ? "R_c = " + fmt(Rc, "m") : "planar";
+            const at = dirIn > 0 ? P.x : P.x + P.w,
+                mirror = label + ": R = " + (R * 100).toFixed(2) + " %";
+            if (small(w)) {
+                ctx.fillText(mirror, at, P.y - 20);
+                ctx.fillText(shape, at, P.y - 5);
+            } else ctx.fillText(mirror + ", " + shape, at, P.y - 6);
         };
         drawMirror(0, S.p.Rc1, 1, "M1", cav.R1);
         drawMirror(Lmm, S.p.Rc2, -1, "M2", cav.R2);
@@ -1299,7 +1306,7 @@
                 {
                     xs: refX,
                     ys: refY,
-                    label: "e^(−t/τp)",
+                    label: "exp(−t/τ_p)",
                     color: PAL.series[1],
                     dash: [7, 4]
                 }
@@ -1307,10 +1314,10 @@
             markers: [{
                 x: tOff / tu.s,
                 label: "input off",
-                color: PAL.gridStrong
+                color: PAL.textMuted
             }, {
                 x: (tOff + cav.tauP) / tu.s,
-                label: "+τp",
+                label: "+τ_p",
                 color: PAL.marker
             }],
             hlines: [{
@@ -1337,12 +1344,12 @@
             x: {
                 min: -GR,
                 max: GR,
-                label: "g₁ = 1 − L/Rc₁"
+                label: "g₁ = 1 − L/R_c1"
             },
             y: {
                 min: -GR,
                 max: GR,
-                label: "g₂ = 1 − L/Rc₂"
+                label: "g₂ = 1 − L/R_c2"
             },
             series: [],
             legend: false,
@@ -1502,9 +1509,9 @@
         draw: drawField
     });
     const timeCv = UI.setupCanvas($("timeCanvas"), {
-        aspect: 1.25,
-        minHeight: 300,
-        maxHeight: 480,
+        aspect: 1.05,
+        minHeight: 380,
+        maxHeight: 560,
         draw: drawTime
     });
     const gCv = UI.setupCanvas($("gCanvas"), {
@@ -1552,7 +1559,7 @@
         dComb.update(md.status === "unstable" ? "Unstable resonator: no transverse modes." :
             `Transverse modes shift by ${fmt(cav.fsr * cav.psi / Math.PI, "Hz")} per unit of m + n (Gouy phase ${(cav.psi * 180 / Math.PI).toFixed(1)}°), orders 0 to ${S.maxOrd}.`);
         dField.update(`Standing wave at the probe frequency: forward-wave power just inside mirror 1 is ${probe.circ.toPrecision(4)} times the input; the pattern has ${cav.q0} half-wavelengths at resonance.`);
-        dTime.update(`Input on for ${nOn} round trips (${fmt(nOn * cav.Trt, "s")}); steady transmitted power ${S.tr.steadyT.toFixed(4)}; after switch-off the power decays with fitted lifetime ${fmt(fitTau, "s")}, model τp ${fmt(cav.tauP, "s")}.`);
+        dTime.update(`Input on for ${nOn} round trips (${fmt(nOn * cav.Trt, "s")}); steady transmitted power ${S.tr.steadyT.toFixed(4)}; after switch-off the power decays with fitted lifetime ${fmt(fitTau, "s")}, model τ_p ${fmt(cav.tauP, "s")}.`);
         dG.update(`Cavity point g1 = ${md.g1.toFixed(3)}, g2 = ${md.g2.toFixed(3)}, g1g2 = ${(md.g1 * md.g2).toFixed(3)}, (A+D)/2 = ${md.m.toFixed(3)}: ${md.status}.`);
     }
 
@@ -1583,9 +1590,9 @@
 
     function specPointer(e) {
         if (!specMap) return;
-        const r = specCv.canvas.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, specCv.canvas);
+        const px = r.x,
+            py = r.y;
         if (!specMap.contains(px, py) && e.type === "pointerdown") return;
         const x = specMap.pxToX(Math.max(specMap.plot.x, Math.min(specMap.plot.x + specMap.plot.w, px)));
         setDet(x * S.unit.s / S.cav.fsr);
@@ -1647,14 +1654,14 @@
     let gDrag = false;
 
     function gPointer(e) {
-        const r = gCv.canvas.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, gCv.canvas);
+        const px = r.x,
+            py = r.y;
         setG(gMap.pxToX(px), gMap.pxToY(py));
     }
     gCv.canvas.addEventListener("pointerdown", (e) => {
-        const r = gCv.canvas.getBoundingClientRect();
-        if (!gMap.contains(e.clientX - r.left, e.clientY - r.top)) return;
+        const r = UI.pointer(e, gCv.canvas);
+        if (!gMap.contains(r.x, r.y)) return;
         gDrag = true;
         gCv.canvas.classList.add("dragging");
         gCv.canvas.setPointerCapture(e.pointerId);

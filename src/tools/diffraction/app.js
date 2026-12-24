@@ -742,9 +742,9 @@
         draw: drawCut
     });
     const powH = UI.setupCanvas(powCanvas, {
-        aspect: 1.9,
-        minHeight: 200,
-        maxHeight: 360,
+        aspect: 1.45,
+        minHeight: 240,
+        maxHeight: 460,
         draw: drawPower
     });
     const schH = UI.setupCanvas(schCanvas, {
@@ -757,9 +757,9 @@
 
     function setProbeFromDetector(e) {
         if (!detMap) return;
-        const r = detCanvas.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, detCanvas);
+        const px = r.x,
+            py = r.y;
         if (!detMap.contains(px, py)) return;
         cursor = {
             x: detMap.pxToX(px),
@@ -770,9 +770,9 @@
 
     function setProbeFromCut(e) {
         if (!cutMap) return;
-        const r = cutCanvas.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, cutCanvas);
+        const px = r.x,
+            py = r.y;
         if (!cutMap.contains(px, py)) return;
         cursor = {
             x: cutMap.pxToX(px),
@@ -820,10 +820,10 @@
         $("screenDistValue").textContent = s.L + " mm";
         $("irradianceValue").textContent = s.Iin + " W/m²";
         $("stat-aperture").textContent = sym + " = " + s.a + " µm";
-        $("stat-aperture-label").textContent = circ ? "Diameter" : "Slit Width";
+        $("stat-aperture-label").textContent = circ ? "Diameter" : "Slit width";
         $("stat-wavelength").textContent = s.lam + " nm";
         $("stat-distance").textContent = core.formatSI(S.params.L, "m", 3);
-        $("stat-pattern").textContent = circ ? "Circular" : "Single Slit";
+        $("stat-pattern").textContent = circ ? "Circular" : "Single slit";
         $("stat-first-min").textContent = fmtMm(S.y1);
         $("stat-fresnel").textContent = S.nf < 0.01 ? S.nf.toExponential(2) : S.nf.toPrecision(3);
 

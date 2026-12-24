@@ -10,9 +10,6 @@ const CONFIG = {
     extent: 92
 };
 const palette = {
-    void: new THREE.Color(0x0e1218),
-    dusk: new THREE.Color(0x1c1f2a),
-    day: new THREE.Color(0x6f6a5c),
     cyan: new THREE.Color(0x63c79c),
     violet: new THREE.Color(0xb9a8ff),
     gold: new THREE.Color(0x8ac2ff),
@@ -21,22 +18,49 @@ const palette = {
     ink: new THREE.Color(0xe9eef5)
 };
 
-function applyTheme(colors) {
-    if (colors.isDark) {
-        palette.void.set(colors.canvas);
-        palette.dusk.set(colors.panel2);
-        palette.day.set(colors.ink3);
-    } else {
-        palette.void.set(colors.ink);
-        palette.dusk.set(colors.ink2);
-        palette.day.set(colors.rule);
-    }
+// The light through one day. Between two rows every value is mixed.
+// high and low: the sky overhead and at the horizon. light: sunlight. fill: light from the whole sky.
+// glow: lit windows, street lines and rings.
+const DAY = [
+    { hour: 0, high: 0x070b1c, low: 0x1c2748, light: 0x8fa8e8, sun: .9, fill: .75, glow: 1 },
+    { hour: 4.6, high: 0x0c1330, low: 0x33406e, light: 0x8fa8e8, sun: .8, fill: .85, glow: 1 },
+    { hour: 6.2, high: 0x3f5a94, low: 0xf2a58c, light: 0xffb08a, sun: 2.4, fill: 1.35, glow: .7 },
+    { hour: 8.5, high: 0x4b88c9, low: 0xcfe0ec, light: 0xffe6c4, sun: 3.1, fill: 1.7, glow: .22 },
+    { hour: 12, high: 0x3f86cf, low: 0xc6def0, light: 0xfff6e6, sun: 3.4, fill: 1.9, glow: .12 },
+    { hour: 15.8, high: 0x4a83c4, low: 0xdfe0dc, light: 0xffe2b4, sun: 3.2, fill: 1.7, glow: .2 },
+    { hour: 18.2, high: 0x3b4780, low: 0xf39a63, light: 0xff9a5c, sun: 2.7, fill: 1.25, glow: .78 },
+    { hour: 19.6, high: 0x1b2450, low: 0x8a5a7a, light: 0xb09ae0, sun: 1.2, fill: 1, glow: 1 },
+    { hour: 21, high: 0x0a1026, low: 0x26325a, light: 0x8fa8e8, sun: .95, fill: .8, glow: 1 },
+    { hour: 24, high: 0x070b1c, low: 0x1c2748, light: 0x8fa8e8, sun: .9, fill: .75, glow: 1 }
+].map(row => ({
+    ...row,
+    high: new THREE.Color(row.high),
+    low: new THREE.Color(row.low),
+    light: new THREE.Color(row.light)
+}));
+
+function dayAt(hour) {
+    const next = Math.max(1, DAY.findIndex(row => row.hour >= hour)),
+        a = DAY[next - 1],
+        b = DAY[next],
+        k = (hour - a.hour) / (b.hour - a.hour),
+        mix = key => a[key] + (b[key] - a[key]) * k;
+    return {
+        high: a.high.clone().lerp(b.high, k),
+        low: a.low.clone().lerp(b.low, k),
+        light: a.light.clone().lerp(b.light, k),
+        sun: mix('sun'),
+        fill: mix('fill'),
+        glow: mix('glow')
+    };
 }
 
-let scene, camera, renderer, controls, clock, sun, ambient, city, windowMaterial, facadeMaterial, groundMaterial;
-let currentTime = 20.5,
-    animationSpeed = 1,
-    fogAmount = 28,
+let scene, camera, renderer, controls, clock, sun, ambient, sky, moon, stars, city, windowMaterial;
+const glowing = []; // materials that shine at night and fade by day
+let currentTime = 18.5,
+    // Someone who asked their device for less motion starts with a still city.
+    animationSpeed = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1,
+    fogAmount = 24,
     running = true,
     nextPatrolTime = 2;
 const animated = {
@@ -56,8 +80,8 @@ function material(color, emissive = 0x000000, intensity = 0) {
         color,
         emissive,
         emissiveIntensity: intensity,
-        roughness: .48,
-        metalness: .62
+        roughness: .78,
+        metalness: .06
     });
 }
 
@@ -67,8 +91,7 @@ function init() {
     const width = host.clientWidth || 900,
         height = host.clientHeight || 650;
     scene = new THREE.Scene();
-    scene.background = palette.void.clone();
-    scene.fog = new THREE.FogExp2(palette.void, .0045);
+    scene.fog = new THREE.FogExp2(0x000000, .003);
     camera = new THREE.PerspectiveCamera(48, width / height, .5, 420);
     camera.position.set(118, 78, 118);
 
@@ -81,7 +104,7 @@ function init() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.querySelectorAll('canvas').forEach(canvas => canvas.remove());
@@ -95,29 +118,24 @@ function init() {
     controls.maxPolarAngle = 1.47;
     controls.target.set(0, 25, 0);
     clock = new THREE.Clock();
-    if (window.ToolShared) {
-        applyTheme(window.ToolShared.palette());
-        window.ToolShared.onThemeChange(colors => {
-            applyTheme(colors);
-            updateEnvironment(currentTime);
-        });
-    }
     city = new THREE.Group();
     scene.add(city);
     createWorld();
     bindUI();
     updateEnvironment(currentTime);
     updateFog(fogAmount);
+    updateSpeed(animationSpeed * 100);
+    setPreset('btnSunset');
     new ResizeObserver(resize).observe(host);
     document.addEventListener('visibilitychange', () => running = !document.hidden);
+    $('city-loading').remove();
     animate();
 }
 
 function createWorld() {
-    ambient = new THREE.HemisphereLight(palette.violet, 0x0e1218, .72);
+    ambient = new THREE.HemisphereLight(0xffffff, 0x3a3f4c, 1);
     scene.add(ambient);
-    sun = new THREE.DirectionalLight(0xf0dcb4, 1.6);
-    sun.position.set(-80, 110, 45);
+    sun = new THREE.DirectionalLight(0xffffff, 2);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, {
@@ -126,17 +144,12 @@ function createWorld() {
         top: 105,
         bottom: -105,
         near: 10,
-        far: 270
+        far: 330
     });
+    sun.shadow.normalBias = .6;
     scene.add(sun);
-    const cityGlow = new THREE.PointLight(palette.gold, 40, 155, 1.55);
-    cityGlow.position.set(0, 38, 0);
-    scene.add(cityGlow);
-    const violetFill = new THREE.DirectionalLight(palette.violet, .9);
-    violetFill.position.set(85, 55, -90);
-    scene.add(violetFill);
-    groundMaterial = material(0x15151a, 0x121820, .34);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(138, 64), groundMaterial);
+    createSky();
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(138, 96), material(0x59606d));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     city.add(ground);
@@ -148,17 +161,38 @@ function createWorld() {
     createAtmosphere();
 }
 
+function createSky() {
+    sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 24), new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+            high: {
+                value: new THREE.Color()
+            },
+            low: {
+                value: new THREE.Color()
+            }
+        },
+        vertexShader: 'varying float up; void main() { up = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform vec3 high; uniform vec3 low; varying float up; void main() { gl_FragColor = vec4(mix(low, high, smoothstep(-0.12, 0.42, up)), 1.0);\n#include <colorspace_fragment>\n}'
+    }));
+    sky.renderOrder = -1;
+    scene.add(sky);
+}
+
 function createRoads() {
     const roadMat = new THREE.MeshStandardMaterial({
-        color: 0x121820,
-        roughness: .82,
-        metalness: .25
+        color: 0x2b303a,
+        roughness: .9,
+        metalness: 0
     });
     const glowMat = new THREE.MeshBasicMaterial({
         color: palette.cyan,
         transparent: true,
-        opacity: .38
+        opacity: .6
     });
+    glows(glowMat, .6);
     [-60, -36, -12, 12, 36, 60].forEach(offset => {
         [
             [0, .12, offset, 188, .16, 6],
@@ -176,7 +210,7 @@ function createRoads() {
         city.add(v);
     });
     [28, 52, 76].forEach(radius => {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - .12, radius + .12, 128), glowMat.clone());
+        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - .12, radius + .12, 128), glowMat);
         ring.rotation.x = -Math.PI / 2;
         ring.position.y = .24;
         city.add(ring);
@@ -185,13 +219,10 @@ function createRoads() {
 
 function createBuildings() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    facadeMaterial = material(0x34322e, 0x15161c, .8);
-    const towers = new THREE.InstancedMesh(geo, facadeMaterial, CONFIG.buildings);
+    const towers = new THREE.InstancedMesh(geo, material(0xffffff), CONFIG.buildings);
     towers.castShadow = towers.receiveShadow = true;
     windowMaterial = new THREE.MeshBasicMaterial({
-        color: palette.gold,
-        transparent: true,
-        opacity: .82
+        color: 0xffffff
     });
     const windowsPerBuilding = 16;
     const windows = new THREE.InstancedMesh(geo, windowMaterial, CONFIG.buildings * windowsPerBuilding);
@@ -215,7 +246,7 @@ function createBuildings() {
         dummy.rotation.y = Math.round(rand(0, 4)) * Math.PI / 2;
         dummy.updateMatrix();
         towers.setMatrixAt(i, dummy.matrix);
-        const c = new THREE.Color().setHSL(rand(.08, .13), rand(.06, .16), rand(.1, .2));
+        const c = new THREE.Color().setHSL(Math.random() < .3 ? rand(.05, .1) : rand(.57, .64), rand(.08, .22), rand(.34, .62));
         towers.setColorAt(i, c);
 
 
@@ -240,7 +271,7 @@ function createBuildings() {
 
 function createSanctum() {
     const group = new THREE.Group();
-    const dark = material(0x17171c, 0x1c2230, .65);
+    const dark = material(0x3d4660);
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(5, 9, 76, 6), dark);
     tower.position.y = 38;
     tower.castShadow = true;
@@ -305,7 +336,7 @@ function createSkyways() {
         opacity: .46,
         blending: THREE.AdditiveBlending
     });
-    const supportMaterial = material(0x1c1c20, 0x15161c, .32);
+    const supportMaterial = material(0x4a5160);
     [39, 68].forEach((radius, level) => {
         const height = 10 + level * 8;
         const rail = new THREE.Mesh(new THREE.TorusGeometry(radius, .24, 6, 128), railMaterial.clone());
@@ -323,8 +354,8 @@ function createSkyways() {
             const drone = new THREE.Group();
             const body = new THREE.Mesh(new THREE.CapsuleGeometry(.45, 1.8, 3, 7), new THREE.MeshStandardMaterial({
                 color: level ? 0x7d8aa0 : 0x6f8a82,
-                metalness: .9,
-                roughness: .22
+                metalness: .2,
+                roughness: .5
             }));
             body.rotation.z = Math.PI / 2;
             const lamp = new THREE.Mesh(new THREE.SphereGeometry(.22, 6, 6), new THREE.MeshBasicMaterial({
@@ -366,11 +397,9 @@ function createSkyways() {
 function createPatrolCraft() {
     const craft = new THREE.Group();
     const hullMaterial = new THREE.MeshStandardMaterial({
-        color: 0x7a7466,
-        emissive: 0x1c1f2a,
-        emissiveIntensity: .7,
-        metalness: .9,
-        roughness: .2,
+        color: 0x8d95a5,
+        metalness: .2,
+        roughness: .5,
         flatShading: true
     });
     const hull = new THREE.Mesh(new THREE.ConeGeometry(.72, 5.8, 5), hullMaterial);
@@ -504,34 +533,55 @@ function createAtmosphere() {
     }));
     city.add(dust);
     animated.wisps.push(dust);
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 24), new THREE.MeshBasicMaterial({
-        color: palette.ink
+    stars = dust.material;
+    moon = new THREE.Mesh(new THREE.SphereGeometry(7, 32, 32), new THREE.MeshBasicMaterial({
+        color: palette.ink,
+        transparent: true,
+        fog: false
     }));
-    moon.position.set(-88, 92, -110);
+    moon.position.set(-150, 74, -80);
     scene.add(moon);
+}
+
+function glows(mat, opacity) {
+    glowing.push({
+        mat,
+        opacity
+    });
 }
 
 function updateEnvironment(value) {
     currentTime = Number(value);
-    const daylight = Math.max(0, Math.sin((currentTime - 6) / 24 * Math.PI * 2));
-    const twilight = Math.max(0, 1 - Math.abs(currentTime - 6) / 3, 1 - Math.abs(currentTime - 18) / 3);
-    const sky = palette.void.clone().lerp(palette.dusk, twilight).lerp(palette.day, daylight * .72);
-    scene.background.copy(sky);
-    scene.fog.color.copy(sky);
-    ambient.intensity = .62 + daylight * .9;
-    sun.intensity = .42 + daylight * 1.8;
-    sun.color.set(daylight < .25 ? palette.violet : 0xf0dcb4);
-    windowMaterial.opacity = .92 - daylight * .62;
-    facadeMaterial.emissiveIntensity = .92 - daylight * .38;
-    groundMaterial.emissiveIntensity = .42 - daylight * .12;
-    renderer.toneMappingExposure = 1.18 + daylight * .32;
-    const label = `${String(Math.floor(currentTime)).padStart(2,'0')}:${String(Math.round(currentTime%1*60)).padStart(2,'0')}`;
+    const day = dayAt(currentTime),
+        up = Math.sin((currentTime - 6) / 12 * Math.PI),
+        across = Math.cos((currentTime - 6) / 12 * Math.PI);
+    sky.material.uniforms.high.value.copy(day.high);
+    sky.material.uniforms.low.value.copy(day.low);
+    scene.fog.color.copy(day.low);
+    ambient.color.copy(day.high).lerp(day.low, .45).lerp(palette.ink, .55);
+    ambient.intensity = day.fill;
+    sun.color.copy(day.light);
+    sun.intensity = day.sun;
+    // The sun crosses the opening view from left to right. After dark the light comes from the moon.
+    if (up > -.06) sun.position.set(-90 * across + 62, 34 + 120 * Math.max(0, up), 90 * across + 62);
+    else sun.position.set(-20, 130, 90);
+    windowMaterial.color.set(0x8296ad).lerp(new THREE.Color(0xffd394), Math.min(1, day.glow * 1.1));
+    glowing.forEach(({
+        mat,
+        opacity
+    }) => mat.opacity = opacity * (.25 + .75 * day.glow));
+    const night = Math.max(0, day.glow - .9) * 10;
+    moon.material.opacity = night;
+    moon.visible = night > 0;
+    stars.opacity = .06 + .5 * night;
+    const minutes = Math.round(currentTime * 60);
+    const label = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     $('time-display').textContent = $('stat-time').textContent = label;
 }
 
 function updateFog(value) {
     fogAmount = Number(value);
-    scene.fog.density = .0015 + fogAmount / 100 * .011;
+    scene.fog.density = .0004 + fogAmount / 100 * .0085;
     $('fog-display').textContent = $('stat-fog').textContent = `${fogAmount}%`;
 }
 
@@ -543,6 +593,7 @@ function updateSpeed(value) {
 function bindUI() {
     $('time-slider').value = currentTime;
     $('fog-slider').value = fogAmount;
+    $('speed-slider').value = animationSpeed * 100;
     $('time-slider').addEventListener('input', e => {
         updateEnvironment(e.target.value);
         setPreset();
@@ -551,10 +602,10 @@ function bindUI() {
     $('speed-slider').addEventListener('input', e => updateSpeed(e.target.value));
     $('autoRotate').addEventListener('change', e => controls.autoRotate = e.target.checked);
     const presets = {
-        btnSunrise: [6.5, 38],
-        btnMidday: [12, 12],
-        btnSunset: [18.5, 30],
-        btnNight: [22, 42]
+        btnSunrise: [6.4, 30],
+        btnMidday: [12, 10],
+        btnSunset: [18.5, 24],
+        btnNight: [22, 20]
     };
     Object.entries(presets).forEach(([id, v]) => $(id).addEventListener('click', () => {
         $('time-slider').value = v[0];
@@ -578,7 +629,10 @@ function bindUI() {
 }
 
 function setPreset(active) {
-    document.querySelectorAll('.preset-option').forEach(b => b.classList.toggle('active', b.id === active));
+    document.querySelectorAll('.preset-option').forEach(b => {
+        b.classList.toggle('active', b.id === active);
+        b.setAttribute('aria-pressed', b.id === active);
+    });
 }
 
 function resize() {
@@ -664,6 +718,7 @@ function animate() {
     });
     controls.autoRotateSpeed = .35 * animationSpeed;
     controls.update();
+    sky.position.copy(camera.position);
     renderer.render(scene, camera);
 }
 

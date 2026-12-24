@@ -230,12 +230,14 @@ function paperPage(language, kind) {
                     </div>
                 </div>
             </header>
+            <div class="pa-sheets-desk">
             <section class="pa-sheets-controls pa-sheets-ui">
                 ${body.controls.filter(Boolean).join("\n                ")}
-                <button class="pa-play-button" id="print-sheets" type="button"><span aria-live="polite" id="print-label">${body.print}</span></button>${body.note ? `\n                ${body.note}` : ""}
+                <div class="pa-sheets-go"><button class="pa-play-button" id="print-sheets" type="button"><span aria-live="polite" id="print-label">${body.print}</span></button></div>${body.note ? `\n                ${body.note}` : ""}
             </section>
             <h2 class="pa-sheets-ui">${s("sheetsPreview")}</h2>${body.hint ? `\n            <p class="pa-section-hint pa-sheets-ui">${body.hint}</p>` : ""}
             <div class="pa-sheets${kind === "books" ? " is-wide" : ""}" id="sheets"></div>
+            </div>
             <section class="pa-about pa-sheets-ui">
                 ${body.about}
             </section>

@@ -12,12 +12,12 @@ body.tool-page.optics-lab .header-content {
 
 body.tool-page.optics-lab .tool-header .subtitle {
     grid-column: 1;
-    max-width: 78ch;
+    max-width: none !important;
     margin: 0;
-    padding: 0;
     font-size: var(--type-base);
     line-height: 1.5;
     text-align: left;
+    text-wrap: pretty;
 }
 
 .optics-path {
@@ -46,25 +46,28 @@ body.tool-page.optics-lab .tool-header .subtitle {
 
 
 
+/* The main numbers: one box with equal cells, in line with the panels below. */
 body.tool-page.optics-lab .stats-bar {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-    gap: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+    gap: 1px;
     margin: 0 0 14px;
     padding: 0;
-    background: transparent !important;
-    border-width: 1px 0 !important;
-    border-color: var(--g-rule) !important;
+    background: var(--g-panel) !important;
+    border: 1px solid var(--g-rule) !important;
 }
 
 body.tool-page.optics-lab .stat-item {
     display: flex;
     flex-direction: column-reverse;
     align-items: flex-start;
-    justify-content: flex-end;
-    gap: 0;
+    justify-content: space-between;
+    gap: 2px;
+    min-width: 0;
     min-height: 0;
-    padding: 7px 12px 7px 0;
+    padding: 9px 14px 10px;
+    background: var(--g-panel) !important;
+    outline: 1px solid var(--g-rule);
 }
 
 body.tool-page.optics-lab .stat-item::after {
@@ -72,14 +75,19 @@ body.tool-page.optics-lab .stat-item::after {
 }
 
 body.tool-page.optics-lab .stat-value {
-    font-size: var(--type-base);
+    font-size: var(--type-md);
+    line-height: 1.3;
     font-variant-numeric: tabular-nums;
+}
+
+body.tool-page.optics-lab .stat-label {
+    line-height: 1.35;
 }
 
 
 
 body.tool-page.optics-lab .tool-content {
-    grid-template-columns: 288px minmax(0, 1fr);
+    grid-template-columns: clamp(288px, 22vw, 21rem) minmax(0, 1fr);
     gap: 18px;
     margin: 0;
     padding: 0;
@@ -107,17 +115,58 @@ body.tool-page.optics-lab .optics-panel {
     padding: 10px;
 }
 
+/* Titles with and without a badge or a subscript are equally tall, so neighbouring plots line up. */
 body.tool-page.optics-lab .optics-panel-title {
     text-align: left;
     font-size: var(--type-base);
+    line-height: 1.75rem;
+}
+
+body.tool-page.optics-lab .optics-panel-title .optics-badge {
+    padding-block: 0;
+    line-height: 1.375rem;
+    vertical-align: baseline;
+}
+
+body.tool-page.optics-lab :is(sub, sup) {
+    line-height: 0;
 }
 
 body.tool-page.optics-lab .canvas-area .optics-caption {
-    padding: 0;
-    max-width: none;
+    max-width: 92ch;
+    line-height: 1.55;
+    text-wrap: pretty;
 }
 
-body.tool-page.optics-lab button:not(#dark-mode-button, #navbar-toggle) {
+.optics-caption .caption-rest {
+    display: block;
+    margin-top: 6px;
+}
+
+.optics-caption .caption-rest[hidden] {
+    display: none;
+}
+
+body.tool-page.optics-lab .optics-caption .caption-more {
+    position: relative;
+    display: inline;
+    min-height: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--g-accent) !important;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    border: 0 !important;
+}
+
+.caption-more::after {
+    content: "";
+    position: absolute;
+    inset: -12px -10px;
+}
+
+body.tool-page.optics-lab button:where(:not(#dark-mode-button, #navbar-toggle)) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -143,6 +192,13 @@ body.tool-page.optics-lab .action-bar button {
     min-width: 76px;
 }
 
+/* Beside the controls there is room for one readable plot, not for two. */
+@media (min-width: 901px) and (max-width: 1100px) {
+    body.tool-page.optics-lab .canvas-area .optics-plot-grid:not(.cols-3) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (min-width: 901px) {
     body.tool-page.optics-lab .options-sidebar {
         position: sticky;
@@ -159,39 +215,203 @@ body.tool-page.optics-lab .sidebar-header {
     display: none;
 }
 
+/* The measured values: the same table of cells in every tool. */
+body.tool-page.optics-lab .optics-readouts {
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    margin: 14px 0;
+}
+
+body.tool-page.optics-lab .optics-panel>.optics-readouts {
+    margin: 4px 0;
+}
+
+body.tool-page.optics-lab .optics-readouts>div {
+    gap: 2px;
+    padding: 10px 14px;
+}
+
+body.tool-page.optics-lab .options-sidebar select {
+    padding-left: 10px;
+}
+
+/* Groups of controls. Each one folds away, and a closed one says what is in it. */
 body.tool-page.optics-lab .option-card {
-    padding: 14px;
+    margin: 0;
+    padding: 0 14px;
+    border-width: 0 0 1px;
+}
+
+body.tool-page.optics-lab .options-sidebar>:is(.option-card, .action-bar):last-child {
+    border-bottom: 0;
+}
+
+body.tool-page.optics-lab .option-card[open],
+body.tool-page.optics-lab div.option-card {
+    padding-bottom: 14px;
+}
+
+body.tool-page.optics-lab div.option-card {
+    padding-top: 14px;
+}
+
+body.tool-page.optics-lab .option-card>summary {
+    position: relative;
+    display: block;
+    margin: 0 -14px;
+    padding: 10px 34px 10px 14px;
+    list-style: none;
+    cursor: pointer;
+}
+
+.option-card>summary::-webkit-details-marker {
+    display: none;
+}
+
+.option-card>summary::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    right: 17px;
+    width: 7px;
+    height: 7px;
+    border: solid var(--g-ink-3);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+
+.option-card[open]>summary::after {
+    top: 18px;
+    transform: rotate(-135deg);
+}
+
+body.tool-page.optics-lab .option-card>summary:hover {
+    background: var(--g-panel-2);
+}
+
+body.tool-page.optics-lab .option-card>summary:focus-visible {
+    outline-offset: -2px !important;
 }
 
 body.tool-page.optics-lab .option-card h3 {
-    margin-bottom: 8px;
-    text-transform: none !important;
+    display: block;
+    margin: 0;
+    font-size: var(--type-sm) !important;
+    line-height: 1.4;
+    color: var(--g-ink) !important;
 }
 
-body.tool-page.optics-lab .preset-buttons {
-    gap: 6px;
+.group-hint {
+    display: block;
+    font-size: var(--type-xs);
+    line-height: 1.4;
+    color: var(--g-ink-3);
 }
 
-body.tool-page.optics-lab .preset-option {
-    min-height: 34px;
-    padding: 6px 8px;
+.option-card[open]>summary>.group-hint {
+    display: none;
 }
 
-body.tool-page.optics-lab .preset-note,
+.option-card.is-changed>summary>h3::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 8px;
+    vertical-align: 0.1em;
+    background: var(--g-accent);
+}
+
+
+body.tool-page.optics-lab .options-sidebar>.action-bar {
+    margin: 0;
+    padding: 14px;
+}
+
+
+/* Experiments: one list, one line each. */
+body.tool-page.optics-lab .preset-card .preset-buttons:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0 -14px;
+    border-bottom: 1px solid var(--g-rule);
+}
+
+body.tool-page.optics-lab .preset-card .preset-buttons>.preset-option {
+    display: block;
+    width: auto;
+    min-height: 31px;
+    padding: 5px 14px;
+    text-align: left;
+    border-width: 1px 0 0 !important;
+    border-color: var(--g-rule) !important;
+}
+
+body.tool-page.optics-lab .preset-card .preset-buttons>.preset-option:hover {
+    background: var(--g-panel-2) !important;
+}
+
+body.tool-page.optics-lab .preset-card .preset-buttons>.preset-option:is(.active, [aria-pressed="true"]) {
+    background: var(--g-accent-soft) !important;
+    box-shadow: inset 3px 0 0 var(--g-accent) !important;
+}
+
+body.tool-page.optics-lab .options-sidebar :is([class$="preset-note"], [class*="preset-note "], #experiment-note),
 body.tool-page.optics-lab .control-note {
-    margin: 8px 0 0;
+    margin: 10px 0 0;
     padding: 0;
+    min-height: 0;
     font-size: var(--type-sm);
     line-height: 1.5;
+    text-wrap: wrap;
+    border: 0;
 }
 
+body.tool-page.optics-lab .options-sidebar :is([class$="preset-note"], [class*="preset-note "], #experiment-note) {
+    color: var(--g-ink-2);
+}
+
+body.tool-page.optics-lab .options-sidebar [class*="preset-note"]:empty {
+    display: none;
+}
+
+/* A reset button under the experiments. */
+body.tool-page.optics-lab .preset-card>:is(.action-btn, div:not(.preset-buttons)) {
+    margin: 12px 0 0;
+    padding: 0;
+}
+
+body.tool-page.optics-lab .preset-card .action-btn {
+    width: 100%;
+}
+
+body.tool-page.optics-lab .control-group>.control-note {
+    margin: 2px 0 0;
+    font-size: var(--type-xs);
+    line-height: 1.45;
+    color: var(--g-ink-3);
+}
+
+
+body.tool-page.optics-lab .preset-card:has(>[class*="preset-note"]:empty):not(:has(>button, >div:not(.preset-buttons))) {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+/* A slider: the name and the number box, then the track with the button that sweeps it. */
+body.tool-page.optics-lab .control-group {
+    margin-bottom: 10px;
+}
+
+body.tool-page.optics-lab .control-group:last-child {
+    margin-bottom: 0;
+}
 
 body.tool-page.optics-lab .control-group:has(> .optics-num-wrap) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto 28px;
     align-items: center;
-    column-gap: 8px;
-    margin-bottom: 8px;
+    gap: 4px 8px;
 }
 
 body.tool-page.optics-lab .control-group:has(> .optics-num-wrap)>* {
@@ -207,43 +427,101 @@ body.tool-page.optics-lab .control-group>.control-label:has(~ .optics-num-wrap) 
 }
 
 body.tool-page.optics-lab .control-group>.optics-num-wrap {
-    grid-column: 2;
+    grid-column: 2 / -1;
     grid-row: 1;
+    justify-self: end;
+    gap: 0;
+    min-width: 6.4rem;
+    min-height: 30px;
     margin: 0;
+    background: var(--g-bg);
+    border: 1px solid var(--g-rule-strong);
+}
+
+body.tool-page.optics-lab .optics-num-wrap:focus-within {
+    border-color: var(--g-accent);
+    outline: 2px solid var(--g-accent);
+    outline-offset: 1px;
+}
+
+body.tool-page.optics-lab .optics-num-wrap:has([aria-invalid="true"]) {
+    border-color: var(--g-rose);
+    outline: 1px solid var(--g-rose);
+}
+
+body.tool-page.optics-lab .control-group>input[type="range"]:has(+ .optics-sweep) {
+    grid-column: 1 / 3;
+    grid-row: 2;
 }
 
 body.tool-page.optics-lab .control-group .control-label>span:first-child,
 body.tool-page.optics-lab .control-group .control-label>label {
     font-family: var(--g-font-sans);
     font-size: var(--type-sm);
+    font-weight: 500;
     line-height: 1.35;
     color: var(--g-ink-2) !important;
+}
+
+body.tool-page.optics-lab .control-group.is-moving .control-label>:is(span:first-child, label) {
+    color: var(--g-accent) !important;
 }
 
 body.tool-page.optics-lab .control-label .is-duplicate {
     display: none;
 }
 
-body.tool-page.optics-lab input.optics-num-input {
-    width: 5.4em;
+body.tool-page.optics-lab .optics-num-wrap input.optics-num-input {
+    flex: 1;
+    width: 4.6em;
+    min-width: 0;
     min-height: 28px;
-    padding: 2px 5px;
+    padding: 2px 6px;
     font-size: var(--type-xs);
+    background: transparent !important;
+    border: 0 !important;
+    outline: 0 !important;
     appearance: textfield;
     -moz-appearance: textfield;
 }
 
-body.tool-page.optics-lab input.optics-num-input::-webkit-inner-spin-button {
+body.tool-page.optics-lab .optics-num-wrap input.optics-num-input::-webkit-inner-spin-button {
     display: none;
 }
 
-.optics-num-unit {
-    min-width: 1.6em;
+/* A table may be wider than the screen, but its caption stays as wide as what you see. */
+body.tool-page.optics-lab .optics-table-scroll {
+    container-type: inline-size;
 }
 
-body.tool-page.optics-lab .optics-sweep {
+body.tool-page.optics-lab .optics-table-scroll>table>caption {
+    padding-right: max(0px, 100% - 100cqw);
+    line-height: 1.5;
+}
+
+body.tool-page.optics-lab .canvas-area .optics-table-scroll table {
+    margin: 0;
+}
+
+.optics-num-unit {
+    padding-right: 6px;
+    white-space: nowrap;
+}
+
+body.tool-page.optics-lab .options-sidebar :is(.option-label, .toggle-switch) {
+    cursor: pointer;
+}
+
+body.tool-page.optics-lab .options-sidebar select {
+    width: 100%;
+    min-height: 36px;
+    font-size: var(--type-sm);
+}
+
+body.tool-page.optics-lab .control-group .optics-sweep.optics-sweep {
     position: relative;
-    flex: none;
+    grid-column: 3;
+    grid-row: 2;
     width: 28px;
     min-width: 0;
     min-height: 28px;
@@ -275,10 +553,12 @@ body.tool-page.optics-lab .optics-sweep {
 
 
 
+/* The tour: the question gives way to the answer in the same place, so the panel stays low. */
 .optics-guide {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 24px;
+    grid-template-rows: auto 1fr;
+    gap: 6px 32px;
     align-items: start;
     width: auto;
     max-width: none;
@@ -288,7 +568,6 @@ body.tool-page.optics-lab .optics-sweep {
     background: var(--g-panel);
     border: 1px solid var(--g-rule-strong);
 }
-
 
 .optics-guide ol {
     grid-row: 1 / span 2;
@@ -301,9 +580,9 @@ body.tool-page.optics-lab .optics-sweep {
 .optics-guide li {
     grid-area: 1 / 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: auto 1fr;
-    gap: 2px 28px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
     margin: 0;
     visibility: hidden;
 }
@@ -314,7 +593,6 @@ body.tool-page.optics-lab .optics-sweep {
 }
 
 body.tool-page.optics-lab .optics-guide h2 {
-    grid-column: 1;
     margin: 0;
     font-size: var(--type-base);
     font-weight: 600;
@@ -322,24 +600,22 @@ body.tool-page.optics-lab .optics-guide h2 {
     text-align: left;
 }
 
-.optics-guide p {
+.optics-guide li>p {
+    grid-area: 2 / 1;
+    max-width: 96ch;
     margin: 0;
-    padding: 0;
-    max-width: 60ch;
-    font-size: var(--type-sm);
+    font-size: var(--type-base);
     line-height: 1.5;
+    text-wrap: pretty;
     color: var(--g-ink-2);
 }
 
-.optics-guide .guide-see {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    padding-left: 14px;
+.optics-guide li>.guide-see {
     color: var(--g-ink);
-    border-left: 1px solid var(--g-rule-strong);
 }
 
-.optics-guide li:not(.is-shown) .guide-see {
+.optics-guide li:not(.is-shown)>.guide-see,
+.optics-guide li.is-shown>.guide-ask {
     visibility: hidden;
 }
 
@@ -356,6 +632,7 @@ body.tool-page.optics-lab .optics-guide-count {
     text-align: right;
     font-family: var(--g-font-mono);
     font-size: var(--type-xs);
+    line-height: 1.6;
     color: var(--g-ink-3);
 }
 
@@ -395,7 +672,7 @@ body.tool-page.optics-lab .optics-teaching>h2 {
     margin: 0 0 16px;
 }
 
-body.tool-page.optics-lab :is(.optics-objectives, .optics-prereqs, .optics-model, .optics-worked-example, .optics-limits, .optics-references, .optics-related) {
+body.tool-page.optics-lab :is(.optics-objectives, .optics-prereqs, .optics-model, .optics-worked-example, .optics-limits, .optics-references) {
     margin: 0;
     padding: 28px 0 0;
     background: transparent;
@@ -445,6 +722,17 @@ body.tool-page.optics-lab .optics-equation-card {
     border: 0 !important;
 }
 
+/* A remark in a formula box is a sentence, not a formula. */
+body.tool-page.optics-lab .formula-box>.optics-caption {
+    margin: 4px 0 10px;
+    font-family: var(--g-font-sans);
+    font-size: var(--type-sm);
+    font-weight: 400;
+    line-height: 1.6;
+    text-align: left;
+    color: var(--g-ink-2);
+}
+
 body.tool-page.optics-lab .optics-exercise-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -455,6 +743,10 @@ body.tool-page.optics-lab .optics-exercise {
     background: transparent;
     border: 0;
     border-top: 1px solid var(--g-rule);
+}
+
+body.tool-page.optics-lab .optics-exercise:first-child {
+    border-top: 0;
 }
 
 body.tool-page.optics-lab .optics-teaching .optics-step {
@@ -539,55 +831,9 @@ body.tool-page.optics-lab .explanation-section .formula-box {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .optics-guide {
-        grid-template-columns: minmax(0, 1fr);
-        padding: 12px;
-    }
-
-    .optics-guide ol {
-        grid-row: auto;
-    }
-
-    .optics-guide li {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-
-    .optics-guide li>p.guide-ask,
-    .optics-guide li>p.guide-see {
-        grid-column: 1;
-        grid-row: 2;
-    }
-
-    .optics-guide .guide-see {
-        padding: 0;
-        border: 0;
-    }
-
-    .optics-guide li.is-shown .guide-ask {
-        visibility: hidden;
-    }
-
-    body.tool-page.optics-lab .optics-guide-count {
-        grid-row: 1;
-        justify-self: start;
-    }
-
-    .optics-guide-bar {
-        width: 100%;
-    }
-
-    body.tool-page.optics-lab .optics-guide-bar button {
-        flex: 1;
-        white-space: nowrap;
-    }
-
     body.tool-page.optics-lab .action-bar {
         flex-direction: row;
-    }
-
-    body.tool-page.optics-lab .action-bar button {
-        flex: 1;
+        align-items: stretch;
     }
 
     .optics-dock-caption {
@@ -630,8 +876,60 @@ body.tool-page.optics-lab .explanation-section .formula-box {
         flex: 1;
     }
 
-    body.optics-lab:has(.optics-dock) .options-sidebar {
+    body.optics-lab:has(.optics-dock) .options-sidebar,
+    .optics-dock-pending body.optics-lab .options-sidebar {
         display: none;
+    }
+
+    /* Touch: every line of the sheet is tall enough for a finger. */
+    body.tool-page.optics-lab .option-card>summary {
+        min-height: 44px;
+        box-sizing: border-box;
+        padding-block: 11px;
+    }
+
+    body.tool-page.optics-lab .preset-card .preset-buttons:not([hidden]) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body.tool-page.optics-lab .preset-card .preset-buttons>.preset-option {
+        min-height: 44px;
+    }
+
+    body.tool-page.optics-lab .preset-card .preset-buttons>.preset-option:nth-child(even) {
+        border-left-width: 1px !important;
+    }
+
+    body.tool-page.optics-lab .control-group:has(> .optics-num-wrap) {
+        grid-template-columns: minmax(0, 1fr) auto 44px;
+    }
+
+    body.tool-page.optics-lab .control-group>.optics-num-wrap {
+        min-height: 40px;
+    }
+
+    body.tool-page.optics-lab input.optics-num-input {
+        min-height: 38px;
+        font-size: var(--type-base);
+    }
+
+    body.tool-page.optics-lab .control-group .optics-sweep.optics-sweep {
+        width: 44px;
+        min-height: 44px;
+    }
+
+    body.tool-page.optics-lab .options-sidebar select {
+        min-height: 44px;
+        font-size: var(--type-base);
+    }
+
+    body.tool-page.optics-lab .options-sidebar .option-item {
+        min-height: 44px;
+        margin-bottom: 0;
+    }
+
+    body.tool-page.optics-lab .options-sidebar input[type="range"] {
+        margin-block: 21px;
     }
 
     body.tool-page.optics-lab.optics-sheet-open .options-sidebar {
@@ -666,8 +964,14 @@ body.tool-page.optics-lab .explanation-section .formula-box {
         scroll-margin-bottom: calc(74px + env(safe-area-inset-bottom));
     }
 
+    .optics-guide {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        padding: 12px;
+    }
+
     .optics-guide ol {
-        grid-row: 1;
+        grid-area: 1 / 1;
     }
 
     body.tool-page.optics-lab .optics-guide h2 {
@@ -675,7 +979,24 @@ body.tool-page.optics-lab .explanation-section .formula-box {
     }
 
     body.tool-page.optics-lab .optics-guide-count {
+        grid-area: 1 / 1;
         justify-self: end;
+    }
+
+    .optics-guide-bar {
+        width: 100%;
+    }
+
+    body.tool-page.optics-lab .optics-guide-bar button {
+        flex: 1;
+        white-space: nowrap;
+    }
+
+    body.tool-page.optics-lab .action-bar button {
+        flex: 1;
+    }
+
+    body.tool-page.optics-lab .optics-guide-count {
         line-height: 22px;
     }
 
@@ -692,12 +1013,20 @@ body.tool-page.optics-lab .explanation-section .formula-box {
         grid-column: 1;
         grid-row: auto;
         display: flex;
-        gap: 14px;
-        margin-top: 4px;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 14px;
+        margin-top: 8px;
         text-align: left;
-        white-space: nowrap;
-        scrollbar-width: none;
+    }
+
+    .optics-path-n {
+        flex: 1 0 100%;
+        line-height: 1.4;
+    }
+
+    body.tool-page.optics-lab .optics-readouts {
+        grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
     }
 
     body.tool-page.optics-lab .stats-bar {
@@ -709,9 +1038,8 @@ body.tool-page.optics-lab .explanation-section .formula-box {
     }
 
     body.tool-page.optics-lab .stat-item {
-        flex: none;
-        padding-right: 18px;
-        border: 0 !important;
+        flex: 1 0 auto;
+        padding: 7px 12px 8px;
     }
 }
 
@@ -720,15 +1048,6 @@ body.tool-page.optics-lab .explanation-section .formula-box {
     margin: 28px 0 0;
     padding: 18px 0 0;
     border-top: 1px solid var(--g-rule);
-}
-
-body.tool-page.optics-lab .optics-class>div {
-    max-width: none;
-    padding: 0;
-}
-
-body.tool-page.optics-lab .optics-class>h2 {
-    padding: 0;
 }
 
 body.tool-page.optics-lab .optics-class h2 {
@@ -740,7 +1059,6 @@ body.tool-page.optics-lab .optics-class h2 {
 .optics-class>p {
     max-width: 78ch;
     margin: 0;
-    padding: 0;
     font-size: var(--type-sm);
     line-height: 1.5;
     text-align: left;
@@ -811,10 +1129,57 @@ body.tool-page.optics-lab .optics-class-row button {
 }
 
 
+/* The last section of every tool: where to go next. */
+body.tool-page.optics-lab .optics-related {
+    margin: 56px 0 8px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+}
+
+body.tool-page.optics-lab .optics-related h2 {
+    margin: 0 0 14px;
+    font-size: var(--type-lg);
+    text-align: left;
+}
+
+body.tool-page.optics-lab .optics-related ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    gap: 0 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+body.tool-page.optics-lab .optics-related li {
+    margin: 0;
+    padding: 10px 0 14px;
+    border-top: 1px solid var(--g-rule);
+}
+
+body.tool-page.optics-lab .optics-related a {
+    display: block;
+    font-size: var(--type-base);
+    font-weight: 600;
+    color: var(--g-ink);
+}
+
+body.tool-page.optics-lab .optics-related a:hover {
+    color: var(--g-accent);
+}
+
+body.tool-page.optics-lab .optics-related span {
+    display: block;
+    font-size: var(--type-sm);
+    line-height: 1.5;
+    color: var(--g-ink-2);
+}
+
 
 html.optics-embed body>:is(nav, footer, .skip-link),
 html.optics-embed main>:not(.optics-embed-bar, .stats-bar, .tool-content),
-html.optics-embed :is(.optics-guide, .go-fourier-link, .canvas-area>[class*="related"]) {
+html.optics-embed :is(.optics-guide, .go-fourier-link) {
     display: none !important;
 }
 

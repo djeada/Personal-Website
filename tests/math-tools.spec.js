@@ -85,3 +85,159 @@ for (const [tool, field, invalid] of [
     await expect(page.locator("#stats-grid")).not.toBeEmpty();
   });
 }
+
+test.describe("logic gates", () => {
+  const truth = { AND: "0001", OR: "0111", NAND: "1110", NOR: "1000", XOR: "0110", XNOR: "1001" };
+
+  for (const width of [360, 1366, 2560]) {
+    test(`every wire reaches its circle and its gate at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/tools/logic_gates/", { waitUntil: "domcontentloaded" });
+      for (const gate of ["AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR"]) {
+        await page.locator(`[data-gate="${gate}"]`).click();
+        const joints = await page.locator("#gateDiagram").evaluate((svg) => {
+          const box = (element) => element.getBoundingClientRect();
+          const outline = [...svg.querySelectorAll(".gate-symbol .gate-outline")];
+          // Distance from a point to the drawn outline, in screen pixels.
+          const toOutline = (x, y) => Math.min(...outline.flatMap((path) => {
+            const matrix = path.getScreenCTM();
+            const total = path.getTotalLength();
+            return Array.from({ length: 401 }, (_, i) => {
+              const at = path.getPointAtLength((total * i) / 400).matrixTransform(matrix);
+              return Math.hypot(at.x - x, at.y - y);
+            });
+          }));
+          return [...svg.querySelectorAll(".gate-input, #gateOutput")].map((group) => {
+            const wire = box(group.querySelector(".wire"));
+            const port = box(group.querySelector(".port"));
+            const y = wire.top + wire.height / 2;
+            const isOutput = group.id === "gateOutput";
+            return {
+              port: Math.abs(isOutput ? wire.right - port.left : wire.left - port.right),
+              gate: toOutline(isOutput ? wire.left : wire.right, y),
+              size: port.width,
+            };
+          });
+        });
+        expect(joints).toHaveLength(gate === "NOT" ? 2 : 3);
+        for (const joint of joints) {
+          expect(joint.port).toBeLessThanOrEqual(1);
+          expect(joint.gate).toBeLessThanOrEqual(3);
+          expect(joint.size).toBeGreaterThanOrEqual(44);
+        }
+      }
+    });
+  }
+
+  test("inputs, output and truth table agree for every gate", async ({ page }) => {
+    await page.goto("/tools/logic_gates/", { waitUntil: "domcontentloaded" });
+    const output = page.locator("#gateOutput .port-value");
+    for (const [gate, expected] of Object.entries(truth)) {
+      await page.locator(`[data-gate="${gate}"]`).click();
+      await page.locator("#resetButton").click();
+      for (const [row, a, b] of [[0, 0, 0], [1, 0, 1], [3, 1, 1], [2, 1, 0]]) {
+        for (const [id, wanted] of [["#input1", a], ["#input2", b]]) {
+          const input = page.locator(id);
+          if (await input.getAttribute("aria-pressed") !== String(Boolean(wanted))) await input.press("Space");
+        }
+        await expect(output).toHaveText(expected[row]);
+        await expect(page.locator("#truthTable tr.is-current td")).toHaveText([String(a), String(b), expected[row]]);
+      }
+    }
+    await page.locator('[data-gate="NOT"]').click();
+    await expect(output).toHaveText("0");
+    await page.locator("#input1").click();
+    await expect(output).toHaveText("1");
+  });
+
+  test("resizing the window keeps the inputs", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/tools/logic_gates/", { waitUntil: "domcontentloaded" });
+    await page.locator("#input2").click();
+    await expect(page.locator("#gateOutput .port-value")).toHaveText("1");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator("#gateOutput .port-value")).toHaveText("1");
+  });
+});
+
+test("covariance quadrants: upper right and lower left are the positive ones", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__fills = [];
+    const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
+      window.__fills.push({ colour: String(this.fillStyle), x, y, width, height });
+      return fillRect.call(this, x, y, width, height);
+    };
+  });
+  await page.goto("/tools/correlation_visualizer/");
+  await page.locator("#show-quadrants").check();
+  const quadrants = await page.evaluate(() => {
+    const washes = window.__fills.filter((fill) => fill.colour.startsWith("rgba") && fill.width > 40 && fill.height > 40).slice(-4);
+    const left = Math.min(...washes.map((fill) => fill.x));
+    const top = Math.min(...washes.map((fill) => fill.y));
+    return washes.map((fill) => {
+      const [red, green] = fill.colour.match(/\d+/g).map(Number);
+      return { sameSide: (fill.x > left) === (fill.y === top), positive: green > red };
+    });
+  });
+  expect(quadrants).toHaveLength(4);
+  for (const quadrant of quadrants) expect(quadrant.positive).toBe(quadrant.sameSide);
+});
+
+for (const [tool, panels] of [
+  ["eigenvalues", ".matrix-panel, .transform-panel, .working-panel, .teaching-panel"],
+  ["matrix_decompositions", ".visual-panel, .results-panel, .teaching-panel"],
+  ["matrix_multiplication", ".geometry-plot-panel, .working-panel, .teaching-panel"],
+  ["roots", ".teaching-panel"],
+]) {
+  test(`${tool}: panels share the page's left edge and stay on the page`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(`/tools/${tool}/`);
+    const { edge, right, boxes } = await page.evaluate((selector) => {
+      const crumb = document.querySelector(".breadcrumbs").getBoundingClientRect();
+      return {
+        edge: crumb.left,
+        right: crumb.right,
+        boxes: [...document.querySelectorAll(selector)].filter((panel) => panel.offsetWidth).map((panel) => panel.getBoundingClientRect().toJSON()),
+      };
+    }, panels);
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) expect(box.right).toBeLessThanOrEqual(right + 1);
+    expect(Math.min(...boxes.map((box) => box.left))).toBeCloseTo(edge, 0);
+    expect(Math.max(...boxes.map((box) => box.right))).toBeCloseTo(right, 0);
+  });
+}
+
+test("mean and standard deviation: bars have the height the density axis says", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__drawn = [];
+    for (const name of ["fillRect", "fillText"]) {
+      const draw = CanvasRenderingContext2D.prototype[name];
+      CanvasRenderingContext2D.prototype[name] = function (...args) {
+        window.__drawn.push({ name, args, align: this.textAlign, colour: String(this.fillStyle) });
+        return draw.apply(this, args);
+      };
+    }
+  });
+  await page.goto("/tools/spread_visualizer/");
+  await page.evaluate(() => { window.__drawn = []; });
+  await page.locator("#dataset-a").fill("42, 44, 45, 46, 48, 49, 50, 51, 52, 54, 55, 56, 58");
+  await page.locator(".draw-button").click();
+  const area = await page.evaluate(() => {
+    const last = window.__drawn;
+    const ticks = last.filter((item) => item.name === "fillText" && /^[\d.]+$/.test(item.args[0]));
+    const density = ticks.filter((item) => item.align === "right").map(({ args }) => [Number(args[0]), args[2]]);
+    const values = ticks.filter((item) => item.align === "center").map(({ args }) => [Number(args[0]), args[1]]);
+    const perUnit = (pairs) => {
+      const [low, high] = [pairs[0], pairs.find((pair) => pair[0] > pairs[0][0])];
+      return Math.abs((high[1] - low[1]) / (high[0] - low[0]));
+    };
+    const bars = last.filter((item) => item.name === "fillRect" && item.colour.startsWith("rgba") && item.args[3] > 1);
+    const base = ({ args }) => Math.round(args[1] + args[3]);
+    const first = bars.filter((item) => item.colour === bars[0].colour && base(item) === base(bars[0]));
+    // Each bar is drawn 2 px narrower than its bin.
+    return first.reduce((sum, { args }) => sum + (args[2] + 2) * args[3], 0) / perUnit(density) / perUnit(values);
+  });
+  expect(area).toBeGreaterThan(0.97);
+  expect(area).toBeLessThan(1.03);
+});

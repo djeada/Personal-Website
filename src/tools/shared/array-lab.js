@@ -31,34 +31,36 @@
         return {
             ctx,
             w,
-            h
+            h,
+            /* Text and margins follow the page's font size, which grows on large monitors. */
+            u: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
         };
     }
-
-    const POINTER_ROW = 13;
 
     function drawBars(canvas, trace, frame, previous, t, options = {}) {
         const {
             ctx,
             w,
-            h
+            h,
+            u
         } = fit(canvas);
         if (!w || !h) return;
         const c = options.colors || palette(),
             n = frame.order.length,
             small = options.small,
-            pad = small ? 0 : 10,
+            row = 15 * u,
+            pad = small ? 0 : 4,
             slot = (w - pad * 2) / n,
             bar = Math.max(1, slot - (small ? 1 : Math.min(6, Math.max(1, slot * .16)))),
-            top = small ? 2 : 24,
-            base = h - (small ? 1 : 18 + POINTER_ROW * 2),
+            top = small ? 2 : 24 * u,
+            base = h - (small ? 1 : 20 * u + row * 2),
             max = Math.max(...trace.values, options.target ?? 0, 1),
             from = new Array(n),
             has = (list, i) => list && list.includes(i),
             xOf = (i) => pad + i * slot + slot / 2,
             yOf = (v) => base - Math.max(2, (base - top) * v / max),
-            values = !small && slot >= 20,
-            fontSize = Math.max(10, Math.min(13, slot * .42));
+            values = !small && slot >= 20 * u,
+            fontSize = Math.min(18 * u, Math.max(11 * u, slot * .42));
         (previous || frame).order.forEach((id, i) => {
             from[id] = i;
         });
@@ -66,9 +68,10 @@
         ctx.textAlign = "center";
         if (!small && frame.range && frame.range[0] <= frame.range[1]) {
             ctx.fillStyle = c.panel2;
-            ctx.fillRect(pad + frame.range[0] * slot, top - 18, (frame.range[1] - frame.range[0] + 1) * slot, base - top + 18);
+            ctx.fillRect(pad + frame.range[0] * slot, top - 20 * u, (frame.range[1] - frame.range[0] + 1) * slot, base - top + 20 * u);
         }
-        const moving = [];
+        const moving = [],
+            written = [];
         frame.order.forEach((id, i) => (from[id] === i || t >= 1 ? moving.unshift([id, i]) : moving.push([id, i])));
         moving.forEach(([id, i]) => {
             const v = trace.values[id],
@@ -89,35 +92,45 @@
             if (values) {
                 ctx.fillStyle = has(frame.on, i) ? c.gold : has(frame.mark, i) ? c.moon : has(frame.done, i) ? c.verdigris : out ? c.ink3 : c.ink2;
                 ctx.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
-                ctx.fillText(v, x, y - 6);
+                ctx.fillText(v, x, y - 6 * u);
+                written.push([x, y - 6 * u, ctx.measureText(v).width / 2 + 3 * u]);
             }
         });
         if (small) return;
         ctx.fillStyle = c.ruleStrong;
         ctx.fillRect(pad, base, w - pad * 2, 1);
-        ctx.font = '400 10px "IBM Plex Mono", monospace';
+        ctx.font = `400 ${11 * u}px "IBM Plex Mono", monospace`;
         ctx.fillStyle = c.ink3;
-        const every = slot >= 16 ? 1 : slot >= 9 ? 2 : 5;
-        for (let i = 0; i < n; i += every) ctx.fillText(i, xOf(i), base + 13);
+        const every = slot >= 18 * u ? 1 : slot >= 9 * u ? 2 : 5;
+        for (let i = 0; i < n; i += every) ctx.fillText(i, xOf(i), base + 14 * u);
         const labels = {};
         Object.entries(frame.ptr).forEach(([name, i]) => (labels[i] = labels[i] || []).push(name));
-        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.font = `600 ${13 * u}px "IBM Plex Mono", monospace`;
         ctx.fillStyle = c.gold;
         let lastEnd = [-99, -99];
         Object.keys(labels).map(Number).sort((a, b) => a - b).forEach((i) => {
             const text = labels[i].join(" = "),
                 half = ctx.measureText(text).width / 2,
                 x = Math.max(half + 1, Math.min(w - half - 1, xOf(i))),
-                row = x - half > lastEnd[0] + 5 ? 0 : 1;
-            ctx.fillText(text, x, base + 14 + POINTER_ROW * (row + 1));
-            lastEnd[row] = x + half;
+                level = x - half > lastEnd[0] + 5 ? 0 : 1;
+            ctx.fillText(text, x, base + 14 * u + row * (level + 1));
+            lastEnd[level] = x + half;
         });
         if (options.target !== undefined && options.target !== null) {
             const y = Math.round(yOf(options.target)) + .5;
             ctx.strokeStyle = c.ember;
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
-            ctx.moveTo(pad, y);
+            // The line leaves out the numbers it would strike through.
+            let from = pad;
+            written.filter((label) => y > label[1] - fontSize * .85 && y < label[1] + 2 * u).sort((a, b) => a[0] - b[0]).forEach(([x, , half]) => {
+                if (x - half > from) {
+                    ctx.moveTo(from, y);
+                    ctx.lineTo(x - half, y);
+                }
+                from = Math.max(from, x + half);
+            });
+            ctx.moveTo(from, y);
             ctx.lineTo(w - pad, y);
             ctx.stroke();
             ctx.setLineDash([]);
@@ -155,6 +168,8 @@
             debt = 0,
             raf = 0;
 
+        /* A phone has room for the numbers over 12 bars, not over 24. */
+        const START = canvas.clientWidth < 500 ? 12 : 24;
         const algorithm = () => options.algorithms[ui.algorithm.value];
         const frame = () => lab.trace.frames[lab.at];
         const draw = () => drawBars(canvas, lab.trace, frame(), from, t * t * (3 - 2 * t), {
@@ -310,7 +325,7 @@
         });
         $("reset-defaults").onclick = () => {
             ui.algorithm.value = options.first;
-            ui.size.value = 24;
+            ui.size.value = START;
             ui.speed.value = 4;
             options.defaults?.();
             setValues(random());
@@ -343,6 +358,7 @@
                 v = parseValues(q.get("values") || "");
             if (q.get("algorithm") in options.algorithms) ui.algorithm.value = q.get("algorithm");
             options.open?.(q);
+            if (!lab.original.length) ui.size.value = START;
             setValues(valid(v) ? v : lab.original.length ? lab.original : random());
         }
         window.addEventListener("hashchange", () => {

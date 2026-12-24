@@ -10,8 +10,12 @@ async function open(page) {
 async function run(page, structure, operation, primary = "", secondary = "") {
   await page.selectOption("#structure-select", structure);
   await page.click(`[data-operation="${operation}"]`);
-  await page.fill("#value-input", primary);
-  await page.fill("#secondary-input", secondary);
+  // Only the inputs an operation reads are on show, so a value for a hidden one is a mistake.
+  for (const [selector, value] of [["#value-input", primary], ["#secondary-input", secondary]]) {
+    const input = page.locator(selector);
+    if (await input.isVisible()) await input.fill(value);
+    else expect(value, `${operation} on ${structure} hides ${selector}`).toBe("");
+  }
   await page.click("#execute-operation");
   await page.waitForFunction(
     () =>
@@ -28,6 +32,35 @@ async function run(page, structure, operation, primary = "", secondary = "") {
     trace: document.querySelector("#trace-list li").textContent.trim(),
   }));
 }
+
+test("the first run finds something, and a typed value survives a change of operation", async ({ page }) => {
+  await open(page);
+  const keys = await page.evaluate(() => Array.from(document.querySelectorAll("#structure-select option")).map((o) => o.value));
+  for (const key of keys.filter((k) => k !== "disjointSet")) {
+    await page.selectOption("#structure-select", key);
+    const stored = await page.locator("#model-view").textContent();
+    expect(stored, `${key} holds its first search value`).toContain(await page.inputValue("#value-input"));
+  }
+  await page.selectOption("#structure-select", "array");
+  await expect(page.locator("#secondary-input")).toBeHidden();
+  await page.click('[data-operation="add"]');
+  await expect(page.locator("#value-input")).toHaveValue("4");
+  await page.fill("#value-input", "99");
+  await page.click('[data-operation="remove"]');
+  await expect(page.locator("#value-input")).toHaveValue("99");
+});
+
+test("drawings grow with the stage and cost labels stay on one line", async ({ page }) => {
+  await open(page);
+  const size = () => page.locator("#structure-visual .tree-node").first().evaluate((node) => node.offsetWidth);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.selectOption("#structure-select", "bst");
+  const laptop = await size();
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await expect.poll(size).toBeGreaterThan(laptop * 1.3);
+  const wrapped = await page.locator("#complexity-list span").evaluateAll((spans) => spans.filter((s) => s.scrollWidth > s.clientWidth + 1).length);
+  expect(wrapped).toBe(0);
+});
 
 test("linear search reports the number of slots it actually compared", async ({ page }) => {
   await open(page);

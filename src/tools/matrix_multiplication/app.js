@@ -267,12 +267,14 @@
         const displayFont = "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif";
         const monoFont = "'IBM Plex Mono', ui-monospace, monospace";
         const sansFont = "'IBM Plex Sans', system-ui, sans-serif";
+        // The page's root font size grows on large monitors, and the drawing follows it.
+        const u = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
         ctx.clearRect(0, 0, width, height);
         ctx.fillStyle = surface;
         ctx.fillRect(0, 0, width, height);
         if (!lastProductPlot?.available) {
             ctx.fillStyle = muted;
-            ctx.font = `14px ${sansFont}`;
+            ctx.font = `${14 * u}px ${sansFont}`;
             ctx.textAlign = "center";
             ctx.fillText("Multiply two 2 × 2 matrices to plot.", width / 2, height / 2, width - 12);
             return;
@@ -305,11 +307,11 @@
                 note: "the final product"
             }
         ];
-        const panelGap = 18;
+        const panelGap = 36 * u;
         const singleStage = width < 820;
         const panelWidth = singleStage ? width : (width - panelGap * 2) / 3;
-        const plotTop = 82;
-        const plotHeight = height - 163;
+        const plotTop = 84 * u;
+        const plotHeight = height - 166 * u;
 
 
         const shapePoints = [
@@ -360,19 +362,19 @@
             ctx.strokeStyle = index === geometryStage ? accent : border;
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.rect(left + .5, 8.5, panelWidth - 1, height - 18);
+            ctx.rect(left + .5, .5, panelWidth - 1, height - 1);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = text;
-            ctx.font = `600 20px ${displayFont}`;
+            ctx.font = `600 ${20 * u}px ${displayFont}`;
             ctx.textAlign = "center";
-            ctx.fillText(stage.title, left + panelWidth / 2, 32);
+            ctx.fillText(stage.title, left + panelWidth / 2, 28 * u);
             ctx.fillStyle = index === geometryStage ? accent : text;
-            ctx.font = `500 13px ${monoFont}`;
-            ctx.fillText(stage.formula, left + panelWidth / 2, 55);
+            ctx.font = `500 ${14 * u}px ${monoFont}`;
+            ctx.fillText(stage.formula, left + panelWidth / 2, 52 * u);
             ctx.fillStyle = muted;
-            ctx.font = `12px ${sansFont}`;
-            ctx.fillText(`${stage.note} · auto-fit`, left + panelWidth / 2, 73);
+            ctx.font = `${13 * u}px ${sansFont}`;
+            ctx.fillText(`${stage.note}, scaled to fit`, left + panelWidth / 2, 72 * u);
             ctx.save();
             ctx.beginPath();
             ctx.rect(left + 7, plotTop, panelWidth - 14, plotHeight);
@@ -441,20 +443,19 @@
             const first = apply(matrix, [1, 0]);
             const second = apply(matrix, [0, 1]);
             const prefix = index === 0 ? "" : index === 1 ? "B" : "AB";
-            ctx.font = `500 12px ${monoFont}`;
+            ctx.font = `500 ${13 * u}px ${monoFont}`;
             ctx.textAlign = "center";
             ctx.fillStyle = firstColor;
-            ctx.fillText(`${prefix}e₁ = (${fmt(first[0])}, ${fmt(first[1])})`, left + panelWidth / 2, height - 64, panelWidth - 14);
+            ctx.fillText(`${prefix}e₁ = (${fmt(first[0])}, ${fmt(first[1])})`, left + panelWidth / 2, height - 58 * u, panelWidth - 14);
             ctx.fillStyle = secondColor;
-            ctx.fillText(`${prefix}e₂ = (${fmt(second[0])}, ${fmt(second[1])})`, left + panelWidth / 2, height - 46, panelWidth - 14);
+            ctx.fillText(`${prefix}e₂ = (${fmt(second[0])}, ${fmt(second[1])})`, left + panelWidth / 2, height - 38 * u, panelWidth - 14);
             ctx.fillStyle = Math.abs(det) < 1e-8 ? accent : muted;
-            ctx.font = `12px ${sansFont}`;
+            ctx.font = `${13 * u}px ${sansFont}`;
             const area = det === 0 ? "The square collapses (area = 0)" : `Area = |det| = ${fmt(Math.abs(det))}`;
-            ctx.fillText(area, left + panelWidth / 2, height - 25, panelWidth - 14);
+            ctx.fillText(area, left + panelWidth / 2, height - 16 * u, panelWidth - 14);
             if (!singleStage && index < 2) {
-                ctx.fillStyle = accent;
-                ctx.font = `20px ${sansFont}`;
-                ctx.fillText("→", left + panelWidth + panelGap / 2, height / 2);
+                const middle = plotTop + plotHeight / 2;
+                drawArrow([left + panelWidth + 7 * u, middle], [left + panelWidth + panelGap - 7 * u, middle], accent);
             }
         });
     }
@@ -587,7 +588,7 @@
             }
             renderResult(result, A, B);
             const scalarMultiplications = rowsA * colsA * colsB;
-            setTeaching(`The ${rowsA} by ${colsB} product contains ${rowsA * colsB} dot products. Select any result cell to see its ${colsA}-term calculation.`, [`Output shape: ${rowsA} × ${colsB}`, `Dot products: ${rowsA * colsB}`, `Terms per cell: ${colsA}`, `Scalar operations: ${scalarMultiplications} multiply, ${rowsA * colsB * Math.max(0, colsA - 1)} add`]);
+            setTeaching(`The ${rowsA} by ${colsB} product contains ${rowsA * colsB} dot products. Select any result cell to see its calculation.`, [`Output shape: ${rowsA} × ${colsB}`, `Dot products: ${rowsA * colsB}`, `Terms per cell: ${colsA}`, `Scalar operations: ${scalarMultiplications} multiply, ${rowsA * colsB * Math.max(0, colsA - 1)} add`]);
             setStatus("Multiplication complete. Select a result or use the arrow keys to inspect it.", "success");
             return true;
         } catch (error) {

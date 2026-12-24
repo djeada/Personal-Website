@@ -182,11 +182,60 @@ section:where(.tool-content)>* {
     padding: 0;
 }
 
+/* The site's rules for page sections would narrow and indent the panels inside a tool. */
+:where(body.tool-page main) section>* {
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: 0;
+}
+
+:where(body.tool-page main) p {
+    padding-inline: 0;
+}
+
 
 
 :where(body.tool-page) {
     --shell: 1360px;
     --gutter: clamp(12px, 2.8vw, 40px);
+    --roomy: 1;
+}
+
+/* Large monitors: the page and its type grow together instead of leaving a small column. */
+@media (min-width: 1700px) {
+    :where(body.tool-page) {
+        --roomy: 1.18;
+    }
+
+    :where(html:has(> body.tool-page)) {
+        font-size: 106.25%;
+    }
+}
+
+@media (min-width: 2200px) {
+    :where(body.tool-page) {
+        --roomy: 1.45;
+    }
+
+    :where(html:has(> body.tool-page)) {
+        font-size: 118.75%;
+    }
+}
+
+/* The menu bar shares the left and right edge of the page below it. */
+@media (min-width: 1101px) {
+    html body.tool-page nav:not(main *) {
+        padding-inline: max(var(--gutter), calc((100% - max(var(--content-max, 1200px), var(--shell) * var(--roomy))) / 2));
+    }
+}
+
+/* So does the footer. */
+html body.tool-page>footer {
+    padding-inline: max(var(--gutter), calc((100% - max(var(--content-max, 1200px), var(--shell) * var(--roomy))) / 2));
+}
+
+html body.tool-page>footer>div {
+    max-width: none;
 }
 
 html body.tool-page main {
@@ -194,7 +243,7 @@ html body.tool-page main {
     width: 100% !important;
     max-width: none !important;
     margin-inline: 0 !important;
-    padding-inline: max(var(--gutter), calc((100% - var(--shell)) / 2)) !important;
+    padding-inline: max(var(--gutter), calc((100% - var(--shell) * var(--roomy)) / 2)) !important;
 }
 
 body.tool-page section:has(> main) {
@@ -643,4 +692,12 @@ body.tool-page main>section:has(> header)>.la {
 body.tool-page main>.stats-bar+.tool-content {
     margin-top: 0;
     padding-top: 0;
+}
+
+/* On a small screen the settings stand below the board but come first in the page. Until the whole page
+   has arrived (the footer is its last part) they stay invisible, or a slow phone would show them at the top. */
+@media (max-width: 1024px) {
+    body.tool-page:not(:has(> footer)) :is(.options-sidebar, .controls-panel, .duplicate-words-toolbar) {
+        visibility: hidden;
+    }
 }

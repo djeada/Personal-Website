@@ -166,6 +166,129 @@
 
 
 
+    // In the optics lab a drawing and its labels grow together: a tool always draws at laptop
+    // size, and on a large screen the whole drawing is enlarged. Phones draw at their real size.
+    const inLab = () => hasDOM && !!document.body && document.body.classList.contains("optics-lab");
+
+    function drawingScale(cssWidth) {
+        const page = Math.max(1, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
+        return page * Math.min(1.35, Math.max(1, 1 + (cssWidth - 480) / 3500));
+    }
+
+
+    // Where the pointer is in the coordinates that the tool draws in.
+    function pointer(event, canvas) {
+        const box = canvas.getBoundingClientRect(),
+            scale = canvas.__opticsScale || 1;
+        return {
+            x: (event.clientX - box.left) / scale,
+            y: (event.clientY - box.top) / scale
+        };
+    }
+
+
+    // Labels stay readable over curves and pictures (a thin dark outline) and inside the drawing,
+    // and "n_eff" is written with a real subscript.
+    const SUBSCRIPT = /_([\p{L}\p{N}]+)/u;
+
+    function tidyLabels(ctx, handle) {
+        const proto = CanvasRenderingContext2D.prototype;
+
+        function pieces(text) {
+            const parts = text.split(SUBSCRIPT),
+                font = ctx.font,
+                size = parseFloat(/([\d.]+)px/.exec(font)[1]),
+                small = font.replace(/[\d.]+px/, Math.max(9, size * 0.76).toFixed(2) + "px");
+            let width = 0;
+            const list = parts.map((part, i) => {
+                ctx.font = i % 2 ? small : font;
+                const piece = {
+                    text: part,
+                    font: ctx.font,
+                    x: width,
+                    low: i % 2 ? size : 0
+                };
+                width += proto.measureText.call(ctx, part).width;
+                return piece;
+            }).filter((piece) => piece.text);
+            ctx.font = font;
+            return {
+                list,
+                width
+            };
+        }
+
+        ctx.measureText = function(text) {
+            text = String(text);
+            const box = proto.measureText.call(ctx, text);
+            if (!SUBSCRIPT.test(text)) return box;
+            const width = pieces(text).width,
+                before = ctx.textAlign === "center" ? width / 2 : ctx.textAlign === "right" || ctx.textAlign === "end" ? width : 0;
+            return {
+                width,
+                actualBoundingBoxLeft: before,
+                actualBoundingBoxRight: width - before,
+                actualBoundingBoxAscent: box.actualBoundingBoxAscent,
+                actualBoundingBoxDescent: box.actualBoundingBoxDescent
+            };
+        };
+
+        function draw(text, x, y, rest) {
+            if (isLight(ctx.fillStyle)) {
+                ctx.save();
+                ctx.setLineDash([]);
+                ctx.lineJoin = "round";
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = "rgba(14, 18, 24, 0.8)";
+                proto.strokeText.call(ctx, text, x, y, ...rest);
+                ctx.restore();
+            }
+            proto.fillText.call(ctx, text, x, y, ...rest);
+        }
+
+        ctx.fillText = function(text, x, y, ...rest) {
+            text = String(text).replace(/(^|[\s=(∠≤≥<>±])-(?=[\d.])/g, "$1−");
+            const m = ctx.getTransform(),
+                box = ctx.measureText(text);
+            if (Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6 && m.a > 0) {
+                const k = m.a,
+                    left = m.e + (x - box.actualBoundingBoxLeft) * k,
+                    right = m.e + (x + box.actualBoundingBoxRight) * k,
+                    edge = 3 * handle.dpr,
+                    anchor = m.e + x * k,
+                    full = ctx.canvas.width;
+                if (anchor >= 0 && anchor <= full && right - left < full - 2 * edge) {
+                    if (left < edge) x += (edge - left) / k;
+                    else if (right > full - edge) x -= (right - full + edge) / k;
+                }
+            }
+            if (!SUBSCRIPT.test(text)) return draw(text, x, y, rest);
+            ctx.save();
+            const lower = {
+                    top: 0.42,
+                    hanging: 0.42,
+                    middle: 0.24
+                } [ctx.textBaseline] || 0.18,
+                start = x - box.actualBoundingBoxLeft;
+            const {
+                list
+            } = pieces(text);
+            ctx.textAlign = "left";
+            for (const piece of list) {
+                ctx.font = piece.font;
+                draw(piece.text, start + piece.x, y + piece.low * lower, []);
+            }
+            ctx.restore();
+        };
+    }
+
+    function isLight(style) {
+        const hex = /^#([0-9a-f]{6})$/i.exec(style),
+            parts = hex ? [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) : (String(style).match(/[\d.]+/g) || []).map(Number);
+        return parts.length >= 3 && 0.3 * parts[0] + 0.59 * parts[1] + 0.11 * parts[2] > 90;
+    }
+
+
     function setupCanvas(canvas, opts = {}) {
         const {
             aspect = 16 / 9, minHeight = 180, maxHeight = 560
@@ -179,22 +302,33 @@
             height: 0,
             dpr: 1
         };
+        const lab = inLab();
+        if (lab) tidyLabels(ctx, handle);
         let lastKey = "",
             mqDpr = null;
 
         function measure() {
-            const cssW = canvas.clientWidth || (canvas.parentElement && canvas.parentElement.clientWidth) || 600;
-            const h = opts.height != null ? opts.height : Math.round(Math.min(maxHeight, Math.max(minHeight, cssW / aspect)));
+            const cssW = Math.max(1, Math.round(canvas.clientWidth || (canvas.parentElement && canvas.parentElement.clientWidth) || 600));
+            const scale = lab ? drawingScale(cssW) : 1;
+            let h = opts.height;
+            if (h != null) h *= scale;
+            else {
+                const ratio = typeof aspect === "function" ? aspect(cssW / scale) : aspect;
+                h = scale * Math.min(maxHeight, Math.max(minHeight, cssW / scale / ratio));
+                if (scale > 1) h = Math.max(minHeight * scale, Math.min(h, Math.max(maxHeight, window.innerHeight * 0.72)));
+            }
             return {
-                w: Math.max(1, Math.round(cssW)),
-                h
+                w: cssW,
+                h: Math.round(h),
+                scale
             };
         }
 
         function resize(force) {
             const {
                 w,
-                h
+                h,
+                scale
             } = measure();
             const dpr = Math.max(1, window.devicePixelRatio || 1);
             const key = w + "x" + h + "@" + dpr;
@@ -203,9 +337,10 @@
             canvas.style.setProperty("height", h + "px", "important");
             canvas.width = Math.round(w * dpr);
             canvas.height = Math.round(h * dpr);
-            handle.width = w;
-            handle.height = h;
-            handle.dpr = dpr;
+            canvas.__opticsScale = scale;
+            handle.width = w / scale;
+            handle.height = h / scale;
+            handle.dpr = dpr * scale;
             redraw();
             return true;
         }
@@ -440,6 +575,40 @@
     }
 
 
+    const KEY_LINE = 20;
+
+    // Sets the row and the left edge of every entry of the key and returns the number of rows.
+    function placeKey(ctx, entries, width, fs, th) {
+        ctx.save();
+        ctx.font = fs + "px " + (th.font || FONT_FAMILY);
+        let row = 0,
+            left = 0;
+        for (const entry of entries) {
+            const w = KEY_LINE + 6 + ctx.measureText(entry.s.label).width;
+            if (left > 0 && left + w > width) {
+                row++;
+                left = 0;
+            }
+            entry.row = row;
+            entry.left = left;
+            left += w + 18;
+        }
+        ctx.restore();
+        return row + 1;
+    }
+
+
+    // Does the line from a to b pass through the box?
+    function crosses(a, b, box) {
+        const left = Math.max(box.x, Math.min(a.x, b.x)),
+            right = Math.min(box.x + box.w, Math.max(a.x, b.x));
+        if (left > right) return false;
+        const yAt = (x) => a.x === b.x ? a.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x),
+            top = a.x === b.x ? Math.min(a.y, b.y) : Math.min(yAt(left), yAt(right)),
+            bottom = a.x === b.x ? Math.max(a.y, b.y) : Math.max(yAt(left), yAt(right));
+        return bottom >= box.y - 2 && top <= box.y + box.h + 2;
+    }
+
     function plot(ctx, rect, opts) {
         const th = opts.theme || CANVAS_PALETTE;
         const fs = Math.max(11, opts.fontSize || 12);
@@ -476,6 +645,14 @@
             t: opts.title ? fs * 2.1 : fs * 0.9,
             b: fs * 3.4
         }, opts.margin || {});
+        // In the optics lab the key stands above the plot, so that it never covers a curve.
+        const keyed = opts.legend !== false && opts.legend !== "outside" ? series.map((s, i) => ({
+                s,
+                i
+            })).filter((o) => o.s.label) : [],
+            keyAbove = keyed.length > 0 && inLab(),
+            keyTop = rect.y + (opts.title ? fs * 1.7 : fs * 0.4);
+        if (keyAbove) m.t += placeKey(ctx, keyed, rect.w - m.l - m.r, fs, th) * (fs + 7);
         const P = {
             x: rect.x + m.l,
             y: rect.y + m.t,
@@ -593,6 +770,16 @@
             ctx.font = fs + "px " + (th.font || FONT_FAMILY);
         }
 
+        // Bars or bands that belong behind the curves.
+        if (opts.under) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(P.x, P.y, P.w, P.h);
+            ctx.clip();
+            opts.under(map);
+            ctx.restore();
+        }
+
         ctx.save();
         ctx.beginPath();
         ctx.rect(P.x, P.y, P.w, P.h);
@@ -677,8 +864,72 @@
 
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
+        const lab = inLab(),
+            taken = opts.keepClear ? opts.keepClear(map) : [],
+            cursorX = opts.cursor && Number.isFinite(opts.cursor.x) ? xToPx(opts.cursor.x) : NaN;
+        let paths = null;
+        // How many curves and earlier labels a box would cover.
+        const lines = (opts.markers || []).map((mk) => mk.x).concat(opts.avoid || []).map(xToPx);
+        const covers = (box) => {
+            let n = lines.concat(cursorX).filter((x) => x > box.x && x < box.x + box.w).length;
+            n += taken.filter((t) => box.x < t.x + t.w + 6 && box.x + box.w + 6 > t.x && box.y < t.y + t.h && box.y + box.h > t.y).length;
+            paths = paths || series.map((s) => {
+                const p = seriesPoints(s);
+                return Array.from({
+                    length: p.n
+                }, (_, i) => ({
+                    x: xToPx(p.x(i)),
+                    y: yToPx(p.y(i))
+                }));
+            });
+            const drawn = (at) => Number.isFinite(at.x) && Number.isFinite(at.y);
+            for (const path of paths)
+                if (path.some((at, i) => i > 0 && drawn(at) && drawn(path[i - 1]) && crosses(path[i - 1], at, box))) n++;
+            return n;
+        };
+        // The first place that covers nothing, or else the place that covers least. While the
+        // drawing moves, a label stays where it is and doesn't jump out of the way of every wave.
+        const spots = ctx.canvas.__opticsSpots || (ctx.canvas.__opticsSpots = new Map());
+        const freest = (name, px, places) => {
+            const key = [rect.x, rect.y, Math.round(rect.w), Math.round(rect.h), name].join(),
+                old = spots.get(key),
+                now = performance.now(),
+                moving = !!old && old.of === places.length && now - old.seen < 200,
+                still = moving && Math.abs(old.px - px) < 0.5;
+            let at = old ? old.at : 0,
+                since = moving ? old.since : now,
+                settled = moving && old.settled;
+            if (!(moving && (still && (settled || now - since < 1000) || covers(places[at]) === 0))) {
+                let least = Infinity;
+                places.some((box, i) => {
+                    const n = covers(box);
+                    if (n < least) {
+                        at = i;
+                        least = n;
+                    }
+                    return n === 0;
+                });
+                settled = still;
+                since = now;
+            }
+            spots.set(key, {
+                at,
+                px,
+                since,
+                settled,
+                of: places.length,
+                seen: now
+            });
+            taken.push(places[at]);
+            return places[at];
+        };
+        const beside = (px, tw, gap) => {
+            const right = px + gap + tw <= P.x + P.w,
+                left = px - gap - tw >= P.x;
+            return right && left ? [px + gap, px - gap - tw] : right ? [px + gap] : left ? [px - gap - tw] : [P.x + P.w - tw - 2];
+        };
         let labelRow = 0;
-        for (const mk of opts.markers || []) {
+        for (const [k, mk] of (opts.markers || []).entries()) {
             const px = xToPx(mk.x);
             if (!(px >= P.x && px <= P.x + P.w)) continue;
             ctx.strokeStyle = mk.color || th.marker;
@@ -692,39 +943,91 @@
             if (mk.label) {
                 ctx.fillStyle = mk.color || th.marker;
                 const tw = ctx.measureText(mk.label).width;
-                const lx = px + 4 + tw > P.x + P.w ? px - 4 - tw : px + 4;
-                ctx.fillText(mk.label, lx, P.y + 4 + (labelRow++ % 3) * (fs + 3));
-            }
-        }
-
-        if (opts.cursor && Number.isFinite(opts.cursor.x)) {
-            const px = xToPx(opts.cursor.x);
-            if (px >= P.x && px <= P.x + P.w) {
-                ctx.strokeStyle = opts.cursor.color || th.cursor;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(px + 0.5, P.y);
-                ctx.lineTo(px + 0.5, P.y + P.h);
-                ctx.stroke();
-                if (opts.cursor.label) {
-                    ctx.font = fs + "px " + (th.mono || MONO_FAMILY);
-                    const tw = ctx.measureText(opts.cursor.label).width;
-                    const lx = Math.min(P.x + P.w - tw - 8, Math.max(P.x + 2, px + 6));
-                    const ly = P.y + P.h - fs - 10;
-                    ctx.fillStyle = th.scrim || CANVAS_PALETTE.scrim;
-                    ctx.fillRect(lx - 3, ly - 2, tw + 6, fs + 6);
-                    ctx.fillStyle = opts.cursor.color || th.cursor;
-                    ctx.fillText(opts.cursor.label, lx, ly + 1);
-                    ctx.font = fs + "px " + (th.font || FONT_FAMILY);
+                let lx = px + 4 + tw > P.x + P.w ? px - 4 - tw : px + 4,
+                    ly = P.y + 4 + (labelRow++ % 3) * (fs + 3);
+                if (lab) {
+                    const rows = Math.max(1, Math.floor((P.h - 8) / (fs + 3))),
+                        places = [];
+                    for (let row = 0; row < rows; row++)
+                        for (const x of beside(px, tw, 5)) places.push({
+                            x,
+                            y: P.y + 4 + row * (fs + 3),
+                            w: tw,
+                            h: fs
+                        });
+                    const spot = freest("marker" + k, px, places);
+                    lx = spot.x;
+                    ly = spot.y;
                 }
+                ctx.fillText(mk.label, lx, ly);
             }
         }
 
-        const labelled = series.map((s, i) => ({
-            s,
-            i
-        })).filter((o) => o.s.label);
-        if (opts.legend !== false && opts.legend !== "outside" && labelled.length) {
+        if (cursorX >= P.x && cursorX <= P.x + P.w) {
+            const px = cursorX;
+            ctx.strokeStyle = opts.cursor.color || th.cursor;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(px + 0.5, P.y);
+            ctx.lineTo(px + 0.5, P.y + P.h);
+            ctx.stroke();
+            if (opts.cursor.label) {
+                ctx.font = fs + "px " + (th.mono || MONO_FAMILY);
+                const tw = ctx.measureText(opts.cursor.label).width;
+                let lx = Math.min(P.x + P.w - tw - 8, Math.max(P.x + 2, px + 6)),
+                    ly = P.y + P.h - fs - 10;
+                if (lab) {
+                    const rows = Math.max(1, Math.floor((P.h - 8) / (fs + 6))),
+                        places = [];
+                    for (let row = 0; row < rows; row++)
+                        for (const x of beside(px, tw + 6, 5)) places.push({
+                            x,
+                            y: P.y + P.h - (row + 1) * (fs + 6) - 4,
+                            w: tw + 6,
+                            h: fs + 6
+                        });
+                    const spot = freest("cursor", px, places);
+                    lx = spot.x + 3;
+                    ly = spot.y + 2;
+                }
+                ctx.fillStyle = th.scrim || CANVAS_PALETTE.scrim;
+                ctx.fillRect(lx - 3, ly - 2, tw + 6, fs + 6);
+                ctx.fillStyle = opts.cursor.color || th.cursor;
+                ctx.fillText(opts.cursor.label, lx, ly + 1);
+                ctx.font = fs + "px " + (th.font || FONT_FAMILY);
+            }
+        }
+
+        const labelled = keyed;
+        if (keyAbove) {
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            for (const {
+                    s,
+                    i,
+                    row,
+                    left
+                } of labelled) {
+                const kx = P.x + left,
+                    ky = keyTop + (row + 0.5) * (fs + 7) - 2;
+                ctx.strokeStyle = s.color || th.series[i % th.series.length];
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.lineWidth = s.width || 2;
+                ctx.setLineDash(s.dash || []);
+                ctx.beginPath();
+                if (s.pointsOnly) {
+                    ctx.arc(kx + KEY_LINE / 2, ky, 3, 0, 2 * Math.PI);
+                    ctx.fill();
+                } else {
+                    ctx.moveTo(kx, ky);
+                    ctx.lineTo(kx + KEY_LINE, ky);
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+                ctx.fillStyle = th.text;
+                ctx.fillText(s.label, kx + KEY_LINE + 6, ky);
+            }
+        } else if (labelled.length) {
             const rowH = fs + 6,
                 sw = 22;
             const w = Math.max(...labelled.map((o) => ctx.measureText(o.s.label).width)) + sw + 18;
@@ -1543,6 +1846,7 @@
         prefersReducedMotion,
         // canvas + loop
         setupCanvas,
+        pointer,
         createLoop,
         // plotting
         plot,

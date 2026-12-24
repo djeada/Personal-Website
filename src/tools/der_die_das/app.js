@@ -84,11 +84,23 @@
         tap: "Tap to reveal",
         off: "Off"
     };
+    const MODE_ABOUT = {
+        classic: "Three lives. Words fall a little faster at every level.",
+        daily: "The same ten nouns for everyone. One try a day.",
+        time: "One minute. A miss costs three seconds.",
+        practice: "Twenty words, no lives and no clock. After a miss you read why.",
+        sentences: "Fill the blank with the right article. No clock."
+    };
+    // A new player meets these first: things everyone knows, der, die and das in turn.
+    const STARTERS = ("Mann Frau Haus Hund Katze Kind Tisch Tür Buch Apfel Milch Auto Vater Mutter Wasser " +
+        "Baum Sonne Brot Stuhl Blume Bett Fisch Schule Fenster Tag Nacht Jahr Zug Lampe Zimmer").split(" ");
+    const ENTER_MS = 800;
     const WORDS_PER_LEVEL = 8;
     const MAX_LIVES = 5;
     const RAMP = 0.88;
     const MIN_FALL = 1900;
     const DROP_SPEED = 7;
+    const DROP_MS = 420; // an answered word lands at once, however slow the pace
     const BONUS_EVERY = 7;
     const STORE_KEY = "ddd:v2";
     const PAGE_URL = "https://adamdjellouli.com/tools/der_die_das/";
@@ -120,13 +132,15 @@
     }
 
     const saved = readStore() || {};
+    // A first visit starts gently: slow words, meanings on the card and no typing rounds. Settings change all three.
+    const firstVisit = !saved.settings;
     const state = {
         settings: Object.assign({
             mode: "classic",
             levels: [1],
-            pace: "normal",
-            meaning: "tap",
-            bonus: true,
+            pace: firstVisit ? "relaxed" : "normal",
+            meaning: firstVisit ? "show" : "tap",
+            bonus: !firstVisit,
             speak: false,
             patterns: false,
             sound: true,
@@ -365,19 +379,28 @@
         background = null;
     }
 
+    // Everything on the board grows and shrinks with it.
     function layout() {
         const compact = W < 560;
-        const binH = compact ? 84 : 102;
+        const unit = compact ? Math.max(0.9, Math.min(1.3, W / 366, H / 470)) : Math.max(0.82, Math.min(1.7, W / 860, H / 540));
+        const px = (size) => Math.round(size * unit);
         return {
             compact,
-            binH,
-            pad: compact ? 5 : 10,
+            unit,
+            px,
+            binH: px(compact ? 88 : 108),
+            pad: px(compact ? 5 : 10),
             laneW: W / 3,
-            binTop: H - binH,
-            wordSize: compact ? 25 : 36,
-            meaningSize: compact ? 13 : 15,
-            metaSize: compact ? 9 : 10
+            binTop: H - px(compact ? 88 : 108),
+            wordSize: px(compact ? 27 : 38),
+            meaningSize: px(compact ? 14 : 17),
+            metaSize: px(compact ? 12 : 13)
         };
+    }
+
+    // The game being played, or the one whose first word is waiting on the board.
+    function scene() {
+        return els.start.hidden ? game : ready;
     }
 
     function laneCenter(lane) {
@@ -398,16 +421,23 @@
         els.canvas.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         background = null;
-        if (game && game.word && oldW) {
+        const shown = scene();
+        if (shown && shown.word && oldW) {
             const scale = W / oldW;
-            game.word.x *= scale;
-            game.word.targetX *= scale;
+            shown.word.x *= scale;
+            shown.word.targetX *= scale;
         }
+        const L = layout();
+        els.stage.style.setProperty("--ddd-bins", `${L.binH}px`);
+        els.stage.style.setProperty("--ddd-unit", L.unit.toFixed(3));
+        placeReady(performance.now());
         draw(performance.now());
     }
 
     function drawBackground(L) {
-        if (!background || background.w !== W || background.h !== H) {
+        // The lanes appear with the falling word; before that they would run through the question.
+        const lanes = els.start.hidden;
+        if (!background || background.w !== W || background.h !== H || background.lanes !== lanes) {
             const off = document.createElement("canvas");
             off.width = Math.round(W * dpr);
             off.height = Math.round(H * dpr);
@@ -417,25 +447,16 @@
             g.fillRect(0, 0, W, H);
             g.strokeStyle = colors.grid;
             g.lineWidth = 1;
-            for (let i = 1; i < 3; i++) {
+            for (let i = 1; lanes && i < 3; i++) {
                 const x = Math.round(i * L.laneW) + 0.5;
                 g.beginPath();
                 g.moveTo(x, 0);
                 g.lineTo(x, L.binTop);
                 g.stroke();
             }
-            g.strokeStyle = colors.rule;
-            for (let y = 10; y < L.binTop - 4; y += 10) {
-                const major = y % 50 === 0;
-                g.beginPath();
-                g.moveTo(0, y + 0.5);
-                g.lineTo(major ? 9 : 4, y + 0.5);
-                g.moveTo(W, y + 0.5);
-                g.lineTo(W - (major ? 9 : 4), y + 0.5);
-                g.stroke();
-            }
             background = {
                 canvas: off,
+                lanes,
                 w: W,
                 h: H
             };
@@ -475,48 +496,56 @@
     }
 
     function drawBins(L, now) {
-        const word = game && game.word;
-        const targetLane = word && game.status === "playing" ? laneAt(word.targetX) : -1;
+        const g = scene();
+        const word = g && g.word;
+        const targetLane = word && g.status === "playing" ? laneAt(word.targetX) : -1;
         GENDERS.forEach((gender, i) => {
             const x = i * L.laneW + L.pad;
             const y = L.binTop + L.pad / 2;
             const w = L.laneW - L.pad * 2;
             const h = L.binH - L.pad;
             const color = colors[gender];
-            const flash = game && game.flash && game.flash.lane === i && now < game.flash.until ? game.flash : null;
-            const reveal = game && game.reveal && game.reveal.lane === i && now < game.reveal.until;
+            const flash = g && g.flash && g.flash.lane === i && now < g.flash.until ? g.flash : null;
+            const reveal = g && g.reveal && g.reveal.lane === i && now < g.reveal.until;
             const flashColor = flash ? (flash.ok ? colors.verdigris : colors.rose) : "";
-            const targeted = i === targetLane;
+            const hovered = i === hoverLane;
+            const under = i === targetLane;
 
             ctx.fillStyle = colors.panel;
             ctx.fillRect(x, y, w, h);
-            if (flash || targeted || reveal) {
+            if (flash || hovered || reveal) {
                 ctx.globalAlpha = flash ? 0.16 : 0.09;
                 ctx.fillStyle = flash ? flashColor : reveal ? colors.verdigris : color;
                 ctx.fillRect(x, y, w, h);
                 ctx.globalAlpha = 1;
+            } else if (under) {
+                // Neutral on purpose: a coloured box under the word would look like a hint at the answer.
+                ctx.fillStyle = colors.panel2;
+                ctx.fillRect(x, y, w, h);
             }
             if (state.settings.patterns) drawPattern(i, x, y, w, h, color);
-            ctx.strokeStyle = flash ? flashColor : reveal ? colors.verdigris : targeted ? color : colors.rule;
+            ctx.strokeStyle = flash ? flashColor : reveal ? colors.verdigris : hovered ? color : under ? colors.ruleStrong : colors.rule;
             ctx.lineWidth = reveal ? 2 : 1;
             ctx.strokeRect(x + (reveal ? 1 : 0.5), y + (reveal ? 1 : 0.5), w - (reveal ? 2 : 1), h - (reveal ? 2 : 1));
             ctx.lineWidth = 1;
             ctx.fillStyle = color;
-            ctx.fillRect(x, y, w, targeted || flash ? 4 : 2);
+            ctx.fillRect(x, y, w, L.px(hovered || flash ? 5 : 3));
 
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillStyle = colors.ink;
-            ctx.font = `600 ${L.compact ? 25 : 33}px ${colors.sans}`;
-            ctx.fillText(ARTICLE[gender], x + w / 2, y + h / 2 - (L.compact ? 7 : 9));
-            ctx.font = `500 ${L.compact ? 9 : 11}px ${colors.mono}`;
+            ctx.font = `600 ${L.px(L.compact ? 27 : 36)}px ${colors.sans}`;
+            ctx.fillText(ARTICLE[gender], x + w / 2, y + h / 2 - L.px(L.compact ? 8 : 11));
+            ctx.font = `400 ${L.metaSize}px ${colors.sans}`;
             ctx.fillStyle = flash ? flashColor : reveal ? colors.verdigris : colors.ink3;
-            const label = flash ? (flash.ok ? "RIGHT" : "NOT HERE") : reveal ? "HERE" : GENDER_NAME[gender].toUpperCase();
-            ctx.fillText(label, x + w / 2, y + h / 2 + (L.compact ? 17 : 21));
-            if (!L.compact && game) {
+            const name = GENDER_NAME[gender];
+            const label = flash ? (flash.ok ? "Right" : "Not here") : reveal ? "Here" : name[0].toUpperCase() + name.slice(1);
+            ctx.fillText(label, x + w / 2, y + h / 2 + L.px(L.compact ? 18 : 23));
+            if (!L.compact && !coarse.matches) {
                 ctx.textAlign = "left";
+                ctx.font = `500 ${L.metaSize}px ${colors.mono}`;
                 ctx.fillStyle = colors.ink3;
-                ctx.fillText(String(i + 1), x + 10, y + 16);
+                ctx.fillText(String(i + 1), x + L.px(11), y + L.px(19));
             }
         });
     }
@@ -526,7 +555,7 @@
         if (entry.homograph) return entry.meaning;
         if (state.settings.meaning === "off") return "";
         if (state.settings.meaning === "show" || word.revealed) return entry.meaning;
-        return coarse.matches ? "tap for the meaning" : "press M for the meaning";
+        return coarse.matches ? "Tap for the meaning" : "Press M for the meaning";
     }
 
     function cardBox(word, L) {
@@ -535,13 +564,15 @@
         const wordW = ctx.measureText(word.entry.word).width;
         ctx.font = `400 ${L.meaningSize}px ${colors.sans}`;
         const meaningW = meaning ? ctx.measureText(meaning).width : 0;
-        const padX = L.compact ? 14 : 22;
-        const inner = Math.max(wordW, meaningW, L.compact ? 80 : 110);
+        const padX = L.px(L.compact ? 16 : 26);
+        const meta = SOURCE_LABEL[word.source] ? L.metaSize + L.px(6) : 0;
+        const inner = Math.max(wordW, meaningW, L.px(L.compact ? 96 : 140));
         const w = Math.min(W - 12, inner + padX * 2);
-        const h = (L.compact ? 22 : 26) + L.wordSize + (meaning ? L.meaningSize + 10 : 0) + (L.compact ? 14 : 18);
+        const h = L.px(L.compact ? 24 : 32) + meta + L.wordSize + (meaning ? L.meaningSize + L.px(9) : 0);
         return {
             w,
             h,
+            meta,
             meaning
         };
     }
@@ -557,13 +588,11 @@
         return `${cut}…`;
     }
 
+    // Said on the card only when a word is there for a reason.
     const SOURCE_LABEL = {
-        new: "NEW WORD",
-        due: "REVIEW",
-        retry: "ONE MORE TIME",
-        review: "PRACTICE",
-        rule: "RULE",
-        mistake: "YOUR MISTAKE"
+        due: "Review",
+        retry: "One more time",
+        mistake: "You missed this one"
     };
 
     function drawCard(word, L, now) {
@@ -574,11 +603,10 @@
         const left = Math.round(cx - box.w / 2);
         const top = Math.round(word.y - box.h / 2);
 
-        if (game.status === "playing" && !calm.matches) {
+        if (scene().status === "playing" && !calm.matches) {
             const lane = laneAt(word.targetX);
             ctx.save();
-            ctx.strokeStyle = colors[GENDERS[lane]];
-            ctx.globalAlpha = 0.45;
+            ctx.strokeStyle = colors.ruleStrong;
             ctx.setLineDash([3, 5]);
             ctx.beginPath();
             ctx.moveTo(Math.round(laneCenter(lane)) + 0.5, top + box.h + 4);
@@ -593,26 +621,23 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(left + 0.5, top + 0.5, box.w - 1, box.h - 1);
 
-        ctx.textBaseline = "top";
-        ctx.textAlign = "left";
-        ctx.font = `500 ${L.metaSize}px ${colors.mono}`;
-        ctx.fillStyle = word.source === "retry" || word.source === "mistake" ? colors.rose : colors.ink3;
-        const metaLeft = SOURCE_LABEL[word.source] || "";
-        ctx.fillText(metaLeft, left + 10, top + 8);
-        ctx.textAlign = "right";
-        ctx.fillStyle = colors.ink3;
-        ctx.fillText(levelName(word.entry.level).toUpperCase(), left + box.w - 10, top + 8);
-
         ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        let y = top + L.px(L.compact ? 11 : 15);
+        if (box.meta) {
+            ctx.font = `400 ${L.metaSize}px ${colors.sans}`;
+            ctx.fillStyle = word.source === "due" ? colors.ink3 : colors.rose;
+            ctx.fillText(SOURCE_LABEL[word.source], cx, y);
+            y += box.meta;
+        }
         ctx.fillStyle = colors.ink;
         ctx.font = `600 ${L.wordSize}px ${colors.sans}`;
-        const wordTop = top + (L.compact ? 20 : 24);
-        ctx.fillText(truncate(word.entry.word, box.w - 16), cx, wordTop);
+        ctx.fillText(truncate(word.entry.word, box.w - 16), cx, y);
         if (box.meaning) {
             ctx.font = `400 ${L.meaningSize}px ${colors.sans}`;
             const placeholder = !word.revealed && state.settings.meaning === "tap" && !word.entry.homograph;
             ctx.fillStyle = placeholder ? colors.ink3 : colors.ink2;
-            ctx.fillText(truncate(box.meaning, box.w - 16), cx, wordTop + L.wordSize + 8);
+            ctx.fillText(truncate(box.meaning, box.w - 16), cx, y + L.wordSize + L.px(7));
         }
     }
 
@@ -623,13 +648,13 @@
         const text = phrase(entry, gender);
         ctx.font = `600 ${L.wordSize}px ${colors.sans}`;
         const textW = ctx.measureText(text).width;
-        const sub = [pluralText(entry), entry.meaning].filter(Boolean).join("  ·  ");
+        const sub = [pluralText(entry), entry.meaning].filter(Boolean).join(", ");
         ctx.font = `400 ${L.meaningSize}px ${colors.sans}`;
         const subW = ctx.measureText(sub).width;
-        const w = Math.min(W - 12, Math.max(textW, subW) + 40);
-        const h = L.wordSize + L.meaningSize + (L.compact ? 46 : 54);
+        const w = Math.min(W - 12, Math.max(textW, subW) + L.px(44));
+        const h = L.wordSize + L.meaningSize + L.metaSize + L.px(L.compact ? 34 : 44);
         const cx = clampX(laneCenter(c.lane), w);
-        const top = Math.round(L.binTop - h - (L.compact ? 14 : 22));
+        const top = Math.round(L.binTop - h - L.px(L.compact ? 14 : 22));
         const left = Math.round(cx - w / 2);
         ctx.fillStyle = colors.panel;
         ctx.fillRect(left, top, w, h);
@@ -640,26 +665,27 @@
 
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
-        ctx.font = `500 ${L.metaSize}px ${colors.mono}`;
+        ctx.font = `400 ${L.metaSize}px ${colors.sans}`;
         ctx.fillStyle = colors.ink3;
-        ctx.fillText(game.mode.wait ? "IT IS · PRESS SPACE OR TAP TO GO ON" : "IT IS", cx, top + 9);
+        ctx.fillText(game.mode.wait ? (coarse.matches ? "Tap to go on" : "Press Space or click to go on") : "It is", cx, top + L.px(11));
+        const wordY = top + L.px(L.compact ? 16 : 19) + L.metaSize;
         ctx.font = `600 ${L.wordSize}px ${colors.sans}`;
         const articleW = ctx.measureText(`${ARTICLE[gender]} `).width;
         const start = cx - textW / 2;
         ctx.textAlign = "left";
         ctx.fillStyle = colors[gender];
-        ctx.fillText(`${ARTICLE[gender]} `, start, top + (L.compact ? 22 : 26));
+        ctx.fillText(`${ARTICLE[gender]} `, start, wordY);
         ctx.fillStyle = colors.ink;
-        ctx.fillText(entry.word, start + articleW, top + (L.compact ? 22 : 26));
+        ctx.fillText(entry.word, start + articleW, wordY);
         ctx.textAlign = "center";
         ctx.font = `400 ${L.meaningSize}px ${colors.sans}`;
         ctx.fillStyle = colors.ink2;
-        ctx.fillText(truncate(sub, w - 20), cx, top + (L.compact ? 26 : 32) + L.wordSize);
+        ctx.fillText(truncate(sub, w - 20), cx, wordY + L.wordSize + L.px(8));
     }
 
-    function drawEffects(L, now) {
-        game.particles = game.particles.filter((p) => now - p.born < p.life);
-        game.particles.forEach((p) => {
+    function drawEffects(g, L, now) {
+        g.particles = g.particles.filter((p) => now - p.born < p.life);
+        g.particles.forEach((p) => {
             const t = (now - p.born) / 1000;
             const k = 1 - (now - p.born) / p.life;
             ctx.globalAlpha = Math.max(0, k);
@@ -668,80 +694,75 @@
         });
         ctx.globalAlpha = 1;
 
-        game.floaters = game.floaters.filter((f) => now - f.born < 900);
-        game.floaters.forEach((f) => {
+        g.floaters = g.floaters.filter((f) => now - f.born < 900);
+        g.floaters.forEach((f) => {
             const k = (now - f.born) / 900;
             ctx.globalAlpha = 1 - k;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.font = `600 ${L.compact ? 15 : 18}px ${colors.mono}`;
+            ctx.font = `600 ${L.px(L.compact ? 17 : 21)}px ${colors.mono}`;
             ctx.fillStyle = f.color;
-            ctx.fillText(f.text, f.x, f.y - (calm.matches ? 0 : 36 * k));
+            ctx.fillText(f.text, f.x, f.y - (calm.matches ? 0 : L.px(38) * k));
         });
         ctx.globalAlpha = 1;
 
-        if (game.banner && now < game.banner.until) {
-            const k = (game.banner.until - now) / 1400;
+        if (g.banner && now < g.banner.until) {
+            const k = (g.banner.until - now) / 1400;
             ctx.globalAlpha = Math.min(1, k * 3);
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.font = `500 ${L.compact ? 11 : 12}px ${colors.mono}`;
-            ctx.fillStyle = colors.accent;
-            ctx.fillText(game.banner.kicker, W / 2, H * 0.3 - (L.compact ? 22 : 28));
-            ctx.font = `600 ${L.compact ? 30 : 42}px ${colors.sans}`;
+            ctx.font = `600 ${L.px(L.compact ? 32 : 46)}px ${colors.sans}`;
             ctx.fillStyle = colors.ink;
-            ctx.fillText(game.banner.text, W / 2, H * 0.3);
+            ctx.fillText(g.banner.text, W / 2, H * 0.3);
             ctx.globalAlpha = 1;
         }
 
-        if (game.mode.clock) {
-            const share = Math.max(0, game.clock / game.mode.clock);
-            ctx.fillStyle = game.clock < 10 ? colors.rose : colors.accent;
-            ctx.fillRect(0, 0, W * share, 2);
+        if (g.mode.clock) {
+            const share = Math.max(0, g.clock / g.mode.clock);
+            ctx.fillStyle = g.clock < 10 ? colors.rose : colors.accent;
+            ctx.fillRect(0, 0, W * share, L.px(3));
         }
     }
 
-    function drawHint(L) {
-        if (game.status !== "playing" || state.totals.answers > 2 || game.answers > 2) return;
+    function drawHint(g, L) {
+        if (g.status !== "playing" || g.correction || state.totals.answers > 3 || g.answers > 3) return;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.font = `500 ${L.compact ? 10 : 11}px ${colors.mono}`;
+        ctx.font = `400 ${L.metaSize}px ${colors.sans}`;
         ctx.fillStyle = colors.ink3;
-        ctx.fillText(coarse.matches ? "TAP THE BOX THE WORD BELONGS IN" : "PRESS 1, 2 OR 3, OR CLICK A BOX", W / 2, L.binTop - 10);
-    }
-
-    function drawIdle(L) {
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `600 ${L.wordSize}px ${colors.sans}`;
+        const text = coarse.matches ? "Tap the box it belongs in" : "Click a box, or press 1, 2 or 3";
+        const w = ctx.measureText(text).width + L.px(20);
+        ctx.fillStyle = colors.canvas;
+        ctx.fillRect((W - w) / 2, L.binTop - L.px(14) - L.metaSize, w, L.metaSize + L.px(8));
         ctx.fillStyle = colors.ink3;
-        ctx.globalAlpha = 0.35;
-        ctx.fillText("Zeitung", laneCenter(1), L.binTop * 0.42);
-        ctx.globalAlpha = 1;
+        ctx.fillText(text, W / 2, L.binTop - L.px(10));
     }
 
     function draw(now) {
-        if (game && game.mode.sentences) return;
+        const g = scene();
+        if (g && g.mode.sentences) return;
         if (!W || !H || !colors.canvas) return;
         const L = layout();
         ctx.clearRect(0, 0, W, H);
-        drawBackground(L);
-        if (!game) {
-            drawIdle(L);
-        } else if (game.correction) {
-            drawCorrection(L);
-        } else if (game.word) {
-            drawCard(game.word, L, now);
+        if (!els.start.hidden && isPlainStart()) {
+            ctx.fillStyle = colors.canvas;
+            ctx.fillRect(0, 0, W, H);
+            return;
         }
+        drawBackground(L);
+        if (g && g.correction) drawCorrection(L);
+        else if (g && g.word) drawCard(g.word, L, now);
         drawBins(L, now);
-        if (game) {
-            drawHint(L);
-            drawEffects(L, now);
+        if (g) {
+            drawHint(g, L);
+            drawEffects(g, L, now);
         }
     }
 
 
     let game = null;
+    let ready = null;
+    let hoverLane = -1;
     let rafId = 0;
     let lastFrame = 0;
 
@@ -763,6 +784,13 @@
             else if (card.due <= day) due.push([entry, card]);
             else seen.push([entry, card]);
         });
+        if (!options.words) {
+            const rank = (entry) => {
+                const place = entry.level === 1 ? STARTERS.indexOf(entry.word) : -1;
+                return place < 0 ? STARTERS.length : place;
+            };
+            fresh.sort((a, b) => rank(a) - rank(b));
+        }
         due.sort((a, b) => a[1].due - b[1].due || b[1].wrong - a[1].wrong);
         seen.sort((a, b) => a[1].step - b[1].step || a[1].due - b[1].due);
         return {
@@ -862,8 +890,7 @@
         return Math.max(MIN_FALL, base * Math.pow(RAMP, game.level - 1));
     }
 
-    function pickEntry() {
-        const g = game;
+    function pickEntry(g) {
         const pools = g.pools;
         const due = g.retry.findIndex((item) => item.at <= g.spawned);
         if (due >= 0) return {
@@ -934,14 +961,7 @@
         } : null;
     }
 
-    function spawn(now) {
-        const pick = pickEntry();
-        if (!pick) {
-            endGame("done");
-            return;
-        }
-        const L = layout();
-        const lane = Math.floor(Math.random() * 3);
+    function deal(g, pick, lane, now) {
         const word = {
             entry: pick.entry,
             source: pick.source,
@@ -955,17 +975,97 @@
             answeredAt: null,
             born: now
         };
-        const box = cardBox(word, L);
+        const box = cardBox(word, layout());
         word.y = -box.h / 2;
         word.w = box.w;
         word.h = box.h;
-        game.word = word;
-        game.spawned += 1;
-        game.unique.add(pick.entry.id);
-        game.recent.push(pick.entry.id);
-        if (game.recent.length > 12) game.recent.shift();
-        const meaning = pick.entry.homograph || state.settings.meaning === "show" ? `, ${pick.entry.meaning}` : "";
-        announce(`${pick.entry.word}${meaning}`);
+        g.word = word;
+        g.spawned += 1;
+        g.unique.add(pick.entry.id);
+        g.recent.push(pick.entry.id);
+        if (g.recent.length > 12) g.recent.shift();
+    }
+
+    function announceWord(entry) {
+        const meaning = entry.homograph || state.settings.meaning === "show" ? `, ${entry.meaning}` : "";
+        announce(`${entry.word}${meaning}`);
+    }
+
+    function spawn(now) {
+        const pick = pickEntry(game);
+        if (!pick) {
+            endGame("done");
+            return;
+        }
+        deal(game, pick, Math.floor(Math.random() * 3), now);
+        announceWord(pick.entry);
+    }
+
+
+    // Sentences have no board, and today's ten may already be played: then the start is text and a button.
+    function isPlainStart() {
+        const mode = state.settings.mode;
+        return mode === "sentences" || (mode === "daily" && Daily.status(state.daily, Daily.dateKey()).done);
+    }
+
+    // Puts the first word of the next game on the board. Answering it starts the game.
+    function prepare() {
+        ready = null;
+        if (entries.length && !isPlainStart()) {
+            const g = newGame();
+            const pick = g && pickEntry(g);
+            if (pick) {
+                g.status = "ready";
+                g.enterAt = performance.now();
+                deal(g, pick, 1, g.enterAt);
+                ready = g;
+            }
+        }
+        renderReady();
+    }
+
+    // The waiting word hangs in the space above the question and the start button.
+    function placeReady(now) {
+        if (!ready || els.start.hidden) return false;
+        const word = ready.word;
+        const L = layout();
+        const box = cardBox(word, L);
+        const free = L.binTop - els.start.offsetHeight;
+        const rest = Math.max(box.h / 2 + L.px(10), free / 2 + L.px(6));
+        const k = calm.matches ? 1 : Math.min(1, (now - ready.enterAt) / ENTER_MS);
+        word.y = -box.h / 2 + (rest + box.h / 2) * (1 - Math.pow(1 - k, 3));
+        return k < 1;
+    }
+
+    function renderReady() {
+        if (els.start.hidden) return;
+        const mode = state.settings.mode;
+        const pick = coarse.matches ? "Tap" : "Click";
+        const title = $("startTitle");
+        const text = $("startText");
+        els.start.classList.toggle("is-plain", isPlainStart());
+        if (mode === "sentences") {
+            const sample = Sentences.pool(state.settings.articleType, state.settings.grammaticalCase)[0];
+            title.textContent = "Which article is missing?";
+            text.textContent = "";
+            if (sample) {
+                const line = document.createElement("span");
+                line.lang = "de";
+                line.className = "ddd-ready-sample";
+                line.textContent = `${sample.before}___${sample.after}`;
+                text.append(line);
+            }
+        } else if (mode === "daily") {
+            const now = Daily.status(state.daily, Daily.dateKey());
+            title.textContent = now.done ? `You scored ${now.right} of ${Daily.SIZE} today` : `Noun ${now.answered + 1} of ${Daily.SIZE}: which box?`;
+            text.textContent = now.done ? "Ten new nouns come after midnight." : `${pick} der, die or das. Your first answer counts.`;
+        } else {
+            title.textContent = "Which box does it belong in?";
+            text.textContent = `${pick} der, die or das to begin.`;
+        }
+        $("startHint").hidden = coarse.matches || !ready;
+        els.stage.classList.toggle("is-waiting", Boolean(ready));
+        kick();
     }
 
     function steer(lane, drop) {
@@ -1024,8 +1124,8 @@
             if (Math.abs(word.targetX - word.x) < 0.5) word.x = word.targetX;
         }
         const travel = L.binTop + word.h / 2;
-        const speed = travel / fallTime();
-        word.y += speed * dt * (word.dropping ? DROP_SPEED : 1);
+        const fall = fallTime();
+        word.y += travel * dt / (word.dropping ? Math.min(fall / DROP_SPEED, DROP_MS) : fall);
         if (word.y + word.h / 2 >= L.binTop) {
             word.y = L.binTop - word.h / 2;
             land(now);
@@ -1186,7 +1286,6 @@
         game.level += 1;
         game.levelProgress = 0;
         game.banner = {
-            kicker: "LEVEL UP",
             text: `Level ${game.level}`,
             until: now + 1400
         };
@@ -1216,9 +1315,12 @@
         updateHud();
     }
 
+    // ae, oe, ue and ss count as ä, ö, ü and ß. Both words are spelled out, because Frauen has a real "ue".
     function normalisePlural(text) {
-        return text.trim().replace(/^die\s+/i, "").toLowerCase().replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü");
+        return text.trim().replace(/^die\s+/i, "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
     }
+
+    const samePlural = (guess, plural) => normalisePlural(guess) === normalisePlural(plural);
 
     function closeBonus() {
         els.bonus.hidden = true;
@@ -1236,12 +1338,12 @@
         event.preventDefault();
         if (!game || game.status !== "bonus") return;
         const entry = game.bonusEntry;
-        const guess = normalisePlural($("bonusInput").value);
-        if (!guess) return;
-        const answer = entry.plural.toLowerCase();
+        const guess = $("bonusInput").value;
+        if (!normalisePlural(guess)) return;
+        const right = samePlural(guess, entry.plural);
         const feedback = $("bonusFeedback");
         els.bonus.querySelector('button[type="submit"]').disabled = true;
-        if (guess === answer) {
+        if (right) {
             game.score += 25 * multiplier(game.streak);
             let reward = "";
             if (game.mode.lives) {
@@ -1260,7 +1362,7 @@
             Sound.wrong();
         }
         updateHud();
-        window.setTimeout(closeBonus, guess === answer ? 900 : 1800);
+        window.setTimeout(closeBonus, right ? 900 : 1800);
     }
 
 
@@ -1465,13 +1567,25 @@
     }
 
 
-    function startGame(options = {}) {
+    // Without options the waiting game begins; a lane answers its first word at once.
+    function startGame(options, lane) {
         if (!entries.length) return;
         Sound.unlock();
-        const fresh = newGame(options);
+        if (!options && ready && ready.date && ready.date !== Daily.dateKey()) prepare();
+        const waiting = options ? null : ready;
+        const fresh = waiting || newGame(options);
         if (!fresh) return;
+        ready = null;
+        hoverLane = -1;
         game = fresh;
-        game.options = options;
+        game.options = options || {};
+        if (waiting) {
+            game.status = "playing";
+            game.bestKey = game.mode.daily ? "" : scoreKey(game.key);
+            game.word.born = performance.now();
+            game.started = Date.now();
+        }
+        els.stage.classList.remove("is-waiting");
         $("game").classList.remove("is-setup");
         if (game.mode.daily && Daily.status(state.daily, game.date).done) {
             showDailyResult();
@@ -1508,6 +1622,8 @@
         els.stage.focus({
             preventScroll: true
         });
+        if (waiting && lane !== undefined) steer(lane, true);
+        else if (waiting) announceWord(game.word.entry);
         lastFrame = performance.now();
         if (!rafId) rafId = window.requestAnimationFrame(loop);
     }
@@ -1563,10 +1679,11 @@
         els.pause.hidden = true;
         els.start.hidden = false;
         $("game").classList.add("is-setup");
-        els.stage.classList.remove("is-playing");
-        els.stage.classList.add("is-static");
+        els.stage.classList.remove("is-playing", "is-static", "is-sentences");
         renderSummary();
         renderModeBests();
+        resize();
+        prepare();
     }
 
     // The saved answers changed underneath today's run, so what is on screen no longer matches them.
@@ -1590,7 +1707,7 @@
             done: daily ? g.date : g.mode.sentences ? "Round complete" : g.mode.wait || g.options.words ? "Practice complete" : "Every word played",
             quit: daily && !daily.done ? `${daily.answered} of ${Daily.SIZE} answered` : "Game ended"
         };
-        $("overReason").textContent = `${g.label} · ${reasons[reason] || "Game over"}`;
+        $("overReason").textContent = `${reasons[reason] || "Game over"} · ${g.label}`;
         $("overTitle").textContent = daily ? `${g.right}/${daily.done ? Daily.SIZE : daily.answered || Daily.SIZE}` : String(g.score);
         const best = $("overBest");
         best.className = "ddd-over-best" + (isBest ? " is-new" : "");
@@ -1634,7 +1751,7 @@
         const newDay = Boolean(daily && g.date !== Daily.dateKey());
         $("againButton").hidden = finished && !newDay;
         $("againButton").textContent = newDay ? "Play today's ten" : !daily ? "Play again" : daily.answered ? "Continue" : "Start";
-        $("setupButton").textContent = daily ? "Play another mode" : "Change settings";
+        $("setupButton").textContent = daily ? "Play another mode" : "Modes and settings";
         els.over.hidden = false;
         els.stage.classList.add("is-static");
         renderProgress();
@@ -1650,18 +1767,19 @@
 
     function loop(now) {
         rafId = 0;
-        if (game && game.mode.sentences) return;
+        if (els.start.hidden && game && game.mode.sentences) return;
         const dt = Math.min(64, now - lastFrame || 16);
         lastFrame = now;
-        if (game && game.status !== "over") update(dt, now);
+        if (els.start.hidden && game && game.status !== "over") update(dt, now);
+        const entering = placeReady(now);
         draw(now);
-        const animating = game && (game.status === "playing" || game.status === "frozen" ||
+        const animating = entering || els.start.hidden && game && (game.status === "playing" || game.status === "frozen" ||
             game.particles.length || game.floaters.length || (game.banner && now < game.banner.until));
         if (animating && !document.hidden) rafId = window.requestAnimationFrame(loop);
     }
 
     function kick() {
-        if (game && game.mode.sentences) return;
+        if (els.start.hidden && game && game.mode.sentences) return;
         if (!rafId) {
             lastFrame = performance.now();
             rafId = window.requestAnimationFrame(loop);
@@ -1818,6 +1936,7 @@
                 persist();
                 renderSummary();
                 renderModeBests();
+                prepare();
             });
             const span = document.createElement("span");
             span.textContent = level.name;
@@ -1837,6 +1956,7 @@
         segmented($("meaningControl"), "meaning", Object.entries(MEANINGS), s.meaning, (value) => {
             s.meaning = value;
             persist();
+            draw(performance.now());
         });
         segmented($("articleControl"), "articleType", [
             ["definite", "Definite"],
@@ -1847,6 +1967,7 @@
             persist();
             renderSummary();
             renderModeBests();
+            renderReady();
         });
         $("caseControl").value = s.grammaticalCase;
         $("optBonus").checked = s.bonus;
@@ -1893,6 +2014,7 @@
         $("nounSettings").hidden = sentences;
         $("nounSettings").classList.toggle("is-daily", daily);
         $("sentenceSettings").hidden = !sentences;
+        $("modeAbout").textContent = MODE_ABOUT[state.settings.mode];
         els.startButton.textContent = sentences ? "Start sentences" : "Start game";
         if (daily) {
             const today = Daily.dateKey();
@@ -1900,7 +2022,7 @@
             const run = Daily.streak(state.daily, today);
             els.startButton.textContent = now.done ? "See today's result" : now.answered ? "Continue today's ten" : "Start today's ten";
             const parts = now.done ? [`You scored ${now.right} of ${Daily.SIZE} today. Ten new nouns come after midnight.`] :
-                now.answered ? [`You have answered ${now.answered} of ${Daily.SIZE}. Your answers so far count.`] : ["Ten nouns, some easy and some harder, the same for everyone today. Your first answer to each one counts."];
+                now.answered ? [`You have answered ${now.answered} of ${Daily.SIZE}. Your answers so far count.`] : ["Some are easy and some harder."];
             if (run) parts.push(`Streak: ${Daily.days(run)}.`);
             $("startSummary").textContent = parts.join(" ");
             return;
@@ -1908,7 +2030,7 @@
         if (sentences) {
             const pool = Sentences.pool(state.settings.articleType, state.settings.grammaticalCase);
             const scope = state.settings.grammaticalCase === "all" ? "all four cases" : Sentences.CASES[state.settings.grammaticalCase].toLowerCase();
-            $("startSummary").textContent = `${pool.length} sentences available · ${Math.min(20, pool.length)} per round · ${scope}. No timer. Each answer explains the case and article; missed sentences return until you get them right.`;
+            $("startSummary").textContent = `${pool.length} sentences available, ${Math.min(20, pool.length)} per round, in ${scope}. Each answer explains the case; missed sentences come back.`;
             return;
         }
         const levels = new Set(state.settings.levels);
@@ -1921,6 +2043,10 @@
             if (!card) fresh += 1;
             else if (card.due <= day) due += 1;
         });
+        if (firstVisit && !Object.keys(state.progress.words).length && state.settings.levels.join() === "1") {
+            $("startSummary").textContent = "You start with the most common words. Missed words come back a few words later.";
+            return;
+        }
         const names = LEVELS.filter((level) => levels.has(level.id)).map((level) => level.name);
         const summary = $("startSummary");
         summary.innerHTML = "";
@@ -1942,33 +2068,30 @@
     }
 
     function renderModeBests() {
-        document.querySelectorAll("[data-best]").forEach((node) => {
-            const best = bestFor(node.dataset.best);
-            node.textContent = best ? `Best ${best}` : "No score yet";
-        });
+        const mode = state.settings.mode;
+        if (mode !== "daily") {
+            const best = bestFor(mode);
+            $("modeBest").textContent = best ? `Best ${best}` : "";
+            return;
+        }
         const today = Daily.dateKey();
         const daily = Daily.status(state.daily, today);
         const run = Daily.streak(state.daily, today);
         const streak = run ? `, streak ${run}` : "";
-        $("dailyBest").textContent = (daily.done ? `Today ${daily.right}/${Daily.SIZE}` : daily.answered ? `${daily.answered} of ${Daily.SIZE} answered` : "Not played today") + streak;
+        $("modeBest").textContent = (daily.done ? `Today ${daily.right}/${Daily.SIZE}` : daily.answered ? `${daily.answered} of ${Daily.SIZE} answered` : "Not played today") + streak;
     }
 
 
     function renderRecap() {
         const recap = $("recap");
         recap.innerHTML = "";
+        $("recapSection").hidden = !(game && game.history.length);
         if (game && game.mode.sentences) {
             renderSentenceRecap(recap);
             return;
         }
         const history = game ? game.history : [];
-        if (!history.length) {
-            const empty = document.createElement("p");
-            empty.className = "la-empty";
-            empty.textContent = "Every word from your game is listed here with its plural, its meaning and the rule behind its gender.";
-            recap.appendChild(empty);
-            return;
-        }
+        if (!history.length) return;
         const seen = new Map();
         history.forEach((item) => {
             const known = seen.get(item.entry.id);
@@ -1998,7 +2121,7 @@
             const li = document.createElement("li");
             const mark = document.createElement("span");
             mark.className = "ddd-mark" + (row.firstWrong ? " is-wrong" : "");
-            mark.textContent = row.firstWrong ? "MISSED" : "RIGHT";
+            mark.textContent = row.firstWrong ? "Missed" : "Right";
             const word = document.createElement("span");
             word.className = "ddd-recap-word";
             word.lang = "de";
@@ -2046,7 +2169,7 @@
             const li = document.createElement("li");
             const mark = document.createElement("span");
             mark.className = `ddd-mark${row.correct ? "" : " is-wrong"}`;
-            mark.textContent = row.correct ? "RIGHT" : "MISSED";
+            mark.textContent = row.correct ? "Right" : "Missed";
             const sentence = document.createElement("span");
             sentence.className = "ddd-recap-word";
             sentence.lang = "de";
@@ -2096,6 +2219,17 @@
                 row.learning += 1;
             }
         });
+        const started = seen > 0 || Object.keys(state.sentenceProgress.words).length > 0;
+        [$("replayMistakes"), $("exportButton"), $("resetButton")].forEach((button) => {
+            button.hidden = !started;
+        });
+        if (!started) {
+            const empty = document.createElement("p");
+            empty.className = "ddd-section-lead";
+            empty.textContent = "Play a round and the words you know, are learning or have missed are kept here, in this browser.";
+            view.appendChild(empty);
+            return;
+        }
         const figures = document.createElement("dl");
         figures.className = "ddd-figures";
         fillStats(figures, [
@@ -2368,6 +2502,7 @@
         if (params.has("daily")) {
             state.settings.mode = "daily";
             renderSetup();
+            prepare();
         }
         if (params.has("list")) practiseList(params.get("list"));
     }
@@ -2380,8 +2515,12 @@
             return;
         }
         if (els.start.hidden) return;
+        const today = Daily.dateKey();
         renderSummary();
         renderModeBests();
+        const kept = Daily.answers(state.daily, today).length;
+        if (state.settings.mode === "daily" && (ready ? ready.date !== today || ready.answers !== kept : !isPlainStart())) prepare();
+        else renderReady();
     }
 
 
@@ -2438,7 +2577,7 @@
             const entry = row.entry;
             doc.setTextColor(row.wrong ? 180 : 20, row.wrong ? 50 : 110, row.wrong ? 50 : 70);
             doc.setFontSize(8);
-            doc.text(row.wrong ? "MISSED" : "RIGHT", 20, y);
+            doc.text(row.wrong ? "Missed" : "Right", 20, y);
             doc.setTextColor(20);
             doc.setFontSize(11);
             doc.setFont("helvetica", "bold");
@@ -2495,6 +2634,7 @@
                 renderProgress();
                 renderSummary();
                 renderModeBests();
+                prepare();
                 ToolShared.showToast(`Imported progress for ${Object.keys(state.progress.words).length} words and ${Object.keys(state.sentenceProgress.words).length} sentences.`, "success");
             } catch (error) {
                 ToolShared.showToast("That file is not a Der Die Das progress export.", "error");
@@ -2511,6 +2651,7 @@
         renderProgress();
         renderSummary();
         renderModeBests();
+        prepare();
     }
 
 
@@ -2557,11 +2698,21 @@
                 return;
             }
         }
-        const choosing = !els.start.hidden && key === "Enter" && els.start.contains(event.target) && /^(radio|checkbox)$/.test(event.target.type);
+        const lane = {
+            "1": 0,
+            "2": 1,
+            "3": 2
+        } [key];
+        const choosing = !els.start.hidden && (key === "Enter" || lane !== undefined) && $("game").contains(event.target) && /^(radio|checkbox)$/.test(event.target.type);
         if (isTyping(event.target) && !choosing) return;
         const onButton = event.target && event.target.closest && event.target.closest("button, a, label, summary");
 
         if (!els.start.hidden) {
+            if (lane !== undefined && ready) {
+                event.preventDefault();
+                startGame(undefined, lane);
+                return;
+            }
             if (key === "Enter" && (choosing || !onButton) && !els.startButton.disabled) {
                 event.preventDefault();
                 startGame();
@@ -2590,11 +2741,6 @@
                 return;
             }
         }
-        const lane = {
-            "1": 0,
-            "2": 1,
-            "3": 2
-        } [key];
         if (lane !== undefined) {
             event.preventDefault();
             steer(lane, true);
@@ -2642,8 +2788,35 @@
         };
     }
 
+    function setHover(lane) {
+        if (lane === hoverLane) return;
+        hoverLane = lane;
+        els.canvas.classList.toggle("is-over-box", lane >= 0);
+        if (!rafId) draw(performance.now());
+    }
+
+    function onHover(event) {
+        if (event.pointerType !== "mouse") return;
+        const p = pointerPos(event);
+        const live = els.start.hidden ? game && game.status === "playing" : ready;
+        setHover(live && p.y >= layout().binTop ? laneAt(p.x) : -1);
+    }
+
+    // On the waiting board a click answers, so a finger can still scroll the page past it.
+    function onBoardClick(event) {
+        if (els.start.hidden || !ready) return;
+        const p = pointerPos(event);
+        const word = ready.word;
+        if (p.y >= layout().binTop) {
+            startGame(undefined, laneAt(p.x));
+        } else if (Math.abs(p.x - word.x) <= word.w / 2 && Math.abs(p.y - word.y) <= word.h / 2) {
+            word.revealed = true;
+            draw(performance.now());
+        }
+    }
+
     function onPointerDown(event) {
-        if (!game) return;
+        if (!game || !els.start.hidden) return;
         if (game.status === "frozen") {
             resumeAfterCorrection(performance.now());
             return;
@@ -2712,12 +2885,15 @@
             state.settings.mode = event.target.value;
             persist();
             renderSummary();
+            renderModeBests();
+            prepare();
         });
         $("caseControl").addEventListener("change", (event) => {
             state.settings.grammaticalCase = event.target.value;
             persist();
             renderSummary();
             renderModeBests();
+            renderReady();
         });
         $("sentenceForm").addEventListener("submit", submitSentence);
         $("sentenceNext").addEventListener("click", nextSentence);
@@ -2817,6 +2993,9 @@
         window.addEventListener("keydown", onKey);
         els.canvas.addEventListener("pointerdown", onPointerDown);
         els.canvas.addEventListener("pointermove", onPointerMove);
+        els.canvas.addEventListener("pointermove", onHover);
+        els.canvas.addEventListener("pointerleave", () => setHover(-1));
+        els.canvas.addEventListener("click", onBoardClick);
         els.canvas.addEventListener("pointerup", onPointerUp);
         els.canvas.addEventListener("pointercancel", onPointerUp);
         els.stage.tabIndex = -1;
@@ -2870,17 +3049,24 @@
             return;
         }
         $("loadState").hidden = true;
-        $("startHint").hidden = coarse.matches;
         els.startButton.disabled = false;
         renderSetup();
         renderArticleReference();
         renderProgress();
         enableRules();
+        prepare();
         openLinks();
-        draw(performance.now());
     }
 
     window.DDDGame = {
+        samePlural,
+        ready: () => ready ? {
+            word: ready.word.entry.word,
+            articles: ready.word.entry.articles,
+            card: [ready.word.y - ready.word.h / 2, ready.word.y + ready.word.h / 2],
+            bins: layout().binTop,
+            settled: calm.matches || performance.now() - ready.enterAt > ENTER_MS
+        } : null,
         snapshot() {
             if (!game) return null;
             return {

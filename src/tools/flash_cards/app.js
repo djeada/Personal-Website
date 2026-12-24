@@ -241,10 +241,10 @@
 
         Learning.segmented(ui.scopeControl, 'scope', [{
             value: 'due',
-            label: `Due and new · ${due.length + fresh.length}`
+            label: `Due and new (${due.length + fresh.length})`
         }, {
             value: 'all',
-            label: `Every card · ${cards.length}`
+            label: `Every card (${cards.length})`
         }], state.scope, (value) => {
             state.scope = value;
             refreshSetup();
@@ -374,7 +374,7 @@
         s.revealed = false;
         const topic = state.data.topics.find((t) => t.slug === card.topic);
         const multiGroup = new Set(state.data.topics.map((t) => t.group)).size > 1;
-        ui.cardTopic.textContent = topic ? (multiGroup ? `${topic.group} · ${topic.name}` : topic.name) : '';
+        ui.cardTopic.textContent = topic ? (multiGroup ? `${topic.group}, ${topic.name}` : topic.name) : '';
         const tag = s.again.has(card.id) ? ['Again', 'is-bad'] : statusOf(card) === 'new' ? ['New', 'is-new'] : ['Review', ''];
         ui.cardTag.textContent = tag[0];
         ui.cardTag.className = `fc-tag ${tag[1]}`;
@@ -561,7 +561,7 @@
     function openBrowse() {
         ui.browseCrumb.innerHTML = '';
         ui.browseCrumb.appendChild(el('b', '', state.data.category.name));
-        ui.browseCrumb.appendChild(document.createTextNode(' · All cards'));
+        ui.browseCrumb.appendChild(document.createTextNode(', all cards'));
         renderBrowse();
         show('browse');
     }

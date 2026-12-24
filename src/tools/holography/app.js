@@ -1202,7 +1202,7 @@
             ctx.font = FS + "px " + TH.font;
             ctx.fillStyle = TH.textMuted;
             ctx.textAlign = "center";
-            ctx.fillText("Press Run or Step in the GS card", w / 2, h / 2);
+            ctx.fillText("Press Run or Step under “Phase retrieval (GS)”", w / 2, h / 2);
         }
     }
 
@@ -1337,10 +1337,12 @@
 
 
     compute();
-    setup("objCanvas", "obj", 1.08, drawObject);
-    setup("holoCanvas", "holo", 1.08, drawHolo);
-    setup("specCanvas", "spec", 1.08, drawSpectrum);
-    setup("recCanvas", "rec", 1.08, drawRecon);
+    // As high as a square picture needs, with its axes (see drawMap).
+    const square = (w) => w / (w - 59);
+    setup("objCanvas", "obj", square, drawObject);
+    setup("holoCanvas", "holo", square, drawHolo);
+    setup("specCanvas", "spec", square, drawSpectrum);
+    setup("recCanvas", "rec", square, drawRecon);
     setup("cutCanvas", "cut", 3.2, drawCut, 230);
     setup("sweepCanvas", "sweep", 1.45, drawSweep, 260);
     setup("gsCanvas", "gs", 1.45, drawGS, 260);
@@ -1376,9 +1378,9 @@
         el.addEventListener("click", (e) => {
             const m = maps[key];
             if (!m || !res) return;
-            const r = el.getBoundingClientRect(),
-                px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, el),
+                px = r.x,
+                py = r.y;
             if (!m.contains(px, py)) return;
             cutRow = Math.max(0, Math.min(res.grid.N - 1, Math.round(m.pxToY(py) * 1e-3 / res.grid.dx + res.grid.N / 2)));
             updateText(ctl.get(), toParams(ctl.get()));
@@ -1408,9 +1410,9 @@
     sweepEl.addEventListener("click", (e) => {
         const m = maps.sweep;
         if (!m) return;
-        const r = sweepEl.getBoundingClientRect(),
-            px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, sweepEl),
+            px = r.x,
+            py = r.y;
         if (m.contains(px, py)) setTheta(m.pxToX(px));
     });
     sweepEl.addEventListener("keydown", (e) => {

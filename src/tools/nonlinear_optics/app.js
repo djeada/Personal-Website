@@ -962,8 +962,8 @@
     });
     $("zCanvas").addEventListener("pointermove", (e) => {
         if (!zMap) return;
-        const rct = e.currentTarget.getBoundingClientRect(),
-            px = e.clientX - rct.left;
+        const rct = UI.pointer(e, e.currentTarget),
+            px = rct.x;
         if (px >= zMap.plot.x && px <= zMap.plot.x + zMap.plot.w) {
             zCursor = zMap.pxToX(px);
             zPlot.redraw();
@@ -1086,7 +1086,7 @@
                 const mk = [];
                 if (Number.isFinite(o.thpm)) mk.push({
                     x: o.thpm * 180 / Math.PI,
-                    label: "θpm " + (o.thpm * 180 / Math.PI).toFixed(2) + "°"
+                    label: "θ_pm " + (o.thpm * 180 / Math.PI).toFixed(2) + "°"
                 });
                 pmMap = UI.plot(ctx, {
                     x: 0,

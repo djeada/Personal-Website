@@ -164,3 +164,54 @@ test("numerical methods: plays to the end and the plot can be dragged", async ({
   await page.mouse.up();
   expect(Number(await page.locator("#point").inputValue())).toBeGreaterThan(2.1);
 });
+
+test("filters: opens on a worked example with a filter that changes the wave", async ({ page }) => {
+  await page.goto("/tools/filters/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#filter")).toHaveValue("lowpass");
+  await expect(page.locator('[data-preset="lowpass_demo"]')).toHaveClass(/active/);
+  await expect(page.locator("#harmonic-summary")).toContainText("Cut to under 71%");
+  await page.locator('[data-preset="notch_demo"]').click();
+  await page.locator("#reset-defaults").click();
+  await expect(page.locator("#filter")).toHaveValue("lowpass");
+});
+
+test("cache simulator: opens with memory reads already in the table", async ({ page }) => {
+  await page.goto("/tools/cache_simulator/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#cache tbody tr").nth(1).locator("td")).toHaveText(["1", "0", "4", "5", "6", "7"]);
+  await expect(page.locator("#hits")).toHaveText("3");
+  // The page itself holds the opening step, so nothing moves when the script runs.
+  await expect(page.locator("#operation-label")).toHaveText("Address 4 is in block 1. It belongs in set 1, but it is not there: a miss.");
+  const file = await (await page.request.get("/tools/cache_simulator/")).text();
+  expect(file).toContain("Address 4 is in block 1. It belongs in set 1, but it is not there: a miss.");
+});
+
+test.describe("drawings use a 2560px monitor", () => {
+  test.use({ viewport: { width: 2560, height: 1440 } });
+
+  // The Python code stands beside the first three pictures, so they take three fifths of the panel.
+  for (const [tool, drawing, frame, share, minHeight] of [
+    ["sorting", "#sorting-canvas", ".canvas-container", 0.6, 480],
+    ["searching", "#searching-canvas", ".canvas-container", 0.6, 480],
+    ["numerical_methods", "#plot", ".canvas-container", 0.6, 480],
+    ["correlation_visualizer", "canvas", ".visual-panel", 0.9, 700],
+    ["spread_visualizer", "canvas", ".visual-panel", 0.9, 500],
+  ]) {
+    test(`${tool} fills its panel`, async ({ page }) => {
+      await page.goto(`/tools/${tool}/`);
+      const size = () => page.evaluate(([inner, outer]) => {
+        const box = document.querySelector(inner).getBoundingClientRect();
+        return { share: box.width / document.querySelector(outer).getBoundingClientRect().width, height: box.height };
+      }, [drawing, frame]);
+      await expect.poll(async () => (await size()).share).toBeGreaterThanOrEqual(share);
+      expect((await size()).height).toBeGreaterThanOrEqual(minHeight);
+    });
+  }
+
+  test("graph grid and DP drawing grow with the window", async ({ page }) => {
+    await page.goto("/tools/graphs/");
+    await expect.poll(() => page.locator("#maze-canvas").evaluate((grid) => grid.getBoundingClientRect().height)).toBeGreaterThan(900);
+    await page.goto("/tools/dynamic_programming/?preset=coins&steps=9");
+    const text = page.locator("#dp-stage svg text").first();
+    await expect.poll(() => text.evaluate((label) => label.getBoundingClientRect().height)).toBeGreaterThan(18);
+  });
+});

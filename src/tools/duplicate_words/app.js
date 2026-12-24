@@ -19,9 +19,7 @@ document.addEventListener('DOMContentLoaded', function() {
         direction: 'desc'
     };
 
-    let lastWordCounts = null;
     let lastDuplicates = null;
-    let lastNormalizedText = null;
 
     textInput.addEventListener('input', debounceUpdate);
     minLengthInput.addEventListener('input', debounceUpdate);
@@ -34,7 +32,15 @@ document.addEventListener('DOMContentLoaded', function() {
     selectAllButton.addEventListener('click', selectAllWords);
     deselectAllButton.addEventListener('click', deselectAllWords);
 
-    window.onload = updateContent;
+    // The first click into the untouched example selects it, so pasting replaces it.
+    let offered = false;
+    textInput.addEventListener('click', () => {
+        if (offered || textInput.value !== textInput.defaultValue) return;
+        offered = true;
+        if (textInput.selectionStart === textInput.selectionEnd) textInput.select();
+    });
+
+    updateContent();
 
     function debounceUpdate() {
         clearTimeout(debounceTimer);
@@ -43,10 +49,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function clearAll() {
         textInput.value = '';
-        textDisplay.innerHTML = '';
-        duplicateTable.innerHTML = '';
-        statsDisplay.innerHTML = '';
         checkboxStates = {};
+        updateContent();
+        textInput.focus();
     }
 
     function copyResults() {
@@ -142,14 +147,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const wordCounts = getWordCounts(normalizedText);
         const duplicates = getDuplicates(wordCounts);
 
-
-        lastWordCounts = wordCounts;
         lastDuplicates = duplicates;
-        lastNormalizedText = normalizedText;
 
         updateStats(text, normalizedText, wordCounts, duplicates);
         updateDuplicateTable(wordCounts, duplicates);
-        highlightText(normalizedText, duplicates);
+        highlightText(text, duplicates);
     }
 
     function updateStats(originalText, normalizedText, wordCounts, duplicates) {
@@ -169,19 +171,19 @@ document.addEventListener('DOMContentLoaded', function() {
         statsDisplay.innerHTML = `
             <div class="stats-grid">
                 <div class="stat-item">
-                    <span class="stat-label">Total Words</span>
+                    <span class="stat-label">Words in the text</span>
                     <span class="stat-value">${totalWords}</span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Unique Words</span>
+                    <span class="stat-label">Different words</span>
                     <span class="stat-value">${uniqueWords}</span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Duplicate Words</span>
+                    <span class="stat-label">Repeated words</span>
                     <span class="stat-value">${duplicateWords}</span>
                 </div>
                 <div class="stat-item">
-                    <span class="stat-label">Duplicate %</span>
+                    <span class="stat-label">Share that is repeated</span>
                     <span class="stat-value">${duplicatePercentage}%</span>
                 </div>
             </div>
@@ -240,42 +242,26 @@ document.addEventListener('DOMContentLoaded', function() {
         return Object.keys(wordCounts).filter(word => wordCounts[word] >= minOccurrences);
     }
 
-    function highlightText(normalizedText, duplicates) {
-        if (!prefixTrackingInput.checked) {
+    function highlightText(text, duplicates) {
+        const listed = new Set(duplicates);
+        const marked = word => listed.has(word) && checkboxStates[word] !== false;
+        const beginnings = prefixTrackingInput.checked ?
+            duplicates.filter(marked).sort((a, b) => b.length - a.length) : [];
 
-            const originalText = normalizedText;
-            let highlightedText = originalText.replace(/\b\w+\b/g, match => {
-                const normalizedMatch = normalizeText(match);
-                if (duplicates.includes(normalizedMatch) && (checkboxStates[normalizedMatch] !== false)) {
-                    return `<span class="highlight">${escapeHtml(match)}</span>`;
-                }
-                return escapeHtml(match);
-            });
-            textDisplay.innerHTML = highlightedText;
-        } else {
+        textDisplay.innerHTML = text.split(/([\p{L}\p{M}\p{N}_]+)/u).map((part, index) => {
+            if (index % 2 === 0) return escapeHtml(part);
+            const word = normalizeText(part);
+            if (!prefixTrackingInput.checked) return marked(word) ? highlight(part) : escapeHtml(part);
+            const beginning = beginnings.find(start => word.startsWith(start));
+            if (!beginning) return escapeHtml(part);
+            // Letters such as ß become two, so the original word can only be cut when the lengths agree.
+            const shown = word.length === part.length ? part : word;
+            return highlight(shown.slice(0, beginning.length)) + escapeHtml(shown.slice(beginning.length));
+        }).join('');
+    }
 
-            let highlightedText = normalizedText.split(/\b/).map(word => {
-                if (!/\w+/.test(word)) {
-                    return escapeHtml(word);
-                }
-
-                let applicableDuplicates = duplicates.filter(dup =>
-                    word.startsWith(dup) && checkboxStates[dup] !== false
-                );
-
-                applicableDuplicates.sort((a, b) => b.length - a.length);
-
-
-                if (applicableDuplicates.length > 0) {
-                    let longestDuplicate = applicableDuplicates[0];
-                    return `<span class="highlight">${escapeHtml(longestDuplicate)}</span>${escapeHtml(word.substring(longestDuplicate.length))}`;
-                }
-
-                return escapeHtml(word);
-            });
-
-            textDisplay.innerHTML = highlightedText.join('');
-        }
+    function highlight(text) {
+        return `<span class="highlight">${escapeHtml(text)}</span>`;
     }
 
     function updateDuplicateTable(wordCounts, duplicates) {
@@ -295,11 +281,11 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
-        let html = '<table><thead><tr>';
-        html += `<th class="sortable" data-column="word">Word ${getSortIcon('word')}</th>`;
-        html += `<th class="sortable" data-column="count">Count ${getSortIcon('count')}</th>`;
-        html += '<th>Toggle</th>';
-        html += '</tr></thead><tbody>';
+        const heading = (column, label) => {
+            const order = currentSort.column !== column ? 'none' : currentSort.direction === 'asc' ? 'ascending' : 'descending';
+            return `<th aria-sort="${order}"><button class="sort-button" data-column="${column}" type="button">${label}</button></th>`;
+        };
+        let html = `<thead><tr>${heading('word', 'Word')}${heading('count', 'Count')}<th>Marked</th></tr></thead><tbody>`;
 
         sortedDuplicates.forEach((duplicate, index) => {
             const isChecked = checkboxStates[duplicate] !== false;
@@ -307,15 +293,15 @@ document.addEventListener('DOMContentLoaded', function() {
             html += `<tr>
                 <td>${escapedWord}</td>
                 <td>${wordCounts[duplicate]}</td>
-                <td><input type="checkbox" class="word-checkbox" data-index="${index}" ${isChecked ? 'checked' : ''}></td>
+                <td><input type="checkbox" class="word-checkbox" aria-label="Mark ${escapedWord}" data-index="${index}" ${isChecked ? 'checked' : ''}></td>
             </tr>`;
         });
 
-        html += '</tbody></table>';
+        html += '</tbody>';
         duplicateTable.innerHTML = html;
 
 
-        duplicateTable.querySelectorAll('.sortable').forEach(header => {
+        duplicateTable.querySelectorAll('.sort-button').forEach(header => {
             header.addEventListener('click', function() {
                 const column = this.dataset.column;
                 if (currentSort.column === column) {
@@ -335,18 +321,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const word = sortedDuplicates[index];
                 checkboxStates[word] = this.checked;
 
-                if (lastNormalizedText && lastDuplicates) {
-                    highlightText(lastNormalizedText, lastDuplicates);
-                }
+                if (lastDuplicates) highlightText(textInput.value, lastDuplicates);
             });
         });
-    }
-
-    function getSortIcon(column) {
-        if (currentSort.column !== column) {
-            return '⇅';
-        }
-        return currentSort.direction === 'asc' ? '↑' : '↓';
     }
 
     function escapeHtml(text) {

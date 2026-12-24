@@ -40,7 +40,7 @@ function render(entries) {
     const covered = kinds.filter((kind) => ["suffix", "group", "infinitive", "compound"].includes(kind)).length;
     const lead = `<p class="ddd-section-lead" id="rulesLead">Of the ${entries.length.toLocaleString("en")} common nouns in this game, ${share(only("m"))} are der, ${share(only("f"))} are die and ${share(only("n"))} are das. ` +
         `For ${share(covered)} of them the ending, the last part of a compound or the meaning gives the gender away. The number next to each ending is how often it is right, counted on these nouns. The <a href="lists/index.html">noun lists</a> show every word, with its plural and meaning.</p>`;
-    const groups = ["f", "n", "m"].map((gender) => {
+    const groups = ["m", "f", "n"].map((gender) => {
         const items = rules.rules().filter((rule) => rule.gender === gender).map((rule) => ({
             id: rule.suffix, name: `-${rule.suffix}`, share: `${percent(rule.share)} of ${rule.total}`, words: rule.words, exceptions: rule.exceptions,
         }));

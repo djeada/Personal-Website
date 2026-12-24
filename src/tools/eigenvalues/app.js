@@ -194,7 +194,7 @@
         const mode = plotMode.value;
         const pair = plottedEigenpairs[Number(plotEigenpair.value) || 0];
         eigenpairControl.hidden = mode !== "eigenvector";
-        vectorControl.hidden = mode === "basis";
+        vectorControl.hidden = mode !== "arbitrary";
         vectorInputs.forEach(input => input.disabled = mode === "eigenvector" || input.classList.contains("is-inactive"));
         document.querySelectorAll(".basis-legend").forEach(item => item.hidden = mode !== "basis");
         document.querySelectorAll(".vector-legend").forEach(item => item.hidden = mode === "basis");
@@ -223,6 +223,9 @@
             basisTwo: colors.ember || "#9c4c08"
         };
     }
+
+    // The page's root font size grows on large monitors, and canvas text follows it.
+    const textScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
 
     function drawArrow(ctx, originX, originY, endX, endY, color, label, width = 3, options = {}) {
         const angle = Math.atan2(endY - originY, endX - originX);
@@ -254,7 +257,7 @@
         ctx.closePath();
         ctx.fill();
         ctx.setLineDash([]);
-        ctx.font = "500 13px 'IBM Plex Mono', ui-monospace, monospace";
+        ctx.font = `500 ${14 * textScale()}px 'IBM Plex Mono', ui-monospace, monospace`;
         const labelX = endX + 9 * Math.cos(angle) - Math.sin(angle) * (options.labelOffset || 0);
         const labelY = endY + 9 * Math.sin(angle) + Math.cos(angle) * (options.labelOffset || 0);
         ctx.lineJoin = "round";
@@ -273,24 +276,14 @@
         return step * magnitude;
     }
 
-    function matrixPlotExtent(matrix, currentVector) {
-        const candidates = [
+    function matrixPlotExtent(matrix, mode, vector) {
+        const drawn = mode === "basis" ? [
             [1, 0],
             [0, 1],
             [matrix[0][0], matrix[1]?.[0] || 0],
-            [matrix[0][1] || 0, matrix[1]?.[1] || 0],
-            currentVector, multiplyMatrixVector(matrix, currentVector)
-        ];
-
-
-
-        plottedEigenpairs.forEach(({
-            vector
-        }) => {
-            candidates.push(vector, multiplyMatrixVector(matrix, vector));
-        });
-
-        return nicePlotExtent(Math.max(...candidates.flat().map(value => Math.abs(value) || 0)));
+            [matrix[0][1] || 0, matrix[1]?.[1] || 0]
+        ] : [vector, multiplyMatrixVector(matrix, vector)].map(item => item.slice(0, 2));
+        return nicePlotExtent(Math.max(...drawn.flat().map(value => Math.abs(value) || 0)));
     }
 
     function drawTransformation() {
@@ -299,7 +292,7 @@
         const pair = plottedEigenpairs[Number(plotEigenpair.value) || 0];
         const vector = mode === "eigenvector" && pair ? pair.vector.slice() : readPlotVector();
         const wrap = transformationCanvas.parentElement;
-        const cssWidth = Math.max(280, wrap.clientWidth - 20);
+        const cssWidth = Math.max(240, wrap.clientWidth);
         const cssHeight = Math.max(280, parseFloat(getComputedStyle(transformationCanvas).height) || 370);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         transformationCanvas.width = Math.round(cssWidth * dpr);
@@ -350,44 +343,48 @@
         const displayResult = projectedResult.map(value => value * displayBoost);
         const extent = mode === "eigenvector" ?
             nicePlotExtent(Math.max(...displayVector.concat(displayResult).map(value => Math.abs(value)))) :
-            matrixPlotExtent(matrix, vector);
-        const scale = Math.min((width - 90) / (2 * extent), (height - 70) / (2 * extent));
+            matrixPlotExtent(matrix, mode, vector);
+        const scale = Math.min((width - 30) / (2 * extent), (height - 30) / (2 * extent));
         const originX = width / 2;
         const originY = height / 2;
         const map = ([x, y]) => [originX + x * scale, originY - y * scale];
 
-        ctx.strokeStyle = gridColor;
-        ctx.lineWidth = 1;
         const tick = extent / 5;
-        for (let i = -5; i <= 5; i++) {
-            const value = i * tick;
-            const cleanValue = Math.abs(value) < tick / 100 ? 0 : value;
-            const px = originX + cleanValue * scale;
-            const py = originY - cleanValue * scale;
-            ctx.globalAlpha = cleanValue === 0 ? 0.7 : 0.22;
-            ctx.beginPath();
-            ctx.moveTo(px, 18);
-            ctx.lineTo(px, height - 18);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(18, py);
-            ctx.lineTo(width - 18, py);
-            ctx.stroke();
-            if (cleanValue !== 0) {
-                ctx.globalAlpha = 1;
-                ctx.fillStyle = textColor;
-                ctx.font = "10px 'IBM Plex Mono', ui-monospace, monospace";
-                ctx.textAlign = "center";
-                ctx.fillText(formatNumber(cleanValue), px, originY + 14);
-                ctx.textAlign = "right";
-                ctx.fillText(formatNumber(cleanValue), originX - 7, py + 3);
-            }
-        }
-        ctx.globalAlpha = 1;
+        const step = tick * scale;
+        const text = textScale();
+        ctx.lineWidth = 1;
         ctx.fillStyle = textColor;
-        ctx.font = "italic 13px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif";
-        ctx.fillText("x", width - 22, originY - 7);
-        ctx.fillText("y", originX + 7, 22);
+        ctx.font = `${12 * text}px 'IBM Plex Mono', ui-monospace, monospace`;
+        // Lines cover the whole plot; labels skip ticks where they would touch.
+        const everyColumn = Math.ceil((ctx.measureText(formatNumber(-4 * tick)).width + 8) / step);
+        const everyRow = Math.ceil(18 * text / step);
+        const gridLine = (axis, x1, y1, x2, y2) => {
+            ctx.strokeStyle = axis ? textColor : gridColor;
+            ctx.globalAlpha = axis ? .7 : .3;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        };
+        const columns = Math.floor(originX / step);
+        for (let i = -columns; i <= columns; i++) gridLine(i === 0, originX + i * step, 0, originX + i * step, height);
+        const rows = Math.floor(originY / step);
+        for (let i = -rows; i <= rows; i++) gridLine(i === 0, 0, originY - i * step, width, originY - i * step);
+        ctx.textAlign = "center";
+        for (let i = -columns; i <= columns; i++) {
+            const px = originX + i * step;
+            if (i !== 0 && i % everyColumn === 0 && px > 20 && px < width - 34) ctx.fillText(formatNumber(i * tick), px, originY + 16 * text);
+        }
+        ctx.textAlign = "right";
+        for (let i = -rows; i <= rows; i++) {
+            const py = originY - i * step;
+            if (i !== 0 && i % everyRow === 0 && py > 24 * text && py < height - 8) ctx.fillText(formatNumber(i * tick), originX - 7, py + 4 * text);
+        }
+        ctx.font = `italic ${15 * text}px 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif`;
+        ctx.fillText("x", width - 8, originY - 8);
+        ctx.textAlign = "left";
+        ctx.fillText("y", originX + 8, 14 * text);
 
         const basisColor = colors.basisOne;
         const basisTwoColor = colors.basisTwo;
@@ -796,6 +793,11 @@
                 item.append(heading, ...parts);
                 return item;
             },
+            solution = vector => {
+                const text = document.createElement("span");
+                text.append("times v = 0, so ", code(`v = ${formatVector(vector)}`), " or any multiple of it.");
+                return text;
+            },
             code = text => Object.assign(document.createElement("code"), {
                 textContent: text
             }),
@@ -828,7 +830,7 @@
             ...pairs.filter(pair => pair.value[1] === 0).map(({
                 value,
                 vector
-            }) => line(`Find a vector for λ = ${formatNumber(value[0])}`, table(matrix.map((row, i) => row.map((cell, j) => formatNumber(i === j ? cell - value[0] : cell))), code(`times v = 0,  so v = ${formatVector(vector.map(part => part[0]))}, or any multiple of it`))))
+            }) => line(`Find a vector for λ = ${formatNumber(value[0])}`, table(matrix.map((row, i) => row.map((cell, j) => formatNumber(i === j ? cell - value[0] : cell))), solution(vector.map(part => part[0])))))
         );
         list.parentElement.hidden = false;
     }

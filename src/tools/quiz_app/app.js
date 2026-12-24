@@ -58,11 +58,11 @@
             missed: (n) => `Only the ${n} question${n === 1 ? '' : 's'} I got wrong before`,
             nothingMatches: 'No questions match these settings.',
             loadFailed: 'These questions could not be loaded. Try another subject.',
-            startScope: (subject, scope, extras) => ` from ${subject}, ${scope} · ${extras}`,
+            startScope: (subject, scope, extras) => ` from ${subject}, ${scope} (${extras})`,
             allTopicsScope: 'all topics',
             minutes: (n) => `${n} min limit`,
             unfinished: (name) => `Unfinished ${name} quiz`,
-            unfinishedMeta: (done, total, mode) => ` · ${done} of ${total} answered · ${mode}`,
+            unfinishedMeta: (done, total, mode) => `: ${done} of ${total} answered, ${mode}`,
             keyChoose: 'choose',
             keyNextExam: 'next',
             keyNextPractice: 'check, then next',
@@ -159,11 +159,11 @@
             missed: (n) => `Tylko ${n} ${pl(n, 'pytanie', 'pytania', 'pytań')}, na które odpowiedziałem źle`,
             nothingMatches: 'Żadne pytanie nie pasuje do tych ustawień.',
             loadFailed: 'Nie udało się wczytać pytań. Wybierz inny przedmiot.',
-            startScope: (subject, scope, extras) => ` · ${subject}, ${scope} · ${extras}`,
+            startScope: (subject, scope, extras) => `: ${subject}, ${scope} (${extras})`,
             allTopicsScope: 'wszystkie tematy',
             minutes: (n) => `limit ${n} min`,
             unfinished: (name) => `Niedokończony quiz: ${name}`,
-            unfinishedMeta: (done, total, mode) => ` · odpowiedzi: ${done} z ${total} · ${mode}`,
+            unfinishedMeta: (done, total, mode) => `: ${done} z ${total} odpowiedzi, ${mode}`,
             keyChoose: 'wybór',
             keyNextExam: 'dalej',
             keyNextPractice: 'sprawdź, potem dalej',
@@ -500,7 +500,7 @@
         } else {
             const chosen = state.topics.size ? state.data.topics.filter((topic) => state.topics.has(topic.slug)).length : 0;
             const scope = chosen ? t('topicCount', chosen) : t('allTopicsScope');
-            const extras = [t(state.mode), state.timed ? t('minutes', Math.ceil((count * SECONDS_PER_QUESTION) / 60)) : ''].filter(Boolean).join(' · ');
+            const extras = [t(state.mode), state.timed ? t('minutes', Math.ceil((count * SECONDS_PER_QUESTION) / 60)) : ''].filter(Boolean).join(', ').toLowerCase();
             ui.startSummary.appendChild(el('strong', '', t('questions', count)));
             ui.startSummary.appendChild(document.createTextNode(t('startScope', state.data.category.name, scope, extras)));
         }
@@ -619,7 +619,7 @@
         const s = state.session;
         ui.playCrumb.innerHTML = '';
         ui.playCrumb.appendChild(el('b', '', state.data.category.name));
-        ui.playCrumb.appendChild(document.createTextNode(` · ${t(s.mode)}`));
+        ui.playCrumb.appendChild(document.createTextNode(`, ${t(s.mode).toLowerCase()}`));
         ui.flagButton.hidden = s.mode !== 'exam';
         renderKeyHints();
         renderTrack();
@@ -1031,7 +1031,7 @@
         ui.resultScore.appendChild(document.createTextNode(String(results.correct)));
         ui.resultScore.appendChild(el('small', '', ` / ${results.total}`));
         const [, title, text] = t('verdicts').find(([threshold]) => results.percentage >= threshold);
-        ui.resultTitle.textContent = `${title} · ${results.percentage}%`;
+        ui.resultTitle.textContent = `${title}: ${results.percentage}%`;
         const previous = progress.previousBest;
         const best = previous !== null && previous !== undefined && results.percentage > previous ? t('newBest', previous) : '';
         ui.resultText.textContent = text + best;

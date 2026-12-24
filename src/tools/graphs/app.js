@@ -244,7 +244,9 @@ document.addEventListener("DOMContentLoaded", function() {
         const availableWidth = Math.max(240, (wrapper?.clientWidth || window.innerWidth) - edge);
         // Off camera the whole grid should fit on the screen next to its buttons, or under the question.
         const test = visualizer.test;
-        const size = Math.min(availableWidth, 760, FILMED ? Infinity :
+        // A tall monitor has room for a larger grid below the header and the buttons.
+        const largest = FILMED ? 760 : Math.max(760, Math.min(1080, window.innerHeight - 440));
+        const size = Math.min(availableWidth, largest, FILMED ? Infinity :
             Math.max(test ? 300 : window.ToolShare.embedded ? 360 : 420, window.innerHeight - 200 - (test ? test.above() : 0)));
         const cellSize = Math.max(1, Math.floor(size / visualizer.gridSize));
         const extent = cellSize * visualizer.gridSize;

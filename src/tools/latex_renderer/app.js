@@ -690,7 +690,7 @@ class LatexRenderer {
             const counts = [];
             if (errorCount) counts.push(`${errorCount} error${errorCount === 1 ? '' : 's'}`);
             if (warningCount) counts.push(`${warningCount} warning${warningCount === 1 ? '' : 's'}`);
-            this.diagnosticsCount.textContent = counts.join(' · ');
+            this.diagnosticsCount.textContent = counts.join(', ');
         }
 
         const list = document.createElement('ul');
@@ -700,7 +700,7 @@ class LatexRenderer {
 
             const badge = document.createElement('span');
             badge.className = 'badge';
-            badge.textContent = issue.severity.toUpperCase();
+            badge.textContent = issue.severity === 'error' ? 'Error' : 'Warning';
 
             const text = document.createElement('span');
             text.textContent = `Line ${issue.line}: ${issue.message}`;
@@ -742,7 +742,7 @@ class LatexRenderer {
     updateCharCount() {
         const count = this.input.value.length;
         const lines = this.input.value.split('\n').length;
-        this.charCount.textContent = `${count} character${count === 1 ? '' : 's'} · ${lines} line${lines === 1 ? '' : 's'}`;
+        this.charCount.textContent = `${lines} line${lines === 1 ? '' : 's'}, ${count} character${count === 1 ? '' : 's'}`;
     }
 
     updateLineNumbers() {
@@ -804,12 +804,13 @@ class LatexRenderer {
 
     loadExample() {
         const examples = [
-            `Welcome to LaTeX Renderer!\n\nInline math: The famous equation is $E = mc^2$.\n\nDisplay math:\n$$\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$$\n\nFractions and powers:\n$$\\frac{a^2 + b^2}{c^2} = \\frac{\\sqrt{x + y}}{\\log(z)}$$`,
-            `Advanced Mathematics\n\nGreek letters: $\\alpha, \\beta, \\gamma, \\delta, \\epsilon$\n\nSummation and limits:\n$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\nMatrix example:\n$$\\begin{pmatrix}\na & b \\\\\nc & d\n\\end{pmatrix}\n\\begin{pmatrix}\nx \\\\\ny\n\\end{pmatrix} =\n\\begin{pmatrix}\nax + by \\\\\ncx + dy\n\\end{pmatrix}$$`,
-            `Complex Expressions\n\nDerivatives and integrals:\n$$\\frac{d}{dx}\\int_a^x f(t)dt = f(x)$$\n\nBinomial theorem:\n$$(x + y)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^{n-k} y^k$$\n\nSet theory:\n$$A \\cup B = \\{x : x \\in A \\text{ or } x \\in B\\}$$`
+            `Mass and energy: $E = mc^2$.\n\nThe area under the bell curve:\n$$\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$$\n\nFractions and powers:\n$$\\frac{a^2 + b^2}{c^2} = \\frac{\\sqrt{x + y}}{\\log(z)}$$`,
+            `Greek letters: $\\alpha, \\beta, \\gamma, \\delta, \\epsilon$\n\nSummation and limits:\n$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\nMatrix example:\n$$\\begin{pmatrix}\na & b \\\\\nc & d\n\\end{pmatrix}\n\\begin{pmatrix}\nx \\\\\ny\n\\end{pmatrix} =\n\\begin{pmatrix}\nax + by \\\\\ncx + dy\n\\end{pmatrix}$$`,
+            `Derivatives and integrals:\n$$\\frac{d}{dx}\\int_a^x f(t)dt = f(x)$$\n\nBinomial theorem:\n$$(x + y)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^{n-k} y^k$$\n\nSet theory:\n$$A \\cup B = \\{x : x \\in A \\text{ or } x \\in B\\}$$`
         ];
 
-        this.input.value = examples[Math.floor(Math.random() * examples.length)];
+        this.exampleIndex = ((this.exampleIndex ?? -1) + 1) % examples.length;
+        this.input.value = examples[this.exampleIndex];
         this.handleInputChange();
         this.renderLatex();
         this.input.focus();
@@ -1427,6 +1428,7 @@ class LatexRenderer {
 
         this.drawingMode = mode;
         const active = Boolean(mode);
+        this.previewPanel.classList.toggle('is-inking', mode === 'pen' || mode === 'highlight');
         this.output.classList.toggle('drawing-active', active);
         this.output.classList.toggle('drawing-layer-active', active);
 

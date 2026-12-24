@@ -208,6 +208,42 @@
     const sidebar = document.querySelector(".options-sidebar");
     const pow10 = (v) => Number(Math.pow(10, v).toPrecision(4));
     UI.enhanceAllSliders(sidebar, {
+        L1S: {
+            unit: "mm"
+        },
+        L2S: {
+            unit: "mm"
+        },
+        dS: {
+            unit: "µm"
+        },
+        phiS: {
+            unit: "°"
+        },
+        psiS: {
+            unit: "°"
+        },
+        R1S: {
+            unit: "%"
+        },
+        R2S: {
+            unit: "%"
+        },
+        e1S: {
+            unit: "%"
+        },
+        e2S: {
+            unit: "%"
+        },
+        lamS: {
+            unit: "nm"
+        },
+        thsS: {
+            unit: "mrad"
+        },
+        tiltS: {
+            unit: "µrad"
+        },
         bwS: {
             format: pow10,
             parse: (v) => Math.log10(Math.max(1e-5, v)),
@@ -1485,33 +1521,33 @@
 
 
     const cDiagram = UI.setupCanvas($("diagramCanvas"), {
-        aspect: 1.45,
-        minHeight: 280,
-        maxHeight: 420,
+        aspect: 1.5,
+        minHeight: 330,
+        maxHeight: 560,
         draw: drawDiagram
     });
     const cPhasor = UI.setupCanvas($("phasorCanvas"), {
-        aspect: 1.25,
+        aspect: (w) => w < 560 ? 1.2 : 1.5,
         minHeight: 330,
-        maxHeight: 420,
+        maxHeight: 560,
         draw: drawPhasors
     });
     const cFringe = UI.setupCanvas($("fringeCanvas"), {
-        aspect: 1.45,
-        minHeight: 260,
-        maxHeight: 420,
+        aspect: (w) => w / (w - 88),
+        minHeight: 280,
+        maxHeight: 440,
         draw: drawFringe
     });
     const cImage = UI.setupCanvas($("imageCanvas"), {
-        aspect: 1.2,
+        aspect: (w) => w / (w - 88),
         minHeight: 280,
         maxHeight: 440,
         draw: drawImage
     });
     const cSpec = UI.setupCanvas($("specCanvas"), {
-        aspect: 1.6,
-        minHeight: 240,
-        maxHeight: 380,
+        aspect: 1.45,
+        minHeight: 260,
+        maxHeight: 420,
         draw: drawSpectrum
     });
     const cVis = UI.setupCanvas($("visCanvas"), {
@@ -1547,9 +1583,9 @@
         const handle = (e) => {
             const map = getMap();
             if (!map) return;
-            const r = canvas.getBoundingClientRect();
-            const px = e.clientX - r.left,
-                py = e.clientY - r.top;
+            const r = UI.pointer(e, canvas);
+            const px = r.x,
+                py = r.y;
             if (!map.contains(px, py)) return;
             loop.stop();
             apply(map.pxToX(px));
@@ -1610,8 +1646,8 @@
         dis("bwGroup", S.spec === "mono");
         dis("narGroup", S.spec !== "sodium");
         dis("tiltGroup", S.img !== "tilted");
-        setText("bwLabel", S.spec === "rect" ? "Full width Δλ (nm, log slider)" : S.spec === "sodium" ? "Line FWHM Δλ each (nm, log slider)" : "Bandwidth FWHM Δλ (nm, log slider)");
-        setText("dLabel", S.mode === "mz" ? "Delay stage d in arm 2 (µm; adds 2d)" : "Mirror M₂ displacement d (µm)");
+        setText("bwLabel", S.spec === "rect" ? "Full width Δλ (log slider)" : S.spec === "sodium" ? "Line FWHM Δλ each (log slider)" : "Bandwidth FWHM Δλ (log slider)");
+        setText("dLabel", S.mode === "mz" ? "Delay stage d in arm 2 (adds 2d)" : "Mirror M₂ displacement d");
         setText("diagramBadge", S.mode === "mz" ? "Mach–Zehnder" : "Michelson");
         setText("imageBadge", S.img === "tilted" ? "tilted, collimated" : "circular, extended source");
         const vals = {

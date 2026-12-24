@@ -847,9 +847,9 @@
 
     function setProbeFromPointer(e) {
         if (!spatialMap) return;
-        const r = cvSpatial.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, cvSpatial);
+        const px = r.x,
+            py = r.y;
         if (!spatialMap.contains(px, py)) return;
         const x = Math.max(0, Math.min(4, spatialMap.pxToX(px)));
         ctl.set({
@@ -865,9 +865,9 @@
     });
     cvInt.addEventListener("pointermove", (e) => {
         if (!intensityMap) return;
-        const r = cvInt.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, cvInt);
+        const px = r.x,
+            py = r.y;
         cursorT = intensityMap.contains(px, py) ? intensityMap.pxToX(px) : null;
         views[2].redraw();
     });

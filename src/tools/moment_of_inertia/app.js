@@ -305,7 +305,7 @@
         const c = data.config;
         const k = Math.sqrt(data.exact.total / c.mass);
         const story = change && before && before.exact.total > 1e-12 ? changeStory(change, before) : null;
-        $("insight-title").textContent = story ? "WHY IT CHANGED" : "WHAT THIS BODY TELLS YOU";
+        $("insight-title").textContent = story ? "Why it changed" : "What this body tells you";
         $("live-insight").textContent = data.exact.total === 0 ?
             "An ideal thin rod has zero inertia about its own length. A real rod’s finite thickness gives a nonzero value; choose another axis to run this idealized model." :
             story || `I depends on both mass and where it sits relative to the axis. This body behaves as if all ${num(c.mass, 2)} kg sat ${num(k, 3)} m from the axis (its radius of gyration, k = √(I/M)).${c.offset !== 0 ? ` Of its I, ${num(data.exact.shift)} kg·m² comes from shifting the axis away from the center.` : ""}`;
@@ -391,7 +391,7 @@
 
     const exploreScale = (w, h, c) => {
         const extent = Math.max(1.4, bound(c) + Math.abs(c.offset) * 0.65);
-        return Math.min(w * 0.2, h * 0.28) / Math.max(1, extent / 2.85);
+        return Math.min(w * 0.27, h * 0.38) / Math.max(1, extent / 2.1);
     };
 
     function exploreScene(ctx, w, h, c) {
@@ -509,12 +509,12 @@
                 y: cm.y / 2,
                 z: (cm.z + a[2]) / 2
             });
-            ctx.font = "12px ui-monospace, monospace";
+            ctx.font = '12px "IBM Plex Mono", monospace';
             ctx.fillStyle = C.axis;
             ctx.fillText(`d = ${num(Math.abs(c.offset), 2)} m`, mid.x + 6, mid.y + 16);
         }
         if (!labels) return;
-        ctx.font = "12px ui-monospace, monospace";
+        ctx.font = '12px "IBM Plex Mono", monospace';
         ctx.fillStyle = C.axis;
         ctx.fillText(`axis: tilt ${c.tilt}°, d ${num(c.offset, 2)} m`, 12, 20);
         const scaleSize = Math.min(1, bound(c)),
@@ -525,7 +525,7 @@
         ctx.moveTo(w - 16 - len, h - 16);
         ctx.lineTo(w - 16, h - 16);
         ctx.stroke();
-        ctx.font = "11px ui-monospace, monospace";
+        ctx.font = '12px "IBM Plex Mono", monospace';
         ctx.fillStyle = C.muted;
         ctx.textAlign = "right";
         ctx.fillText(`${num(scaleSize, 1)} m`, w - 16, h - 24);
@@ -586,7 +586,7 @@
         ctx.moveTo(center.x, center.y - 5);
         ctx.lineTo(center.x, center.y + 5);
         ctx.stroke();
-        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.font = '600 12px "IBM Plex Mono", monospace';
         ctx.fillStyle = C.panel;
         ctx.fillRect(center.x + 12, center.y + 4, 25, 18);
         ctx.fillStyle = C.white;
@@ -613,7 +613,7 @@
         s.ctx.arc(q.x, q.y, 9, 0, Math.PI * 2);
         s.ctx.stroke();
         if (!label) return;
-        s.ctx.font = "13px ui-monospace, monospace";
+        s.ctx.font = '13px "IBM Plex Mono", monospace';
         const text = `r⊥ = ${num(Math.sqrt(p.r2), 2)} m`,
             tw = s.ctx.measureText(text).width;
         const lx = clamp((q.x + f.x) / 2 + 10, 12, s.w - tw - 12),
@@ -660,8 +660,8 @@
 
     function pickPiece(canvas, event, list) {
         const rect = canvas.getBoundingClientRect();
-        const x = event.clientX - rect.left,
-            y = event.clientY - rect.top;
+        const x = (event.clientX - rect.left) / typeScale(),
+            y = (event.clientY - rect.top) / typeScale();
         let best = null,
             distance = 22;
         for (const p of list) {
@@ -729,6 +729,15 @@
         r: Number($("primer-r").value),
         m: Number($("primer-m").value)
     });
+
+    /* Drawings grow with the page's font size, so labels stay readable on a large monitor. */
+    const typeScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const scaled = draw => (ctx, w, h) => {
+        const u = typeScale();
+        ctx.scale(u, u);
+        draw(ctx, w / u, h / u);
+    };
+    const tall = height => Math.max(height, Math.min(height * 1.7, window.innerHeight * 0.55));
 
     function primerGeometry(w, h) {
         const ax = w * 0.42,
@@ -808,23 +817,41 @@
             x: ax + (R / 2) * Math.cos(angle) + (R / 2) * Math.sin(angle),
             y: ay + (R / 2) * Math.sin(angle) - (R / 2) * Math.cos(angle)
         };
-        ctx.font = `700 ${R > 60 ? 15 : 12}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.font = `600 ${R > 60 ? 15 : 12}px "IBM Plex Sans", sans-serif`;
         ctx.textAlign = "center";
         ctx.fillStyle = C.gold;
-        ctx.fillText(`r² = ${num(r * r, 2)} m²`, sq.x, sq.y + 5);
+        const area = `r² = ${num(r * r, 2)} m²`,
+            tip = {
+                x: Math.sin(angle),
+                y: -Math.cos(angle)
+            };
+        if (ctx.measureText(area).width < R * 0.9) ctx.fillText(area, sq.x, sq.y + 5);
+        else {
+            /* Too small to hold its label, so the label stands beyond the far side of the square. */
+            ctx.textAlign = tip.x > 0.3 ? "left" : tip.x < -0.3 ? "right" : "center";
+            ctx.fillText(area, sq.x + tip.x * (R / 2 + 9), sq.y + tip.y * (R / 2 + 13) + 4);
+            ctx.textAlign = "center";
+        }
         ctx.fillStyle = C.cyan;
         ctx.beginPath();
         ctx.arc(bx, by, ball, 0, 2 * Math.PI);
         ctx.fill();
-        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.font = '600 13px "IBM Plex Sans", sans-serif';
         ctx.fillStyle = C.text;
-        ctx.fillText(`${num(m, 1)} kg`, bx, by + ball + 17);
-        ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
+        /* The mass stands beyond the ball, on the line of the arm, clear of the label below the arm. */
+        const cos = Math.cos(angle),
+            sin = Math.sin(angle);
+        ctx.textAlign = cos >= 0 ? "left" : "right";
+        ctx.fillText(`${num(m, 1)} kg`, bx + cos * (ball + 9), by + sin * (ball + 13) + 4);
+        ctx.textAlign = "center";
+        ctx.font = '13px "IBM Plex Sans", sans-serif';
         ctx.fillStyle = C.muted;
-        const mid = {
-            x: ax + (R / 2) * Math.cos(angle) - 14 * Math.sin(angle),
-            y: ay + (R / 2) * Math.sin(angle) + 14 * Math.cos(angle)
-        };
+        /* On a short arm the label moves further below, clear of the ring that marks the axis. */
+        const away = R < 90 ? 26 : 16,
+            mid = {
+                x: ax + (R / 2) * Math.cos(angle) - away * Math.sin(angle),
+                y: ay + (R / 2) * Math.sin(angle) + away * Math.cos(angle)
+            };
         ctx.fillText(`r = ${num(r, 2)} m`, mid.x, mid.y + 4);
         ctx.textAlign = "left";
         ctx.strokeStyle = C.axis;
@@ -836,7 +863,7 @@
         ctx.beginPath();
         ctx.arc(ax, ay, 2.2, 0, 2 * Math.PI);
         ctx.fill();
-        ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
+        ctx.font = '12px "IBM Plex Sans", sans-serif';
         ctx.fillText("axis (seen end-on)", 12, 20);
         ctx.fillStyle = tint(C.muted, 0.8);
         ctx.fillText("faint: starting ball, 1 kg at 0.50 m", 12, h - 14);
@@ -859,9 +886,9 @@
         ctx.setLineDash([]);
         ctx.fillStyle = C.text;
         ctx.textAlign = "center";
-        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.font = '600 13px "IBM Plex Sans", sans-serif';
         ctx.fillText("I", x + 9, top - 10);
-        ctx.font = "12px ui-monospace, monospace";
+        ctx.font = '12px "IBM Plex Mono", monospace';
         ctx.fillText(num(I, 2), x + 9, top + height + 16);
         ctx.textAlign = "left";
         views.primerHit = {
@@ -925,16 +952,16 @@
         const fromPointer = e => {
             const rect = canvas.getBoundingClientRect(),
                 g = views.primerHit;
-            const x = e.clientX - rect.left - g.ax,
-                y = e.clientY - rect.top - g.ay;
+            const x = (e.clientX - rect.left) / typeScale() - g.ax,
+                y = (e.clientY - rect.top) / typeScale() - g.ay;
             primer.angle = Math.atan2(y, x);
             setPrimer(Math.hypot(x, y) / g.px, null);
         };
         canvas.addEventListener("pointerdown", e => {
             const rect = canvas.getBoundingClientRect(),
                 g = views.primerHit;
-            const x = e.clientX - rect.left,
-                y = e.clientY - rect.top;
+            const x = (e.clientX - rect.left) / typeScale(),
+                y = (e.clientY - rect.top) / typeScale();
             if (Math.hypot(x - g.bx, y - g.by) > g.ball + 26 && Math.hypot(x - g.ax, y - g.ay) > 1.25 * g.px) return;
             dragging = true;
             canvas.classList.add("dragging");
@@ -1310,12 +1337,12 @@
 
     function bodyName(d) {
         const c = d.config;
-        const dimensions = M.SHAPES[c.shape].dimensions.filter(k => k !== "hollow").map(k => `${({ radius: "R", length: "L", width: "W", height: "H" })[k]} ${num(c[k], 2)} m`).join(" · ");
-        return `${M.SHAPES[c.shape].name} · ${num(c.mass, 1)} kg · ${dimensions}${c.shape === "annulus" ? ` · a ${num(c.hollow * c.radius, 2)} m` : ""} · β ${c.tilt}° · d ${num(c.offset, 2)} m`;
+        const dimensions = M.SHAPES[c.shape].dimensions.filter(k => k !== "hollow").map(k => `${({ radius: "R", length: "L", width: "W", height: "H" })[k]} ${num(c[k], 2)} m`).join(", ");
+        return `${M.SHAPES[c.shape].name}, ${num(c.mass, 1)} kg, ${dimensions}${c.shape === "annulus" ? `, a ${num(c.hollow * c.radius, 2)} m` : ""}, β ${c.tilt}°, d ${num(c.offset, 2)} m`;
     }
 
     function motionScale(w, h) {
-        const extent = Math.max(1.4, bound(data.config) + Math.abs(data.config.offset), bound(reference.config) + Math.abs(reference.config.offset));
+        const extent = Math.max(1.12, bound(data.config) + Math.abs(data.config.offset), bound(reference.config) + Math.abs(reference.config.offset));
         return Math.min(w * 0.39, h * 0.36) / extent;
     }
 
@@ -1370,7 +1397,7 @@
         ctx.arc(q.x, q.y, 5, 0, 2 * Math.PI);
         ctx.fill();
         drawCM(s, cm);
-        ctx.font = "12px ui-monospace, monospace";
+        ctx.font = '12px "IBM Plex Mono", monospace';
         ctx.fillStyle = C.muted;
         ctx.fillText(`t = ${num(motionState.time, 2)} s`, 12, 38);
     }
@@ -1591,7 +1618,7 @@
                 y: cmNow.y / 2,
                 z: (a[2] + cmNow.z) / 2
             });
-            ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+            ctx.font = '600 12px "IBM Plex Sans", sans-serif';
             ctx.fillStyle = C.gold;
             ctx.fillText(`d = ${num(Math.abs(c.offset), 2)} m`, mid.x + 8, mid.y - 6);
         }
@@ -1622,7 +1649,7 @@
         ctx.fill();
         drawAxis(s, c, false, cmNow);
         drawCM(s, cmNow);
-        ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
+        ctx.font = '12px "IBM Plex Sans", sans-serif';
         ctx.fillStyle = C.gold;
         ctx.fillText(c.offset !== 0 ? "① center goes around the axis (M d²)" : "d = 0: the center stays on the axis", 12, 20);
         ctx.fillStyle = C.cyan;
@@ -1686,7 +1713,7 @@
             ctx.moveTo(base.x, base.y);
             ctx.lineTo(top.x, top.y);
             ctx.stroke();
-            ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+            ctx.font = '600 12px "IBM Plex Sans", sans-serif';
             ctx.fillStyle = C.gold;
             ctx.textAlign = c.offset > 0 ? "right" : "left";
             ctx.fillText("M d²", base.x + (c.offset > 0 ? -9 : 9), (base.y + top.y) / 2 + 4);
@@ -1728,7 +1755,7 @@
             const map = views.shiftMap,
                 rect = canvas.getBoundingClientRect();
             if (!map) return;
-            const d = clamp(Math.round(map.pxToX(e.clientX - rect.left) / 0.05) * 0.05, -2, 2);
+            const d = clamp(Math.round(map.pxToX((e.clientX - rect.left) / typeScale()) / 0.05) * 0.05, -2, 2);
             setOffset(d);
         };
         canvas.addEventListener("pointerdown", e => {
@@ -1841,7 +1868,7 @@
             mass: 0,
             inertia: 0
         });
-        $("distribution-description").textContent = total === 0 ? "All the mass lies on the axis, so it adds no inertia." : `Blue-green: share of the mass. Gold: share of the inertia. The outer half of the distances holds ${num(100 * outer.mass, 1)}% of the mass but ${num(100 * outer.inertia, 1)}% of the inertia, because each piece counts with r⊥².`;
+        $("distribution-description").textContent = total === 0 ? "All the mass lies on the axis, so it adds no inertia." : `Green: share of the mass. Blue: share of the inertia. The outer half of the distances holds ${num(100 * outer.mass, 1)}% of the mass but ${num(100 * outer.inertia, 1)}% of the inertia, because each piece counts with r⊥².`;
         if (views.distribution) views.distribution.redraw();
     }
 
@@ -1875,7 +1902,7 @@
         $("inertia-value").textContent = num(data.exact.total);
         $("centered-value").textContent = num(data.exact.centered);
         $("shift-value").textContent = num(data.exact.shift);
-        $("scene-description").textContent = `${M.SHAPES[c.shape].name}, ${num(c.mass, 2)} kg, split into ${data.points.length} pieces. The white CM target marks the body’s center of mass; changing the axis does not move it. Copper: the axis, tilted ${c.tilt}° from z and moved ${num(c.offset, 2)} m off-center. Warmer dots add more r⊥²Δm. The white line is the selected piece’s distance r⊥.`;
+        $("scene-description").textContent = `${M.SHAPES[c.shape].name}, ${num(c.mass, 2)} kg, split into ${data.points.length} pieces. The white CM target marks the body’s center of mass; changing the axis does not move it. Orange: the axis, tilted ${c.tilt}° from z and moved ${num(c.offset, 2)} m off-center. Blue dots add more r⊥²Δm than green ones. The white line is the selected piece’s distance r⊥.`;
         renderExplanation();
         renderDerivation();
         renderDistributionText();
@@ -2054,57 +2081,80 @@
         views.primer = UI.setupCanvas($("primer-canvas"), {
             aspect: 1.3,
             minHeight: 280,
-            maxHeight: 440,
-            draw: drawPrimer
+            maxHeight: tall(440),
+            draw: scaled(drawPrimer)
         });
         views.specimen = UI.setupCanvas($("specimen"), {
             aspect: 1.65,
             minHeight: 300,
-            maxHeight: 470,
-            draw: drawSpecimen
+            maxHeight: tall(470),
+            draw: scaled(drawSpecimen)
         });
         views.distribution = UI.setupCanvas($("distribution-chart"), {
             aspect: 1.45,
             minHeight: 230,
-            maxHeight: 320,
-            draw: drawDistribution
+            maxHeight: tall(320),
+            draw: scaled(drawDistribution)
         });
         views.builder = UI.setupCanvas($("builder"), {
             aspect: 1.25,
             minHeight: 300,
-            maxHeight: 480,
-            draw: drawBuilder
+            maxHeight: tall(480),
+            draw: scaled(drawBuilder)
         });
         views.current = UI.setupCanvas($("current-motion"), {
             aspect: 1.55,
             minHeight: 210,
-            maxHeight: 340,
-            draw: (ctx, w, h) => drawMotion(ctx, w, h, data)
+            maxHeight: tall(340),
+            draw: scaled((ctx, w, h) => drawMotion(ctx, w, h, data))
         });
         views.reference = UI.setupCanvas($("reference-motion"), {
             aspect: 1.55,
             minHeight: 210,
-            maxHeight: 340,
-            draw: (ctx, w, h) => drawMotion(ctx, w, h, reference)
+            maxHeight: tall(340),
+            draw: scaled((ctx, w, h) => drawMotion(ctx, w, h, reference))
         });
         views.chart = UI.setupCanvas($("motion-chart"), {
             aspect: 2.6,
             minHeight: 220,
-            maxHeight: 300,
-            draw: drawMotionChart
+            maxHeight: tall(300),
+            draw: scaled(drawMotionChart)
         });
         views.orbit = UI.setupCanvas($("orbit-canvas"), {
             aspect: 1.3,
             minHeight: 260,
-            maxHeight: 380,
-            draw: drawOrbit
+            maxHeight: tall(380),
+            draw: scaled(drawOrbit)
         });
         views.shift = UI.setupCanvas($("shift-chart"), {
             aspect: 1.3,
             minHeight: 260,
-            maxHeight: 380,
-            draw: drawShiftChart
+            maxHeight: tall(380),
+            draw: scaled(drawShiftChart)
         });
+
+        $("formula-more").addEventListener("click", () => {
+            const open = $("formulas").classList.toggle("show-steps");
+            $("formula-more").setAttribute("aria-expanded", String(open));
+            $("formula-more").textContent = open ? "Hide the steps" : "Show every step";
+        });
+
+        /* The row of section links stays in view and marks the section being read. */
+        const links = [...document.querySelectorAll(".lab-steps a")];
+        const seen = new IntersectionObserver(entries => {
+            const entry = entries.find(e => e.isIntersecting);
+            if (!entry) return;
+            for (const link of links) {
+                if (link.hash === "#" + entry.target.id) link.setAttribute("aria-current", "true");
+                else link.removeAttribute("aria-current");
+            }
+        }, {
+            rootMargin: "-30% 0px -65% 0px"
+        });
+        for (const link of links) {
+            const section = document.querySelector(link.hash);
+            if (section) seen.observe(section);
+        }
 
         bindPrimer();
         bindBuilder();

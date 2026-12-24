@@ -142,6 +142,12 @@ window.PhonicsPaper = (() => {
         window.print();
     }
 
+    // worksheets.css needs the height of the choices to keep them beside the preview while the page scrolls.
+    document.addEventListener("DOMContentLoaded", () => {
+        const controls = document.querySelector(".pa-sheets-controls");
+        if (controls && window.ResizeObserver) new ResizeObserver(() => controls.style.setProperty("--tall", `${controls.offsetHeight}px`)).observe(controls);
+    });
+
     return {
         WIDTH,
         HEIGHT,

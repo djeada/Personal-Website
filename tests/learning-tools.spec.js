@@ -43,9 +43,22 @@ test("quiz setup lists every subject and narrows topics", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("on a laptop the start button stays in view beside the subjects", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${quiz}?category=linux`);
+  const start = page.locator("#startButton");
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#startDock")).toBeHidden();
+
+  await page.locator(".la-tile", { hasText: "Kurs podstaw Pythona" }).click();
+  await expect(page.locator("#startSummary")).toContainText("Kurs podstaw Pythona");
+  await expect(start).toBeInViewport({ ratio: 1 });
+});
+
 test("the start bar follows the chosen subject and starts from anywhere on the page", async ({ page }) => {
   const errors = collectErrors(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 820, height: 700 });
   await page.goto(`${quiz}?category=linux`);
   const dock = page.locator("#startDock");
   await expect(dock).toBeVisible();

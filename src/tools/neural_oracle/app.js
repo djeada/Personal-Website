@@ -190,11 +190,16 @@
 
     function layout(width, height, current) {
         const layers = [current.input, current.hidden, current.probabilities];
-        const xPositions = [width * .1, width * .48, width * .83];
+        const xPositions = width > 500 ? [width * .2, width * .52, width * .82] : [width * .16, width * .5, width * .78];
         return layers.map((layer, l) => layer.map((_, i) => ({
             x: xPositions[l],
             y: 25 + (height - 50) * (i + .5) / layer.length
         })));
+    }
+
+    // Labels and nodes grow with the drawing, so they stay readable on a large screen.
+    function scale(width, height) {
+        return clamp(Math.min(width / 640, height / 300), .85, 2);
     }
 
     function spark(a, b, progress, color, radius) {
@@ -225,6 +230,7 @@
         const current = state();
         const layers = [current.input, current.hidden, current.probabilities];
         const positions = layout(width, height, current);
+        const k = scale(width, height);
         const animating = elapsed >= 0;
         const forward = animating ? clamp(elapsed / FORWARD) : 1;
         const backward = animating ? clamp((elapsed - FORWARD) / BACKWARD) : 0;
@@ -239,7 +245,7 @@
                 context.lineTo(b.x, b.y);
                 context.strokeStyle = weight >= 0 ? pal.verdigris : pal.rose;
                 context.globalAlpha = Math.min(.9, .2 + Math.abs(weight) * .5);
-                context.lineWidth = .5 + Math.min(1.25, Math.abs(weight) * 1.25);
+                context.lineWidth = (.5 + Math.min(1.25, Math.abs(weight) * 1.25)) * k;
                 context.stroke();
                 const change = delta ? delta[l][j][i] / delta.max : 0;
                 if (learnGlow > 0 && change > .2) {
@@ -256,22 +262,33 @@
                 const phase = forward * 2 - l;
                 if (phase > 0 && phase < 1) matrix.forEach((row, j) => row.forEach((weight, i) => {
                     const signal = Math.abs(layers[l][i] * weight);
-                    if (signal > .04) spark(positions[l][i], positions[l + 1][j], phase, weight >= 0 ? pal.verdigris : pal.rose, 1 + Math.min(1.4, signal * 2.5));
+                    if (signal > .04) spark(positions[l][i], positions[l + 1][j], phase, weight >= 0 ? pal.verdigris : pal.rose, k * (1 + Math.min(1.4, signal * 2.5)));
                 }));
                 const back = backward * 2 - (1 - l);
                 if (delta && back > 0 && back < 1) matrix.forEach((row, j) => row.forEach((_, i) => {
                     const change = delta[l][j][i] / delta.max;
-                    if (change > .25) spark(positions[l + 1][j], positions[l][i], back, pal.gold, 1 + change * 1.6);
+                    if (change > .25) spark(positions[l + 1][j], positions[l][i], back, pal.gold, k * (1 + change * 1.6));
                 }));
             });
         }
         const revealed = last && forward >= 1;
+        if (width > 500) {
+            context.font = `500 ${Math.round(13 * k)}px ${SANS}`;
+            context.fillStyle = pal.ink3;
+            context.textBaseline = 'middle';
+            context.textAlign = 'end';
+            ['Last pick', '2 picks ago', '3 picks ago'].forEach((label, group) => {
+                const middle = positions[0][group * 3 + 1];
+                context.fillText(label, middle.x - 36 * k, middle.y);
+            });
+            context.textAlign = 'start';
+        }
         positions.forEach((layer, l) => layer.forEach((point, i) => {
             const activation = Math.abs(layers[l][i]);
             const lit = l === 0 ? forward > 0 : l === 1 ? forward > .5 : forward >= 1;
             const shown = animating && !lit ? 0 : activation;
             const color = l === 2 ? colors[i] : pal.gold;
-            const outer = l === 2 ? 14 : 6 + shown * 3;
+            const outer = k * (l === 2 ? 14 : 6 + shown * 3);
             context.beginPath();
             context.arc(point.x, point.y, outer, 0, Math.PI * 2);
             context.fillStyle = pal.canvas;
@@ -280,28 +297,37 @@
             context.lineWidth = 1 + shown;
             context.stroke();
             context.beginPath();
-            context.arc(point.x, point.y, l === 2 ? 6 + shown * 5 : 2 + shown * 3, 0, Math.PI * 2);
+            context.arc(point.x, point.y, k * (l === 2 ? 6 + shown * 5 : 2 + shown * 3), 0, Math.PI * 2);
             context.fillStyle = color;
             context.globalAlpha = .2 + .8 * shown;
             context.fill();
             context.globalAlpha = 1;
-            context.font = `${width < 450 ? 9 : 11}px ${MONO}`;
+            context.font = `500 ${Math.round(13 * k)}px ${SANS}`;
             context.fillStyle = pal.ink3;
-            if (l === 0) context.fillText(`${Math.floor(i / 3) + 1}${'OPS'[i % 3]}`, point.x - 27, point.y + 4);
-            if (l === 1) context.fillText(`h${i + 1}`, point.x + 14, point.y + 4);
+            context.textBaseline = 'middle';
+            if (l === 0) {
+                const symbol = i % 3;
+                context.fillStyle = colors[symbol];
+                context.textAlign = 'center';
+                context.fillText(symbols[symbol], point.x - 20 * k, point.y);
+                context.textAlign = 'start';
+            }
+            if (l === 1) context.fillText(`h${i + 1}`, point.x + 14 * k, point.y);
             if (l === 2) {
                 context.fillStyle = color;
-                context.fillText(`${symbols[i]} ${Math.round(activation * 100)}%`, point.x + 20, point.y + 4);
+                context.fillText(`${symbols[i]} ${Math.round(activation * 100)}%`, point.x + 28 * k, point.y);
                 if (revealed && last.prediction === i) {
                     context.setLineDash([3, 3]);
                     context.strokeStyle = pal.ink;
                     context.lineWidth = 1;
                     context.beginPath();
-                    context.arc(point.x, point.y, 20, 0, Math.PI * 2);
+                    context.arc(point.x, point.y, 18 * k, 0, Math.PI * 2);
                     context.stroke();
                     context.setLineDash([]);
                     context.fillStyle = pal.ink;
-                    context.fillText('BET', point.x - 11, point.y - 25);
+                    context.textAlign = 'center';
+                    context.fillText('its bet', point.x, point.y - 30 * k);
+                    context.textAlign = 'start';
                 }
                 if (revealed && last.choice === i) {
                     const ring = animating ? 1 - backward : 0;
@@ -309,7 +335,7 @@
                     context.globalAlpha = .4 + .6 * ring;
                     context.lineWidth = 1.5 + ring;
                     context.beginPath();
-                    context.arc(point.x, point.y, 24 + ring * 10, 0, Math.PI * 2);
+                    context.arc(point.x, point.y, k * (22 + ring * 10), 0, Math.PI * 2);
                     context.stroke();
                     context.globalAlpha = 1;
                 }
@@ -333,7 +359,7 @@
         function tick(now) {
             const elapsed = now - animStart;
             const done = elapsed > FORWARD + BACKWARD;
-            setPhase(done ? '' : elapsed < FORWARD ? 'FORWARD PASS · PREDICTING' : 'BACKPROP · LEARNING FROM YOU');
+            setPhase(done ? '' : elapsed < FORWARD ? 'Forward pass: predicting' : 'Backpropagation: learning from you');
             draw(done ? -1 : elapsed);
             if (!done && !document.hidden) frame = requestAnimationFrame(tick);
         }
@@ -508,7 +534,7 @@
     function updateLab() {
         const current = state();
         const a = logits(current);
-        $('lab-step').textContent = last ? `Move ${game.results.length} · prediction → update` : 'Untrained brain';
+        $('lab-step').textContent = last ? `After move ${game.results.length}` : 'Untrained brain';
         const slot = ['\\text{newest}', '\\text{previous}', '\\text{oldest}'];
         tex($('input-values'), `\\mathbf{x} = \\big[\\;${[0, 1, 2].map(g => `\\underbrace{${current.input.slice(g * 3, g * 3 + 3).map((on, i) => (on ? tint(texClass[i], '\\mathbf{1}') : tint('tx-muted', '0'))).join('\\;')}}_{${slot[g]}}`).join('\\;\\big|\\;')}\\;\\big]`,
             `x = [${current.input.join(', ')}]`);
@@ -516,7 +542,7 @@
         const half = from => current.hidden.slice(from, from + 4).map(h => tint(sign(h), num(h, 2))).join(',\\ ');
         tex($('hidden-values'), `\\begin{aligned} (h_1, \\dots, h_4) &= \\big(${half(0)}\\big) \\\\ (h_5, \\dots, h_8) &= \\big(${half(4)}\\big) \\end{aligned}`, `h = [${current.hidden.map(fixed).join(', ')}]`);
         tex($('probability-values'), `\\begin{aligned} \\mathbf{a} &= \\big(${a.map((value, i) => tint(texClass[i], num(value, 2))).join(',\\ ')}\\big) \\\\ \\mathbf{p} = \\operatorname{softmax}(\\mathbf{a}) &= \\big(${current.probabilities.map((p, i) => tint(texClass[i], percent(p))).join(',\\ ')}\\big) \\end{aligned}`,
-            current.probabilities.map((p, i) => `${names[i]} ${(p * 100).toFixed(1)}%`).join(' · '));
+            current.probabilities.map((p, i) => `${names[i]} ${(p * 100).toFixed(1)}%`).join(', '));
         $('probability-bars').replaceChildren(...current.probabilities.map((p, i) => {
             const bar = document.createElement('span');
             bar.style.setProperty('--p', `${(p * 100).toFixed(1)}%`);
@@ -553,7 +579,7 @@
         $('memory').replaceChildren(...[0, 1, 2].map(i => {
             const slot = document.createElement('li');
             const choice = recent[i];
-            slot.textContent = choice === undefined ? '·' : symbols[choice];
+            slot.textContent = choice === undefined ? '' : symbols[choice];
             slot.style.color = choice === undefined ? '' : symbolVar(choice);
             if (choice !== undefined) slot.dataset.symbol = String(choice);
             slot.setAttribute('aria-label', choice === undefined ? 'empty' : `${i === 0 ? 'newest' : i === 1 ? 'previous' : 'oldest'}: ${names[choice]}`);
@@ -569,7 +595,7 @@
         $('pick-symbol').textContent = '?';
         $('pick-symbol').style.color = '';
         delete $('pick-symbol').dataset.symbol;
-        $('guess-detail').textContent = game.results.length ? 'Next guess locked' : 'Locked before you click';
+        $('guess-detail').textContent = game.results.length ? 'Next guess locked' : 'Already locked';
         $('pick-detail').textContent = 'Your move';
         $('verdict').textContent = 'vs';
         $('verdict').className = '';
@@ -588,7 +614,7 @@
         $('pick-detail').textContent = `${Math.round(result.snapshot.probabilities[result.choice] * 100)}% expected`;
         $('guess-card').classList.add('revealed', result.escaped ? 'miss' : 'hit');
         $('pick-card').classList.add('revealed');
-        $('verdict').textContent = result.escaped ? 'ESCAPED' : 'PREDICTED';
+        $('verdict').textContent = result.escaped ? 'Escaped' : 'Predicted';
         $('verdict').className = result.escaped ? 'escaped' : 'caught';
         retrigger($('verdict'), 'stamp');
         $('points-pop').textContent = `+${result.points}`;
@@ -613,11 +639,11 @@
     }
 
     function rank(score) {
-        if (score >= 2450) return ['ORACLE BREAKER', 'You out-modeled the model.'];
-        if (score >= 2200) return ['CHAOS AGENT', 'It never found its footing.'];
-        if (score >= 1950) return ['HARD TO READ', 'About as surprising as a fair die.'];
-        if (score >= 1650) return ['CREATURE OF HABIT', 'It found a pattern and leaned on it.'];
-        return ['OPEN BOOK', 'The Oracle read you like a book.'];
+        if (score >= 2450) return ['Oracle breaker', 'You out-modeled the model.'];
+        if (score >= 2200) return ['Chaos agent', 'It never found its footing.'];
+        if (score >= 1950) return ['Hard to read', 'About as surprising as a fair die.'];
+        if (score >= 1650) return ['Creature of habit', 'It found a pattern and leaned on it.'];
+        return ['Open book', 'The Oracle read you like a book.'];
     }
 
     function habits() {
@@ -627,7 +653,7 @@
         const favorite = counts.indexOf(Math.max(...counts));
         lines.push(counts[favorite] >= 14 ?
             `You picked ${symbols[favorite]} ${names[favorite]} ${counts[favorite]} of 30 times. A clear favorite is the easiest pattern to learn.` :
-            `Your picks were balanced: ${counts.map((c, k) => `${symbols[k]} ${c}`).join(' · ')}. Balance alone is not unpredictability.`);
+            `Your picks were balanced: ${counts.map((c, k) => `${symbols[k]} ${c}`).join(', ')}. Balance alone is not unpredictability.`);
         const repeats = results.slice(1).filter((r, i) => r.choice === results[i].choice).length;
         const repeatRate = Math.round(repeats / 29 * 100);
         lines.push(repeatRate < 22 ?
@@ -678,7 +704,7 @@
         ctx.clearRect(0, 0, width, height);
         const pad = 8,
             slot = (width - pad * 2) / 30,
-            base = height - 16;
+            base = height - 22;
         game.results.forEach((r, i) => {
             const p = r.snapshot.probabilities[r.choice];
             ctx.fillStyle = r.escaped ? pal.verdigris : pal.rose;
@@ -695,9 +721,11 @@
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
         ctx.fillStyle = pal.ink3;
-        ctx.font = `10px ${MONO}`;
-        ctx.fillText('move 1', pad, height - 3);
-        ctx.fillText('30', width - pad - 14, height - 3);
+        ctx.font = `${Math.round(clamp(width / 42, 11, 16))}px ${SANS}`;
+        ctx.fillText('Move 1', pad, height - 5);
+        ctx.textAlign = 'end';
+        ctx.fillText('Move 30', width - pad, height - 5);
+        ctx.textAlign = 'start';
     }
 
     function shareUrl() {
@@ -734,7 +762,7 @@
         ctx.textAlign = 'center';
         ctx.fillStyle = pal.ink3;
         ctx.font = `500 28px ${MONO}`;
-        ctx.fillText('A NEURAL NETWORK TRIED TO PREDICT ME', 540, 140);
+        ctx.fillText('A neural network tried to predict me', 540, 140);
         ctx.fillStyle = pal.ink;
         ctx.font = `600 104px ${DISPLAY}`;
         ctx.fillText('Outclick the Oracle', 540, 250);
@@ -743,7 +771,7 @@
         ctx.fillText(game.score.toLocaleString('en-US'), 540, 470);
         ctx.font = `500 36px ${MONO}`;
         ctx.fillStyle = pal.ink2;
-        ctx.fillText('/ 3,000 SURPRISE POINTS', 540, 565);
+        ctx.fillText('of 3,000 surprise points', 540, 565);
         ctx.font = `600 80px ${DISPLAY}`;
         ctx.fillStyle = pal.ink;
         ctx.fillText(rank(game.score)[0], 540, 680);
@@ -762,7 +790,7 @@
         const escapes = game.results.filter(r => r.escaped).length;
         ctx.font = `500 32px ${MONO}`;
         ctx.fillStyle = pal.ink2;
-        ctx.fillText(`${escapes}/30 escapes · best streak ${game.bestStreak} · brain ${challenge}`, 540, 1090);
+        ctx.fillText(`${escapes} of 30 escapes, best streak ${game.bestStreak}, brain ${challenge}`, 540, 1090);
         ctx.font = `600 56px ${DISPLAY}`;
         ctx.fillStyle = pal.ink;
         ctx.fillText('Think you are less predictable?', 540, 1190);
@@ -780,7 +808,7 @@
         const [title, line] = rank(game.score);
         $('result-rank').textContent = `Experiment complete: ${title}`;
         $('result-title').textContent = `${game.score.toLocaleString()} points. ${line}`;
-        let summary = `${escapes}/30 escapes · Longest escape streak: ${game.bestStreak}. Clicking truly at random averages about 2,000.`;
+        let summary = `${escapes} of 30 picks escaped it, up to ${game.bestStreak} in a row. Clicking truly at random averages about 2,000.`;
         if (rival !== null) summary += game.score > rival ? ` You beat your friend’s ${rival.toLocaleString()} by ${(game.score - rival).toLocaleString()}.` : ` Your friend’s ${rival.toLocaleString()} still stands. Restart the same brain and try again.`;
         $('result-summary').textContent = summary;
         $('taunt').textContent = game.score >= 2000 ? 'You were harder to read than a coin flip. I hate that.' : 'Thank you for the training data.';
@@ -790,6 +818,10 @@
         chart();
         $('result-title').focus({
             preventScroll: true
+        });
+        $('result').scrollIntoView({
+            behavior: motion() ? 'smooth' : 'auto',
+            block: 'start'
         });
         sound.finish(game.score >= 2000);
         if (game.score >= 2000) burst($('result').getBoundingClientRect(), pal.gold, 90, 7);
@@ -857,7 +889,7 @@
         $('result').hidden = true;
         $('share-fallback').hidden = true;
         $('share-status').textContent = '';
-        $('feedback').textContent = 'Pick any symbol. The Oracle predicts first, then learns from your click.';
+        $('feedback').textContent = 'Pick a symbol. Every pick the Oracle does not expect earns points. You have 30.';
         $('taunt').textContent = 'I have already made my prediction. Go ahead. Surprise me.';
         $('best').textContent = `Best on this device: ${best ? best.toLocaleString() : '—'}`;
         $('history').replaceChildren(...Array.from({
@@ -904,12 +936,12 @@
             play(Number(event.key) - 1);
         }
     });
-    $('restart').addEventListener('click', () => {
+    ['restart', 'play-again'].forEach(id => $(id).addEventListener('click', () => {
         reset();
         document.querySelector('[data-choice]').focus({
             preventScroll: true
         });
-    });
+    }));
     $('sound').addEventListener('click', () => {
         sound.set(!sound.enabled);
         syncSoundButton();

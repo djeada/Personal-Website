@@ -112,7 +112,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 words
             };
         });
-        $("ramView").style.setProperty("--blk", cfg.blk);
+        /* A power of two per row, so blocks of the same set line up in columns. */
+        $("ramView").style.setProperty("--cols", cfg.blk > 8 ? 4 : 8);
         $("ramView").replaceChildren(...blocks.map((b) => b.box));
         ticks = result.steps.map((s, i) => {
             const t = make("button", s.hit ? "hit" : s.kind);
@@ -154,6 +155,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return `Address ${s.addr} is in block ${s.block}. ${where}, but it is not there: a miss.${gone}${more}`;
     }
 
+    /* Keep the line and the block in use visible when their lists are long enough to scroll. */
+    function follow(el) {
+        const view = el.closest(".cache-scroll"),
+            top = el.offsetTop;
+        if (top < view.scrollTop + 40 || top + el.offsetHeight > view.scrollTop + view.clientHeight) view.scrollTop = top - view.clientHeight / 2;
+    }
+
     function render() {
         const s = at ? result.steps[at - 1] : null,
             cfg = result.cfg,
@@ -191,6 +199,10 @@ document.addEventListener("DOMContentLoaded", () => {
             t.classList.toggle("seen", i < at);
             t.classList.toggle("now", i === at - 1);
         });
+        if (s) {
+            follow(rows[s.line].tr);
+            follow(blocks[s.block].box);
+        }
         bits(s);
         $("operation-label").textContent = describe(s);
         $("why").textContent = s && !s.hit ? kinds[s.kind] : "";
@@ -360,4 +372,6 @@ document.addEventListener("DOMContentLoaded", () => {
         else if (e.code === "ArrowLeft") $("step-back").click();
     });
     load();
+    /* Open on the first block after a full one: three hits and two misses are already on show. */
+    go(5);
 });

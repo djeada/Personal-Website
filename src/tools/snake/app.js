@@ -10,6 +10,47 @@
     const TURN_BOOST = 2.5;
     const MAX_TURN_STEP_MS = 80;
 
+    // Drawn around the start card, so the page shows the game before the first round.
+    const DEMO = {
+        dir: {
+            x: 1,
+            y: 0
+        },
+        food: {
+            x: 16,
+            y: 3
+        },
+        obstacles: [{
+            x: 17,
+            y: 17
+        }, {
+            x: 4,
+            y: 17
+        }],
+        snake: [
+            [12, 3],
+            [11, 3],
+            [10, 3],
+            [9, 3],
+            [8, 3],
+            [7, 3],
+            [6, 3],
+            [6, 2],
+            [5, 2],
+            [4, 2],
+            [3, 2],
+            [2, 2],
+            [2, 3],
+            [2, 4],
+            [2, 5],
+            [2, 6],
+            [2, 7]
+        ].map(([x, y]) => ({
+            x,
+            y
+        }))
+    };
+
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
     const board = document.getElementById("board");
@@ -21,7 +62,6 @@
         level: document.getElementById("level"),
         pause: document.getElementById("pause-btn"),
         play: document.getElementById("play-btn"),
-        kicker: document.getElementById("overlay-kicker"),
         title: document.getElementById("overlay-title"),
         copy: document.getElementById("overlay-copy"),
         hint: document.getElementById("overlay-hint"),
@@ -106,9 +146,8 @@
         setText(el.level, state.level);
     }
 
-    function showOverlay(kicker, title, copy, button, hint, choosePace) {
+    function showOverlay(title, copy, button, hint, choosePace) {
         paceBox.hidden = !choosePace;
-        el.kicker.textContent = kicker;
         el.title.textContent = title;
         el.copy.textContent = copy;
         el.play.textContent = button;
@@ -150,7 +189,7 @@
         }
 
         const m = Math.max(1, Math.round(cell * 0.1));
-        state.obstacles.forEach(o => {
+        (mode === "ready" ? DEMO.obstacles : state.obstacles).forEach(o => {
             inset(o.x, o.y, m, pal.ink3);
             ctx.strokeStyle = pal.canvas;
             ctx.lineWidth = Math.max(1, cell * 0.08);
@@ -162,7 +201,8 @@
             ctx.stroke();
         });
 
-        if (state.food) drawFood(state.food);
+        const food = mode === "ready" ? DEMO.food : state.food;
+        if (food) drawFood(food);
         drawSnake();
     }
 
@@ -196,7 +236,8 @@
     }
 
     function drawSnake() {
-        const snake = state.snake;
+        const demo = mode === "ready";
+        const snake = demo ? DEMO.snake : state.snake;
         const crashed = state.over && !state.won;
         const live = mode === "playing" || mode === "paused";
         const look = live ? engine.peek() : null;
@@ -204,7 +245,7 @@
         const {
             x: fx,
             y: fy
-        } = look ? look.dir : state.dir;
+        } = look ? look.dir : demo ? DEMO.dir : state.dir;
 
         drawnHead = {
             x: snake[0].x + fx * adv,
@@ -377,11 +418,10 @@
         const record = state.score > 0 && state.score > bestAtStart;
         if (!won && navigator.vibrate) navigator.vibrate(60);
         showOverlay(
-            won ? "You filled the board" : (record ? "New best" : "Game over"),
-            won ? "Perfect game" : `Score ${state.score}`,
-            won ? `${state.score} apples. There is nowhere left to go.` : `Level ${state.level}. Best ${best}.`,
+            won ? "You filled the board" : (record ? "New best score" : "Game over"),
+            `You scored ${state.score} and reached level ${state.level}.${record ? "" : ` Your best is ${best}.`}`,
             "Play again",
-            "Enter or tap to restart",
+            "Enter or an arrow key also starts the next round",
             true
         );
         el.status.textContent = won ? "You win" : `Game over. Score ${state.score}`;
@@ -418,7 +458,7 @@
         mode = "paused";
         stopLoop();
         el.pause.textContent = "Resume";
-        showOverlay("Paused", "Paused", "Take a breath. The snake will wait.", "Resume", "Space or P to resume", false);
+        showOverlay("Paused", "Take a breath. The snake will wait.", "Resume", "Space or P to resume", false);
     }
 
     function resumeGame() {

@@ -24,6 +24,10 @@ async function open(page, settings) {
   await expect(page.locator("#startButton")).toBeEnabled();
 }
 
+const mode = (page, name) => page.locator("#modeControl .ddd-mode-name").getByText(name, { exact: true }).click();
+const openSettings = (page) => page.locator("#settings").evaluate((node) => { node.open = true; });
+const waiting = (page) => page.evaluate(() => window.DDDGame.ready());
+
 async function nextWord(page) {
   await page.waitForFunction(() => {
     const s = window.DDDGame && window.DDDGame.snapshot();
@@ -117,6 +121,18 @@ test("a plural bonus round follows seven right answers and a right plural adds a
   await expect.poll(async () => (await snapshot(page)).status).toBe("playing");
 });
 
+test("the bonus accepts every noun's plural, also with ae, oe, ue and ss, but not without its umlaut", async ({ page }) => {
+  await open(page, {});
+  const plurals = words.map((row) => row[2]).filter((plural) => plural && plural !== "-");
+  const refused = await page.evaluate((list) => {
+    const spell = (text) => text.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss");
+    return list.filter((plural) => ![plural, `die ${plural}`, spell(plural), plural.toLowerCase()].every((guess) => window.DDDGame.samePlural(guess, plural)));
+  }, plurals);
+  expect(plurals).toContain("Frauen");
+  expect(refused).toEqual([]);
+  expect(await page.evaluate(() => window.DDDGame.samePlural("Hauser", "Häuser"))).toBe(false);
+});
+
 test("time attack shows the clock and a wrong box costs three seconds", async ({ page }) => {
   await open(page, { mode: "time", bonus: false });
   await page.locator("#startButton").click();
@@ -174,7 +190,7 @@ test("progress and best scores survive a reload", async ({ page }) => {
   expect(score).toBeGreaterThan(0);
   await page.reload();
   await expect(page.locator("#startButton")).toBeEnabled();
-  await expect(page.locator('[data-best="classic"]')).toHaveText(`Best ${score}`);
+  await expect(page.locator("#modeBest")).toHaveText(`Best ${score}`);
   await expect(page.locator("#progressView .ddd-figures dd").first()).toHaveText("3");
 });
 
@@ -193,7 +209,13 @@ test("on a phone, tapping a box answers and nothing overflows", async ({ browser
   await open(page, { mode: "classic" });
   await page.locator("#startButton").tap();
   const s = await nextWord(page);
-  const box = await page.locator("#gameCanvas").boundingBox();
+  // Start scrolls the board into view; the tap comes when it has stopped.
+  let box = null;
+  await expect.poll(async () => {
+    const last = box && box.y;
+    box = await page.locator("#gameCanvas").boundingBox();
+    return box.y === last;
+  }, { intervals: [120] }).toBe(true);
   const lane = LANE[s.articles[0]];
   await page.touchscreen.tap(box.x + (box.width / 3) * (lane + 0.5), box.y + box.height - 30);
   await expect.poll(async () => (await snapshot(page)).answers).toBe(1);
@@ -229,6 +251,7 @@ async function answerSentence(page, { right = true } = {}) {
 test("sentence mode switches settings and accepts typed articles with readable feedback", async ({ page }) => {
   await open(page, {});
   await page.locator("#modeControl .ddd-mode-name").filter({ hasText: /^Sentences$/ }).click();
+  await openSettings(page);
   await expect(page.locator("#nounSettings")).toBeHidden();
   await expect(page.locator("#sentenceSettings")).toBeVisible();
   await expect(page.locator("#startSummary")).toContainText("48 sentences available");
@@ -299,10 +322,11 @@ test("case and article filters persist, a round completes and noun progress stay
   await page.reload();
   await expect(page.locator('input[name="mode"][value="sentences"]')).toBeChecked();
   await expect(page.locator("#caseControl")).toHaveValue("genitive");
-  await expect(page.locator('[data-best="sentences"]')).toHaveText(`Best ${score}`);
+  await expect(page.locator("#modeBest")).toHaveText(`Best ${score}`);
   await expect(page.locator("#sentenceProgressSummary")).toContainText("9 answers");
+  await openSettings(page);
   await page.locator("#articleControl").getByText("Definite", { exact: true }).click();
-  await expect(page.locator('[data-best="sentences"]')).toHaveText("No score yet");
+  await expect(page.locator("#modeBest")).toBeEmpty();
   await expect(page.locator("#startSummary")).toContainText("12 sentences available");
   await page.locator("#modeControl .ddd-mode-name").filter({ hasText: /^Classic$/ }).click();
   await expect(page.locator("#nounSettings")).toBeVisible();
@@ -371,18 +395,82 @@ async function playDaily(page, count, wrongAt = []) {
   return played;
 }
 
-for (const [name, viewport] of [["desktop", { width: 1366, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
-  test(`the modes and the start button are on the first ${name} screen`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await open(page, {});
-    await expect(page.locator("#lookupInput")).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(".ddd-mode")).toHaveCount(5);
-    for (const mode of await page.locator(".ddd-mode").all()) await expect(mode).toBeInViewport({ ratio: 1 });
+for (const [width, height] of [[390, 664], [360, 740], [820, 1180], [1024, 768], [1366, 768], [1920, 1080], [2560, 1440]]) {
+  test(`the first ${width}x${height} screen is the game: a word waits above the three boxes`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(tool, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#startButton")).toBeEnabled();
     await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".ddd-mode")).toHaveCount(5);
+    for (const tab of await page.locator(".ddd-mode").all()) await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#settings")).not.toHaveAttribute("open");
     await expect(page.getByRole("heading", { name: /^Der Die Das/ })).toHaveCount(1);
-    await expect(page.locator("#levelControl")).toBeVisible();
+    await expect.poll(async () => (await waiting(page)).settled).toBe(true);
+    const seen = await page.evaluate(() => {
+      const stage = document.getElementById("stage").getBoundingClientRect();
+      const title = document.getElementById("startTitle").getBoundingClientRect();
+      const { card, bins } = window.DDDGame.ready();
+      return { stageBottom: stage.bottom, cardTop: card[0], gap: title.top - stage.top - card[1], share: (stage.height - bins) / stage.height, wide: stage.width / window.innerWidth };
+    });
+    expect(seen.stageBottom).toBeLessThanOrEqual(height);
+    expect(seen.cardTop).toBeGreaterThanOrEqual(0);
+    expect(seen.gap).toBeGreaterThanOrEqual(0);
+    expect(seen.share).toBeGreaterThan(0.1);
+    expect(seen.wide).toBeGreaterThan(0.55);
   });
 }
+
+test("a click on a box answers the waiting word and starts the game", async ({ page }) => {
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  await expect.poll(() => waiting(page)).not.toBeNull();
+  const first = await waiting(page);
+  const box = await page.locator("#gameCanvas").boundingBox();
+  await page.mouse.click(box.x + box.width * (LANE[first.articles[0]] + 0.5) / 3, box.y + box.height - 30);
+  await expect.poll(async () => { const s = await snapshot(page); return s && s.right; }).toBe(1);
+  await expect(page.locator("#lastAnswer")).toContainText(first.word);
+  await expect(page.locator("#modeControl")).toBeHidden();
+});
+
+test("the number keys answer the waiting word, also in today's ten", async ({ page }) => {
+  await open(page, { mode: "daily" });
+  const first = await waiting(page);
+  expect(first.word).toBe(dailyWords(Daily.dateKey())[0]);
+  await page.keyboard.press(String(LANE[first.articles[0]] + 1));
+  await expect.poll(async () => { const s = await snapshot(page); return s && [s.mode, s.answers, s.right]; }).toEqual(["daily", 1, 1]);
+});
+
+test("a first visit starts gently and keeps a returning player's settings", async ({ page }) => {
+  await page.goto(tool, { waitUntil: "domcontentloaded" });
+  const starters = new Set();
+  for (let i = 0; i < 6; i++) {
+    await page.reload();
+    await expect.poll(() => waiting(page)).not.toBeNull();
+    starters.add((await waiting(page)).word);
+  }
+  const easy = "Mann Frau Haus Hund Katze Kind Tisch Tür Buch Apfel Milch Auto Vater Mutter".split(" ");
+  expect([...starters].filter((word) => !easy.includes(word))).toEqual([]);
+  await openSettings(page);
+  await expect(page.locator("#paceControl input:checked")).toHaveValue("relaxed");
+  await expect(page.locator("#meaningControl input:checked")).toHaveValue("show");
+  await expect(page.locator("#optBonus")).not.toBeChecked();
+
+  await page.evaluate(() => localStorage.setItem("ddd:v2", JSON.stringify({ v: 2, settings: { mode: "time", pace: "fast", meaning: "off", bonus: true } })));
+  await page.reload();
+  await openSettings(page);
+  await expect(page.locator("#paceControl input:checked")).toHaveValue("fast");
+  await expect(page.locator("#optBonus")).toBeChecked();
+  await expect(page.locator('#modeControl input:checked')).toHaveValue("time");
+});
+
+test("a finger can scroll past the waiting board, and an answered word lands quickly at every pace", async ({ page }) => {
+  await open(page, { mode: "classic", pace: "relaxed" });
+  expect(await page.locator("#gameCanvas").evaluate((node) => getComputedStyle(node).touchAction)).not.toBe("none");
+  const first = await waiting(page);
+  const start = Date.now();
+  await page.keyboard.press(String(LANE[first.articles[0]] + 1));
+  await expect.poll(async () => (await snapshot(page)).answers, { intervals: [50] }).toBe(1);
+  expect(Date.now() - start).toBeLessThan(1500);
+});
 
 test("looking a noun up gives its article, plural, meaning and rule without starting a game", async ({ page }) => {
   await open(page, {});
@@ -456,6 +544,7 @@ test("the daily ten plays the day's nouns once, scores them and can be shared", 
   await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
   await open(page, { mode: "daily" });
   await expect(page.locator("#startButton")).toHaveText("Start today's ten");
+  await openSettings(page);
   await expect(page.locator("#paceControl")).toBeVisible();
   await expect(page.locator("#levelControl")).toBeHidden();
   await page.locator("#startButton").click();
@@ -472,7 +561,7 @@ test("the daily ten plays the day's nouns once, scores them and can be shared", 
 
   // A second try on the same day only shows the result again.
   await page.reload();
-  await expect(page.locator("#dailyBest")).toHaveText("Today 8/10, streak 1");
+  await expect(page.locator("#modeBest")).toHaveText("Today 8/10, streak 1");
   await page.locator("#startButton").click();
   await expect(page.locator("#overTitle")).toHaveText("8/10");
   await expect(page.locator("#recap .ddd-mark.is-wrong")).toHaveCount(2);
@@ -481,7 +570,7 @@ test("the daily ten plays the day's nouns once, scores them and can be shared", 
   // The next day brings new nouns and keeps the streak.
   await page.clock.setFixedTime(new Date(2027, 0, 6, 0, 1));
   await page.reload();
-  await expect(page.locator("#dailyBest")).toHaveText("Not played today, streak 1");
+  await expect(page.locator("#modeBest")).toHaveText("Not played today, streak 1");
   await page.locator("#startButton").click();
   expect((await nextWord(page)).word).toBe(dailyWords("2027-01-06")[0]);
 });
@@ -515,14 +604,16 @@ test("old saves and old exports still load, and an export carries the daily resu
     sessionStorage.setItem("seeded", "1");
   }, old);
   await page.goto(tool, { waitUntil: "domcontentloaded" });
-  await expect(page.locator('[data-best="classic"]')).toHaveText("Best 77");
+  await expect(page.locator("#modeBest")).toHaveText("Best 77");
   await expect(page.locator("#progressView .ddd-figures dd").first()).toHaveText("1");
 
   const file = (data) => ({ name: "progress.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
   await page.locator("#importInput").setInputFiles(file(Object.assign({}, old, { daily: { log: { "2027-01-04": "mfnmfnmfnm", "2027-01-05": "mfnmfnmfnM" } } })));
-  await expect(page.locator("#dailyBest")).toHaveText("Today 9/10, streak 2");
+  await mode(page, "Daily ten");
+  await expect(page.locator("#modeBest")).toHaveText("Today 9/10, streak 2");
   await page.locator("#importInput").setInputFiles(file(old));
-  await expect(page.locator("#dailyBest")).toHaveText("Today 9/10, streak 2");
+  await mode(page, "Daily ten");
+  await expect(page.locator("#modeBest")).toHaveText("Today 9/10, streak 2");
 
   const download = page.waitForEvent("download");
   await page.locator("#exportButton").click();
@@ -736,7 +827,8 @@ test("a damaged save or export cannot break the page", async ({ page }) => {
   await page.locator("#importInput").setInputFiles({ name: "a.json", mimeType: "application/json", buffer: Buffer.from('{"v":2,"progress":{"words":null}}') });
   await expect(page.locator(".toast").last()).toContainText("not a Der Die Das progress export");
   await page.reload();
-  await expect(page.locator("#progressView .ddd-figures dd").first()).toHaveText("0");
+  await expect(page.locator("#progressView")).toContainText("Play a round");
+  expect(await waiting(page)).not.toBeNull();
   expect(errors).toEqual([]);
 });
 

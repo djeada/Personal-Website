@@ -1925,9 +1925,9 @@
 
     scanCv.addEventListener("pointermove", (e) => {
         if (!scanMap) return;
-        const r = scanCv.getBoundingClientRect();
-        const px = e.clientX - r.left,
-            py = e.clientY - r.top;
+        const r = UI.pointer(e, scanCv);
+        const px = r.x,
+            py = r.y;
         scanHover = scanMap.contains(px, py) ? scanMap.pxToX(px) : null;
         cvScan.redraw();
     });
@@ -1938,9 +1938,9 @@
     scanCv.addEventListener("click", (e) => {
         const spec = scanSpec();
         if (!scanMap || !spec) return;
-        const r = scanCv.getBoundingClientRect();
-        const px = e.clientX - r.left;
-        if (!scanMap.contains(px, e.clientY - r.top)) return;
+        const r = UI.pointer(e, scanCv);
+        const px = r.x;
+        if (!scanMap.contains(px, r.y)) return;
         const v = clamp(Math.round(scanMap.pxToX(px) / spec.step) * spec.step, spec.min, spec.max);
         state.bench[state.sel][spec.key] = round(v, 2);
         clearPreset();
@@ -2066,6 +2066,10 @@
         `"Partially pol." marks DoP < 1.`;
 
     UI.onThemeChange(() => allCanvases.forEach((c) => c.redraw()));
-    buildBench();
-    render();
+    // A visitor starts with a filter in the beam, so that every plot has something to show.
+    // A shared link and the reel recorder start with their own setup.
+    if (url.load() || window.OPTICS_NO_AUTOPLAY) {
+        buildBench();
+        render();
+    } else applyPreset("malus");
 })();

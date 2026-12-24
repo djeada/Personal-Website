@@ -292,17 +292,19 @@ function configureChart(width, activeCount, showIqr, showStd, showPoints) {
 function resizeCanvas(activeCount, showIqr, showStd, showPoints) {
     const canvas = document.getElementById("canvas");
     const container = canvas.parentElement;
-    const width = Math.max(320, Math.min(container.clientWidth, 860));
+    // The drawing is laid out about 1000 px wide and grows with the panel, text included.
+    const zoom = Math.max(1, Math.min(1.6, container.clientWidth / 1060));
+    const width = Math.max(320, container.clientWidth) / zoom;
     const height = configureChart(width, activeCount, showIqr, showStd, showPoints);
     const dpr = window.devicePixelRatio || 1;
 
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    canvas.width = Math.floor(width * zoom * dpr);
+    canvas.height = Math.floor(height * zoom * dpr);
+    canvas.style.width = `${width * zoom}px`;
+    canvas.style.height = `${height * zoom}px`;
 
     const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
     return {
         width,
         height
@@ -528,7 +530,8 @@ function drawAxes(ctx, dimensions, xScale, densityMax, x) {
     const bottom = CHART.top + CHART.plotHeight;
     const plotRight = dimensions.width - CHART.right;
     const xTicks = axisTicks(xScale);
-    const yTickCount = CHART.narrow ? 3 : 4;
+    const yTicks = densityTicks(densityMax, CHART.narrow ? 3 : 4);
+    const yAt = density => CHART.top + CHART.plotHeight * (1 - density / densityMax);
     const gridBottom = dimensions.height - CHART.bottom;
 
     ctx.strokeStyle = gridColor;
@@ -541,13 +544,13 @@ function drawAxes(ctx, dimensions, xScale, densityMax, x) {
         ctx.stroke();
     });
 
-    for (let i = 0; i <= yTickCount; i++) {
-        const py = CHART.top + CHART.plotHeight - (i / yTickCount) * CHART.plotHeight;
+    yTicks.forEach(tick => {
+        const py = yAt(tick.value);
         ctx.beginPath();
         ctx.moveTo(CHART.left, py);
         ctx.lineTo(plotRight, py);
         ctx.stroke();
-    }
+    });
 
     ctx.strokeStyle = axisColor;
     ctx.beginPath();
@@ -569,11 +572,7 @@ function drawAxes(ctx, dimensions, xScale, densityMax, x) {
 
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    for (let i = 0; i <= yTickCount; i++) {
-        const density = (densityMax / 1.2) * (i / yTickCount);
-        const py = CHART.top + CHART.plotHeight - (i / yTickCount) * CHART.plotHeight;
-        ctx.fillText(formatDensityTick(density), CHART.left - 8, py);
-    }
+    yTicks.forEach(tick => ctx.fillText(tick.label, CHART.left - 8, yAt(tick.value)));
 
     if (!CHART.narrow) {
         ctx.save();
@@ -1084,10 +1083,21 @@ function formatTick(value) {
     return value.toFixed(1);
 }
 
-function formatDensityTick(value) {
-    if (Math.abs(value) < 0.005) return "0";
-    if (Math.abs(value) < 1) return value.toFixed(2);
-    return value.toFixed(1);
+/* Round steps from zero up to the top of the density axis, with as many decimals as the step needs. */
+function densityTicks(densityMax, count) {
+    const raw = densityMax / count;
+    const power = Math.floor(Math.log10(raw));
+    const lead = raw / Math.pow(10, power);
+    const step = (lead < 1.5 ? 1 : lead < 2.25 ? 2 : lead < 3.5 ? 2.5 : lead < 7.5 ? 5 : 10) * Math.pow(10, power);
+    const decimals = Math.min(6, Math.max(0, -power + (lead >= 2.25 && lead < 3.5 ? 1 : lead >= 7.5 ? -1 : 0)));
+    const ticks = [];
+    for (let i = 0; i * step <= densityMax * 1.0001; i++) {
+        ticks.push({
+            value: i * step,
+            label: i === 0 ? "0" : (i * step).toFixed(decimals)
+        });
+    }
+    return ticks;
 }
 
 function currentPresetNote() {

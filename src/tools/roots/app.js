@@ -11,7 +11,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const ctx = canvas.getContext("2d");
     const presets = document.querySelectorAll("[data-coefficients]");
     const views = document.querySelectorAll("[data-view]");
-    const left = 54,
+    // Plot margins in CSS pixels. They follow the root font size, which grows on large monitors.
+    let left = 54,
         rightInset = 24;
     let solution = null;
     let plane = false;
@@ -136,6 +137,9 @@ document.addEventListener("DOMContentLoaded", () => {
             h = canvas.clientHeight;
         if (!w || !h) return;
         const ratio = window.devicePixelRatio || 1;
+        const u = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+        left = 54 * u;
+        rightInset = 24 * u;
         if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
         if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -143,7 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
         const colors = ToolShared.palette();
-        ctx.font = '12px "IBM Plex Mono", monospace';
+        ctx.font = `${13 * u}px "IBM Plex Mono", monospace`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = colors.ink2;
@@ -153,8 +157,8 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
         const right = w - rightInset,
-            top = 26,
-            bottom = h - 32;
+            top = 26 * u,
+            bottom = h - 32 * u;
         const width = right - left,
             height = bottom - top;
         const [x0, x1, y0, y1] = bounds(width / height);
@@ -182,17 +186,17 @@ document.addEventListener("DOMContentLoaded", () => {
             ctx.stroke();
         };
         ctx.fillStyle = colors.ink3;
-        for (const x of ticks(x0, x1, Math.max(3, Math.floor(width / 60)))) {
+        for (const x of ticks(x0, x1, Math.max(3, Math.floor(width / (60 * u))))) {
             line(X(x), top, X(x), bottom, x === 0 ? colors.ruleStrong : colors.grid);
-            ctx.fillText(format(x), X(x), h - 14, 50);
+            ctx.fillText(format(x), X(x), h - 14 * u, 50 * u);
         }
         ctx.textAlign = "right";
-        for (const y of ticks(y0, y1, Math.floor(height / 36))) {
+        for (const y of ticks(y0, y1, Math.floor(height / (36 * u)))) {
             line(left, Y(y), right, Y(y), y === 0 ? colors.ruleStrong : colors.grid);
             ctx.fillText(format(y, 6), left - 9, Y(y), left - 12);
         }
         ctx.fillText(plane ? "Re" : "x", w - 2, Y(0));
-        ctx.fillText(plane ? "Im" : "P(x)", left - 9, 10);
+        ctx.fillText(plane ? "Im" : "P(x)", left - 9, 10 * u);
 
         if (!plane) {
             ctx.beginPath();
@@ -220,20 +224,20 @@ document.addEventListener("DOMContentLoaded", () => {
             ctx.stroke();
             const text = rootText(z);
             const size = ctx.measureText(text).width + 10;
-            const pos = y < 28 ? y + 20 : y - 20;
-            if (x + size / 2 > w || x - size / 2 < 0 || labels.some(l => Math.abs(l.x - x) < (l.size + size) / 2 && Math.abs(l.pos - pos) < 20)) continue;
+            const pos = y < 28 * u ? y + 20 * u : y - 20 * u;
+            if (x + size / 2 > w || x - size / 2 < 0 || labels.some(l => Math.abs(l.x - x) < (l.size + size) / 2 && Math.abs(l.pos - pos) < 20 * u)) continue;
             labels.push({
                 x,
                 pos,
                 size
             });
             ctx.fillStyle = colors.canvas;
-            ctx.fillRect(x - size / 2, pos - 9, size, 18);
+            ctx.fillRect(x - size / 2, pos - 9 * u, size, 18 * u);
             ctx.fillStyle = z.imag ? colors.moon : colors.verdigris;
             ctx.fillText(text, x, pos);
         }
         if (plane) {
-            hint.textContent = "Horizontal = real part · Vertical = imaginary part";
+            hint.textContent = "Horizontal is the real part, vertical the imaginary part.";
         } else if (cursor === null) {
             hint.textContent = "Tap, hover, or use the arrow keys to inspect.";
         } else {
@@ -247,7 +251,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ctx.arc(px, Y(y), 5, 0, Math.PI * 2);
             ctx.fillStyle = colors.gold;
             ctx.fill();
-            hint.textContent = "x = " + format(x, 10) + " · P(x) = " + format(y, 5);
+            hint.textContent = "x = " + format(x, 10) + ", P(x) = " + format(y, 5);
         }
     }
 
