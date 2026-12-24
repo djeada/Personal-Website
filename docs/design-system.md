@@ -147,6 +147,19 @@ both themes. `tests/contrast.spec.js` checks every page. Selected text has one s
 `01_general.css`; do not add another `::selection`. Do not fade text with `opacity` below 0.9: use
 `--g-ink-3`. On phones, standalone links and fields follow the rules at the end of `20_site_experience.css`.
 
+### The projects page (`core/projects.html`)
+
+- Every project is a picture, its name, one to three plain sentences and its links. No tags, ratings, counters or slogans.
+  Say what it does and what is special about it, and check each claim against the project's current README.
+- The picture shows the project itself in use: a recording or a screenshot, never a logo, a banner or a stock photo.
+- A clip is a pair in `resources/project-previews`: `name.webp`, the still, and `name.mp4`, 16:9 at 1280 x 720, silent, 6 to 12
+  seconds, H.264, under 2.5 MB. The still is the clip's first frame, so start the clip on a frame that explains the project.
+  In the page it is `<img data-clip="name.mp4">` with a width, a height and an `alt`; `showcase.js` adds the video when the picture
+  scrolls into view. One button in the section menu stops all of them, and they start stopped under reduced motion.
+- Text in a screenshot must be readable at 380 px wide: enlarge the font of the program, do not shrink the picture.
+- Stars are shown from five upwards, live from GitHub, with the number in the HTML as a fallback.
+- Other pages link to the ids in this page (`#ai-blender`, `#engine`, `#tools` and so on). `tests/projects-page.spec.js` keeps them.
+
 ### The home page bench (`src/resources/home-optics.js`)
 
 "Light through glass" is a live 2D beam tracer (prism, lens, diamond), dark in both themes. Glass data,
@@ -230,8 +243,8 @@ tool; `scripts/seo/articles.json` holds article titles that differ from their so
 `scripts/seo/video_dates.json` holds upload dates, without which a lesson gets no video markup.
 `add_search_features.py` writes them into the pages at the end of `run_all.py`. A new tool needs an entry in
 `tools.json` and a preview image: `node scripts/make_social_images.mjs <tool>`. `npm run test:seo` checks both.
-Every tool also has a small picture of itself in use on the tools page (`resources/tool-thumbs`), and the tools shown on
-the home page and the projects page have a large one (`resources/project-previews`). `node scripts/make_tool_previews.mjs [tool]`
+Every tool also has a small picture of itself in use on the tools page and the projects page (`resources/tool-thumbs`), and the
+tools shown on the home page have a large one (`resources/project-previews`). `node scripts/make_tool_previews.mjs [tool]`
 takes both. A new tool needs an entry there; zoom in until the picture still reads at 160 px wide.
 
 ## Nothing moves while a page loads

@@ -1,5 +1,5 @@
 // Pictures of the tools in use, dark theme:
-//   resources/project-previews  960 x 600, for the cards on the home page and the projects page
+//   resources/project-previews  960 x 600, for the cards on the home page
 //   resources/tool-thumbs       320 x 200, for every tool on the tools page
 // Needs the site on http://127.0.0.1:8000. Run it after a visible change to a tool:
 //   node scripts/make_tool_previews.mjs [tool ...]

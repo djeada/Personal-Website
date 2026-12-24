@@ -7,8 +7,6 @@
     const RESTART_GUARD_MS = 450;
     const MAX_FRAME_MS = 250;
     const SWIPE_PX = 22;
-    const TURN_BOOST = 2.5;
-    const MAX_TURN_STEP_MS = 80;
 
     // Drawn around the start card, so the page shows the game before the first round.
     const DEMO = {
@@ -317,6 +315,11 @@
 
         const sclera = pal.isDark ? pal.ink : "#ffffff";
         const pupil = pal.isDark ? pal.bg : pal.ink;
+        // The eyes look at a waiting turn at once, so the press is seen before the corner.
+        const gaze = (look && state.queue.find(d => d !== look.dir)) || {
+            x: fx,
+            y: fy
+        };
         [-1, 1].forEach(side => {
             const ex = hx + fx * cell * 0.12 + px * side * cell * 0.2;
             const ey = hy + fy * cell * 0.12 + py * side * cell * 0.2;
@@ -339,7 +342,7 @@
             ctx.fill();
             ctx.fillStyle = pupil;
             ctx.beginPath();
-            ctx.arc(ex + fx * cell * 0.04, ey + fy * cell * 0.04, cell * 0.065, 0, Math.PI * 2);
+            ctx.arc(ex + gaze.x * cell * 0.06, ey + gaze.y * cell * 0.06, cell * 0.065, 0, Math.PI * 2);
             ctx.fill();
         });
 
@@ -370,8 +373,8 @@
         lastFrame = now;
         const interval = engine.speed();
 
-        const boost = state.queue.length ? Math.max(TURN_BOOST, interval / MAX_TURN_STEP_MS) : 1;
-        carry += dt * boost;
+        // Every square takes the same time: a turn must never speed the snake up.
+        carry += dt;
         while (carry >= interval && mode === "playing") {
             carry -= interval;
             const result = engine.step();

@@ -1,67 +1,66 @@
+// The projects page: marks the section in view and plays the clips.
+// A clip starts as a still picture. Its video is added when the picture scrolls into view, so nothing is
+// downloaded for clips nobody reaches, and the page is complete without this script.
 (() => {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const watch = (elements, options, onEnter) => {
-        if (!('IntersectionObserver' in window)) return elements.forEach(element => onEnter(element, true));
-        const observer = new IntersectionObserver(entries => entries.forEach(entry => onEnter(entry.target, entry.isIntersecting, observer)), options);
+    const watch = (elements, options, onChange) => {
+        if (!('IntersectionObserver' in window)) return;
+        const observer = new IntersectionObserver(entries => entries.forEach(entry => onChange(entry.target, entry.isIntersecting)), options);
         elements.forEach(element => observer.observe(element));
     };
-
 
     const links = [...document.querySelectorAll('.pj-bar a')];
     const strip = document.querySelector('.pj-bar ul');
     watch(links.map(link => document.getElementById(link.hash.slice(1))).filter(Boolean), {
         rootMargin: '-40% 0px -55% 0px'
-    }, (chapter, visible) => {
-        if (!visible) return;
-        links.forEach(link => {
-            const current = link.hash === '#' + chapter.id;
-            link.toggleAttribute('aria-current', current);
-            if (current) strip.scrollLeft = link.offsetLeft - 16;
+    }, (section, visible) => {
+        const link = links.find(candidate => candidate.hash === '#' + section.id);
+        if (!visible) return link.removeAttribute('aria-current');
+        links.forEach(other => other.removeAttribute('aria-current'));
+        link.setAttribute('aria-current', 'true');
+        strip.scrollLeft = link.offsetLeft - strip.offsetLeft - 16;
+    });
+
+    const button = document.getElementById('pj-motion');
+    const inView = new Set();
+    let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData;
+
+    const add = image => {
+        const video = document.createElement('video');
+        Object.assign(video, {
+            src: image.dataset.clip,
+            muted: true,
+            loop: true,
+            playsInline: true,
+            width: image.width,
+            height: image.height
         });
+        video.setAttribute('aria-hidden', 'true');
+        video.addEventListener('playing', () => video.classList.add('is-ready'), {
+            once: true
+        });
+        image.after(video);
+        return video;
+    };
+    const update = image => {
+        const video = image.parentElement.querySelector('video');
+        if (playing && inView.has(image))(video || add(image)).play().catch(() => {});
+        else video?.pause();
+    };
+
+    const clips = [...document.querySelectorAll('img[data-clip]')];
+    watch(clips, {
+        threshold: .2
+    }, (image, visible) => {
+        inView[visible ? 'add' : 'delete'](image);
+        update(image);
     });
 
-
-    watch([...document.querySelectorAll('video[data-autoplay]')], {
-        threshold: .35
-    }, (video, visible) => {
-        if (calm) return;
-        if (visible) video.play().catch(() => {});
-        else video.pause();
+    const label = () => button.textContent = playing ? 'Pause clips' : 'Play clips';
+    button.addEventListener('click', () => {
+        playing = !playing;
+        label();
+        clips.forEach(update);
     });
-    if (calm) return;
-
-
-    document.documentElement.classList.add('pj-motion');
-    const cards = [...document.querySelectorAll('.pj-chapter .pj-card, .pj-old, .pj-gallery figure, .pj-rows li, .pj-stack li')];
-    cards.forEach(card => {
-        card.classList.add('pj-rise');
-        card.style.setProperty('--i', [...card.parentElement.children].indexOf(card) % 6);
-    });
-    watch(cards, {
-        rootMargin: '0px 0px -8% 0px'
-    }, (card, visible, observer) => {
-        if (!visible) return;
-        card.classList.add('is-in');
-        observer?.unobserve(card);
-    });
-
-
-    watch([...document.querySelectorAll('[data-count]')], {
-        threshold: .6
-    }, (element, visible, observer) => {
-        if (!visible) return;
-        observer?.unobserve(element);
-        const target = +element.dataset.count,
-            suffix = element.dataset.suffix || '',
-            start = performance.now();
-
-        element.style.minWidth = `${element.offsetWidth}px`;
-        const step = now => {
-            const t = Math.min((now - start) / 1400, 1),
-                eased = 1 - Math.pow(1 - t, 4);
-            element.textContent = Math.round(target * eased).toLocaleString('en-US') + suffix;
-            if (t < 1) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-    });
+    label();
+    button.hidden = false;
 })();
