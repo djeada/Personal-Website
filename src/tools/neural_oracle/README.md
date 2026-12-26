@@ -1,12 +1,24 @@
-# How LLMs work and Outclick the Oracle
+# Neural networks and Outclick the Oracle
 
-The [walkthrough](https://adamdjellouli.com/tools/neural_oracle/) follows one prediction through a tiny transformer. A text lab, a parameter calculator and a game with replay let you explore further. Both models run locally in plain JavaScript. No server, API key or text-generation service is required.
+The [walkthrough](https://adamdjellouli.com/tools/neural_oracle/) starts with one neuron controlling a lamp. Each chapter builds on the last, from switches through the three-symbol Oracle to language models. Everything runs locally in plain JavaScript.
 
-## Start with one question
+## One neuron
+
+Flip the two switches and watch the output change. Keep the inputs fixed, then change one [weight](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/weights). Try a negative weight and see how ReLU clips the result when only B is on.
+
+## Small networks
+
+[Add a hidden layer](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/hidden) to light the lamp when exactly one switch is on. Compare all four inputs with and without ReLU. [Train one weight](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/learning) on a fixed example. Each step halves the gap between the output and the target.
+
+In [Symbols](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/symbols), the Oracle uses nine switches to represent three moves. Pick a symbol and compare the probabilities on the same nine inputs. Choose **Use my move** to update the history. The daily game keeps its own state.
+
+## Language models
 
 “The sky is” and “The grass is” both end with “is”. How can a model use the last position to predict different colors?
 
 Choose your answer, then follow the characters into token IDs and embedding rows. In [Attention](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/attention), hide the middle word from “is” and switch between sentences. Both predictions become identical. Restore the word, select a hidden neuron and see how the final row produces twelve scores.
+
+## Generating text
 
 In [Generation](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/generation), append a word and a period. Check whether punctuation stops the model. In [Training](https://adamdjellouli.com/tools/neural_oracle/#lesson-guide/training), replay eight snapshots from the training run to see how the weights and predictions changed. The last two steps use an illustrative billion-parameter architecture and a scripted conversation to show how the same ideas apply to chat.
 
@@ -21,6 +33,8 @@ Use the left and right arrow keys on lesson tabs and 1, 2 or 3 in the game. The 
 
 ## What runs
 
+- `basics.js` computes two hidden activations, `max(0, A − B)` and `max(0, B − A)`. Their sum implements exclusive OR on binary inputs. The learning example resets the second output weight to zero and uses gradient descent on half the squared error with a learning rate of 0.5. The other five weights stay fixed.
+- `symbol-scene.js` uses a separate instance of the game with three starter moves. The fixed seed makes before and after comparisons reproducible.
 - `model.js` implements the daily network. The hidden layer has 9 × 8 weights and 8 biases. The output layer has 8 × 3 weights and 3 biases. Training uses tanh, softmax, cross-entropy and one gradient descent step at learning rate 0.22 after each scored pick. The first update affects only biases because all inputs and hidden activations are zero.
 - `diagram.js` draws a responsive SVG from either pass over a completed move. The line thickness represents the magnitude of the input or activation multiplied by the weight. The area of the inner dot represents the magnitude of the hidden activation. `app.js` handles play, replay and the math inspector. Replay tables and equations are rendered on demand. On replay the next snapshot supplies the post-update weights, or the current game supplies them for its latest move. Each result also records a second forward pass on the same input after training.
 - `decoder.js` implements a one-block causal decoder. It has 12 tokens, width 8, one attention head, fixed sinusoidal positions, two residual additions and a width-16 ReLU network. Separate embedding and output matrices contribute 96 parameters each. Attention and feed-forward contribute 256 each. There are no biases or normalization parameters. This educational model recomputes its prefix. Its four training sentences give it very limited coverage.
