@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { vocab, eos, prompts, width, inner, maxContext, counts, tokenize, decode, forward } =
     require('../src/tools/neural_oracle/decoder.js');
 const { train, examples, gradients } = require('../scripts/train_oracle_decoder.js');
+const checkpoints = require('../src/tools/neural_oracle/checkpoints.js');
 
 test('words and punctuation map to IDs, and decoding stops at the control token', () => {
     const ids = tokenize('The  sky is blue.');
@@ -82,6 +83,24 @@ test('offline training reproduces the deployed trace and all parameter counts', 
     expect(counts.total).toBe(704);
     const ids = vocab.map((_, i) => i);
     expect(forward(ids)).toEqual(forward(ids, 1, model));
+});
+
+test('recorded training checkpoints match fresh predictions on each prompt and complete sentence', () => {
+    expect(checkpoints.map(p => p.step)).toEqual([0, 1, 2, 5, 10, 20, 40, 80]);
+    for (const point of checkpoints) {
+        const model = train(42, point.step);
+        expect(point.weight).toBeCloseTo(model.readout[vocab.indexOf('blue')][0], 12);
+        expect(point.examples).toHaveLength(examples.length);
+        examples.forEach((sentence, i) => {
+            const prompt = tokenize(prompts[i]);
+            const full = tokenize(sentence);
+            expect(full.slice(0, -2)).toEqual(prompt);
+            const answer = forward(prompt, 1, model).at(-1).probabilities[full[prompt.length]];
+            const end = forward(full, 1, model).at(-1).probabilities[eos];
+            expect(point.examples[i].answer).toBeCloseTo(answer, 12);
+            expect(point.examples[i].end).toBeCloseTo(end, 12);
+        });
+    }
 });
 
 test('backpropagation agrees with finite differences in all eight matrices', () => {

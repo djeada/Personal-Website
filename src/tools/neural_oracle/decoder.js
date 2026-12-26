@@ -142,7 +142,7 @@
     }
 
     // The training script can supply its own matrices. The browser only reads weights.
-    function forward(ids, temperature = 1, model = weights) {
+    function forward(ids, temperature = 1, model = weights, blockedSource = -1) {
         if (!ids.length || ids.length > maxContext) throw new RangeError('Expected 1 to 16 tokens');
         if (!(temperature > 0) || !Number.isFinite(temperature)) throw new RangeError('Expected positive temperature');
         const rows = [];
@@ -162,7 +162,13 @@
             rows.push(row);
 
             // Causal by construction. The only keys and values here belong to positions 0…t.
-            const attention = softmax(rows.map(r => dot(query, r.key) / Math.sqrt(width)));
+            // The guide can hide one earlier key from the last position.
+            // Keep the self connection, so there is always a valid source.
+            const scores = rows.map(r => dot(query, r.key) / Math.sqrt(width));
+            if (t === ids.length - 1 && Number.isInteger(blockedSource) && blockedSource >= 0 && blockedSource < t) {
+                scores[blockedSource] = -Infinity;
+            }
+            const attention = softmax(scores);
             const context = value.map((_, i) => rows.reduce((sum, r, j) => sum + attention[j] * r.value[i], 0));
             const residual = add(input, linear(model.project, context));
             const hidden = linear(model.expand, residual).map(x => Math.max(0, x));
@@ -175,7 +181,12 @@
         return rows;
     }
 
-    const api = { vocab, eos, prompts, width, inner, maxContext, counts, tokenize, decode, forward };
+    // The walkthrough can show the actual multipliers without giving the UI
+    // mutable references to the trained model.
+    const neuronWeights = j => weights.expand[j].slice();
+    const tokenWeights = id => weights.readout[id].slice();
+    const api = { vocab, eos, prompts, width, inner, maxContext, counts, tokenize, decode, forward,
+        neuronWeights, tokenWeights };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.OracleDecoder = api;
 })(typeof window !== 'undefined' ? window : globalThis);

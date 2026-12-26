@@ -171,9 +171,15 @@
     const state = () => ({ ...last.snapshot, weights: last.before });
     const percentage = p => (100 * p).toFixed(1) + '%';
     const tabs = Array.from(document.querySelectorAll('.oracle-tabs button'));
+    const defaultTab = params.has('challenge') ? 'play' : 'guide';
+    const headings = {
+        guide: 'How LLMs work', text: 'Text generation lab', scale: 'Counting parameters',
+        play: 'Outclick the Oracle', trace: 'Inside the Oracle'
+    };
     function openTab(id, focus = true) {
         const tab = tabs.find(el => el.getAttribute('aria-controls') === id);
         if (!tab) return;
+        $('oracle-title').textContent = headings[id];
         tabs.forEach(el => {
             el.tabIndex = el === tab ? 0 : -1;
             el.setAttribute('aria-selected', String(el === tab));
@@ -183,7 +189,8 @@
             tab.focus({ preventScroll: true });
             if (tab.getBoundingClientRect().top < 65) tab.scrollIntoView({ block: 'start' });
             const url = new URL(location.href);
-            url.hash = id === 'play' ? '' : 'lesson-' + id;
+            const step = id === 'guide' ? $('guide').dataset.step : '';
+            url.hash = id === defaultTab && !step ? '' : 'lesson-' + id + step;
             try { history.replaceState(history.state, '', url); } catch (_) { /* sandboxed preview */ }
         }
         if (id === 'trace' && !last) replay();
@@ -872,8 +879,9 @@
     });
     reset();
     function readLessonLink() {
-        if (location.hash.startsWith('#lesson-')) openTab(location.hash.slice(8), false);
-        else if (!location.hash) openTab('play', false);
+        if (location.hash && !location.hash.startsWith('#lesson-')) return;
+        const id = location.hash ? location.hash.slice(8).split('/')[0] : defaultTab;
+        openTab(Object.hasOwn(headings, id) ? id : defaultTab, false);
     }
     readLessonLink();
     window.addEventListener('hashchange', readLessonLink);

@@ -227,8 +227,7 @@ test('replay distinguishes the original input, training update and following mov
 test('keyboard tabs, token lookup, causal attention and both stop conditions', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/tools/neural_oracle/');
-    await page.locator('#tab-play').press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
+    await page.locator('#tab-guide').press('ArrowRight');
     await expect(page.locator('#tab-text')).toBeFocused();
     await page.keyboard.press('1');
     await expect(page.locator('#round')).toHaveText('0 / 30');
