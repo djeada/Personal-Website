@@ -77,12 +77,15 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#weights-one tbody td')).toHaveCount(80);
         await expect(page.locator('#weights-two tbody td')).toHaveCount(27);
         const initialWeights = await page.locator('#weights-two').textContent();
+        await expect(page.locator('#history').getByRole('img')).toHaveCount(0);
+        await expect(page.locator('#network')).toHaveAccessibleName(/Nine inputs.*Orbit 33.3%/);
         await page.getByRole('button', { name: 'Choose Orbit' }).click();
         await expect(page.locator('#round')).toHaveText('1 / 30');
         await expect(page.locator('#lesson')).toContainText('Only the biases');
         await expect(page.locator('#loss-values')).toContainText('1.099');
         await expect(page.locator('#verdict')).toHaveText(/^(Escaped|Predicted)$/);
         await expect(page.locator('#memory li').first()).toHaveText('◯');
+        await expect(page.locator('#history').getByRole('img')).toHaveCount(1);
         await expect(page.locator('#accuracy')).toHaveText(/^\d+%$/);
         await expect(page.locator('#gradient-equation')).toContainText('New weight');
         await expect(page.locator('#gradient-tex .katex')).toHaveCount(1);

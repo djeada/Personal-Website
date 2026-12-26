@@ -176,7 +176,7 @@
         $('token-policy').disabled = ended;
         const sentence = model.decode(ids);
         let message = '';
-        if (ended) message = `“${sentence}” The program selected EOS. The program stopped without appending the control token to the text.`;
+        if (ended) message = `“${sentence}” The program selected EOS and stopped. The control token stays out of the text.`;
         else if (limited) message = `“${sentence}” The program reached your output limit before EOS. ${generated.length < 8 ? 'Raise the limit to continue.' : 'Undo or reset to try another continuation.'}`;
         else {
             const next = sample ? 'The program will draw a token at random using the displayed probabilities.' :

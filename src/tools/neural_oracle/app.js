@@ -685,7 +685,9 @@
         const marker = $('history').children[game.results.length - 1];
         marker.className = result.escaped ? 'escaped' : 'caught';
         marker.title = `Move ${game.results.length}: ${names[choice]}, ${result.escaped ? 'escaped' : 'predicted'}, +${result.points}`;
+        marker.setAttribute('role', 'img');
         marker.setAttribute('aria-label', marker.title);
+        marker.removeAttribute('aria-hidden');
         sound.click(choice);
         if (result.escaped) sound.escape(game.streak, result.points);
         else sound.caught(p[result.prediction]);
@@ -711,10 +713,9 @@
         $('best').textContent = `Best on this device: ${best ? best.toLocaleString() : '—'}`;
         $('history').replaceChildren(...Array.from({
             length: 30
-        }, (_, i) => {
+        }, () => {
             const marker = document.createElement('span');
-            marker.setAttribute('role', 'img');
-            marker.setAttribute('aria-label', `Move ${i + 1}: not played`);
+            marker.setAttribute('aria-hidden', 'true');
             return marker;
         }));
         document.querySelectorAll('[data-choice]').forEach(button => {
