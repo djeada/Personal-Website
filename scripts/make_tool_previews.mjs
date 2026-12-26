@@ -50,7 +50,9 @@ const PREVIEWS = {
         }
     },
     "game-neural-oracle": {
-        tool: "neural_oracle", view: [1366, 900], area: "#network", use: async page => {
+        tool: "neural_oracle", view: [1366, 960], area: "#network", zoom: 1.06,
+        css: ".oracle-brain #network { flex: none; aspect-ratio: 8/5; height: auto; }",
+        use: async page => {
             for (const key of "1231321") { await page.keyboard.press(key); await wait(page, 900); }
         }
     },

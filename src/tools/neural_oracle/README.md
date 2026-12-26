@@ -1,39 +1,37 @@
 # Outclick the Oracle
 
-A 30-move human-vs-network game at `/tools/neural_oracle/`. The hook is testable: can a tiny, visible neural network learn your clicking habits? Three symbols, immediate feedback, a shareable escape mosaic, and daily starting weights make it easy to try and challenge someone else. Virality is an aspiration, not a promised outcome.
+A browser game and three guided lessons at `/tools/neural_oracle/`. Both models run locally in plain JavaScript. No server, API key or text-generation service is required.
 
-## Game feel
+## Try it
 
-- **Sealed guess.** The Oracle's prediction sits face-down (🔒) before every click, then flips to show its pick and confidence next to yours, with an ESCAPED / PREDICTED stamp and the points earned. It re-seals 1.7 s later for the next move.
-- **Visible learning.** After each click the canvas plays the forward pass (white sparks along the weights that carried signal), then backprop (gold sparks flowing backward along the weights that changed most). Its BET ring marks the predicted output.
-- **Feedback.** Escapes burst particles from the clicked button and flash cyan. Predictions shake the arena and flash pink. Streaks of 3+ make the arena glow, and 5+ turns it gold. The Oracle taunts in context ("Orbit again? Of course.").
-- **Sound.** Short WebAudio synth cues: click, escape arpeggio (pitch rises with the streak), "denied" buzz, end fanfare. No audio files. A toggle in the top bar is persisted under `neural-oracle-sound`. A light vibration on predicted moves fires only when sound is on.
-- **Results.** Rank (Open Book → Oracle Breaker), a per-move chart of the probability it gave your actual click against a 33% blind guess, and up to four habit insights: favorite symbol, repeat rate vs. 33%, strongest transition, and early vs. late hit rate.
-- **Sharing.** Native share where available, copy-to-clipboard with a selectable fallback, and a 1080×1350 PNG score card. Shared links carry `&beat=<score>`. Opening one shows the friend's score as a target and reports beat / not beaten at the end. `beat` is ignored unless `challenge` is also valid.
+1. **Play against the Oracle.** Pick Orbit four times, then switch to Prism. The diagram shows the prediction made from the previous three picks. The history below it includes your latest pick. The score and the prediction stay visible until the next move.
+2. **[Inside one move](https://adamdjellouli.com/tools/neural_oracle/#lesson-trace).** Replay any completed move. Without a game the lab uses a separate six-move example. Step through the nine one-hot inputs, the hidden layer, the three output probabilities and the gradient update. Adjust a bias in an isolated copy or inspect the original weight tables. The before/after comparison holds the input constant.
+3. **[Generate text](https://adamdjellouli.com/tools/neural_oracle/#lesson-text).** Compare “The sky is” with “The grass is”. Inspect the embedding of “is”, the attention distribution and the logits. Try different temperatures or sample a token. Step past the period to see EOS, then reset with a one-token limit. This time only the context changes.
+4. **[Scale to 1B](https://adamdjellouli.com/tools/neural_oracle/#lesson-scale).** Change prompt length, model width and depth independently. Compare learned parameters, working values and the key-value cache. The numbers are an architecture calculation. The site does not load a billion-weight checkpoint.
 
-All motion respects `prefers-reduced-motion`. The screen-reader status line still states the factual outcome of every move.
+Use the left and right arrow keys on lesson tabs and 1, 2 or 3 in the game. The daily challenge, result chart, habit analysis, share text, PNG score card and sound toggle are part of the game. Reduced motion disables the network pulses. If KaTeX 0.18.2 fails to load, the equations fall back to text.
 
-## Teaching through play
+## What runs
 
-1. Repeat a symbol to teach a pattern. Confidence rises and surprise points shrink.
-2. Switch symbols to create high loss. See the correction in the weight deltas.
-3. Try cycles or less predictable clicks. Compare the previous prediction with your actual choice.
-4. Inspect every layer, all weights and biases, and a worked gradient for any output neuron.
+- `model.js` implements the daily network. The hidden layer has 9 × 8 weights and 8 biases. The output layer has 8 × 3 weights and 3 biases. Training uses tanh, softmax, cross-entropy and one gradient descent step at learning rate 0.22 after each scored pick. The first update affects only biases because all inputs and hidden activations are zero.
+- `diagram.js` draws a responsive SVG from the pre-update snapshot. `app.js` handles play, replay and the math inspector. On replay the next snapshot supplies the post-update weights, or the current game supplies them for its latest move. Each result also records a second forward pass on the same input after training.
+- `decoder.js` implements a one-block causal decoder. It has 12 tokens, width 8, one attention head, fixed sinusoidal positions, two residual additions and a width-16 ReLU network. Separate embedding and output matrices contribute 96 parameters each. Attention and feed-forward contribute 256 each. There are no biases or normalization parameters. This educational model recomputes its prefix. Its four training sentences give it very limited coverage.
+- `language.js` tokenizes words and periods, accepts up to eight prompt tokens and generates up to eight new tokens. It shows the real forward pass, including the causal mask. EOS stops generation and stays out of the visible text.
+- `scale.js` counts a hypothetical model with a shared embedding and output matrix, 16 attention heads, four full-width attention matrices and two feed-forward matrices per block. It excludes normalization and bias parameters. The cache count assumes one key and one value per head and position with no sharing across heads.
 
-The model has 9 one-hot history inputs (newest first), 8 tanh hidden neurons, and 3 softmax outputs: 107 trainable parameters. Training uses online gradient descent with cross-entropy loss and learning rate 0.22. There is no pretrained model or API. The only runtime dependency is KaTeX 0.18.2 from cdnjs (with SRI) for typesetting the lab's math; if it fails to load, every formula falls back to plain text. Tests serve the locked version from the `katex` dev dependency and retain browser integrity checks for both JavaScript and CSS. When upgrading the dependency, update the page's CDN version and integrity hashes together. It is a small pattern learner, not a randomness or intelligence test.
+## Reproducibility
 
-Predictions are computed before the current choice enters the model; training follows scoring. The visualization, formulas, and weight tables show that pre-update snapshot. Deltas show the subsequent update. The lab walks the forward pass in four typeset stages (one-hot input, tanh hidden layer with a live tanh plot, softmax bet, loss and backprop), then zooms into one output neuron: its full weighted sum with real numbers, a diverging chart of each hidden neuron's vote, and one real gradient step for a weight and its bias. Weight tables are signed heatmaps; gold outlines mark the largest changes. The next prediction stays hidden, so the inspector does not give away the answer. Canvas edges show signed weights; neuron brightness shows activation magnitude. Animation runs briefly after a click and respects reduced motion.
+Daily seeds use UTC. A link with `?challenge=YYYY-MM-DD&beat=1500` preserves the starting network and sets a target. Restart resets the game. Changing the scoring or prediction rules requires a new seed/storage version and a decision about existing challenges. Only the best score and sound setting persist locally.
 
-Score per move is `round(100 * (1 - p(chosen symbol)))`. Escape means the chosen symbol differs from the highest-probability prediction. Ties use the first output, Orbit. Score and escape count are distinct: streaks do not affect score. Uniform guesses yield about 2,000 points; 3,000 is a scoring ceiling, not a typical target. Scores are informal local challenges, not verified competitive rankings.
+Points per move are `round(100 × (1 − p(chosen symbol)))`. An escape means the pick differs from the highest-probability prediction. Ties use the first tied output. Streaks have no multiplier. Uniform random clicks average about 2,000 points across 30 moves.
 
-Daily seeds use UTC dates. `?challenge=YYYY-MM-DD` preserves the initial network for a shared challenge. Restart clears learning. Model/score changes that affect reproducibility must increment the `oracle-v1` seed/storage version and retain or explicitly retire old shared challenges. Only the best score is persisted; click history stays in memory. Clipboard failure exposes a selectable text fallback.
+From the repository root, install the locked development dependencies and Playwright Chromium, then run
 
-## Repository integration and validation
+```sh
+npx playwright test tests/neural-oracle*.spec.js
+node scripts/train_oracle_decoder.js
+```
 
-Uses the existing site shell, shared tool styles/helpers, standalone `index.html` / `style.css` / `app.js` convention, and the tools directory's normal searchable card. The pure model is in `model.js` and exports to browser and CommonJS test environments.
+The second command prints the fixed weights used by the decoder. Training uses 80 full-batch Adam updates, 8% label smoothing and final rounding to hundredths. The tests reproduce the deployed trace and check both models’ gradients against finite differences. Browser tests serve the locked KaTeX assets locally with integrity checks enabled. Update the CDN URLs and hashes together when changing versions.
 
-Run `npx playwright test tests/neural-oracle.spec.js`. The tests verify numerical gradients, actual learning, deterministic replay, the 30-move boundary, mobile/desktop interaction, keyboard use, weight inspection, sharing fallbacks, friend-challenge links, score-card download, sound preference, blocked storage, and tools-directory discovery.
-
-## Promo video
-
-`node scripts/reels/oracle/build.js` films a 26 s vertical promo of a real game against the 2026-10-09 brain and cuts it to an original synthesized phonk track. Output goes to `scripts/reels/out/oracle-promo.mp4`. See `scripts/reels/oracle/README.md`.
+To regenerate the two site preview images, serve `src` on port 8000 and run `node scripts/make_tool_previews.mjs neural_oracle`. The promo capture still targets the game at its original URL.

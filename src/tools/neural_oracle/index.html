@@ -24,8 +24,8 @@
         })();
     </script>
 
-    <meta content="A small neural network learns your clicks as you play. Stay unpredictable for 30 moves and watch how it guesses what you do next." name="description" />
-    <meta content="Neural Network, Click Game, Machine Learning, Prediction, Browser Game" name="keywords" />
+    <meta content="Play against a neural network, trace how it learns, then generate text one token at a time and see where a billion parameters go." name="description" />
+    <meta content="Neural Networks, Transformers, Token Embeddings, Language Models, Backpropagation, Browser Game" name="keywords" />
     <meta content="Adam Djellouli" name="author" />
     <link as="font" crossorigin="" data-font="" href="/resources/fonts/ibm-plex-sans-latin.woff2" rel="preload" type="font/woff2"/>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.5.0/themes/prism.min.css" rel="stylesheet" />
@@ -35,16 +35,18 @@
     <link crossorigin="anonymous" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.2/katex.min.css" integrity="sha384-qArEAQvOPs1o7K1iAybhs66g8nYTXVt4VLOQ3abu+OMLJyPNfaH4Wpko0X2epHJ+" rel="stylesheet" />
     <script crossorigin="anonymous" defer="" id="katex-script" integrity="sha384-IHT6Yddb0KLCzZaxQ/so1j3xkJ8R6hOkCR06ma9NDHGn0Z4ClKcGtQ6qqsflRPxR" src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.2/katex.min.js"></script>
     <link href="style.css" rel="stylesheet" type="text/css" />
+    <link href="lessons.css" rel="stylesheet" type="text/css" />
+    <link href="scale.css" rel="stylesheet" type="text/css" />
     <link href="../shared/grimoire.css" rel="stylesheet" type="text/css" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <meta content="ie-edge" http-equiv="X-UA-Compatible" />
     <link href="https://adamdjellouli.com/tools/neural_oracle/" rel="canonical" />
-    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Can You Beat a Neural Network? Outclick the Oracle", "url": "https://adamdjellouli.com/tools/neural_oracle/", "description": "A small neural network learns your clicks as you play. Stay unpredictable for 30 moves and watch how it guesses what you do next.", "inLanguage": "en"}</script>
+    <script id="structured-data" type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Can You Beat a Neural Network? Outclick the Oracle", "url": "https://adamdjellouli.com/tools/neural_oracle/", "description": "Play against a neural network, trace how it learns, then generate text one token at a time and see where a billion parameters go.", "inLanguage": "en"}</script>
     <meta content="Can You Beat a Neural Network? Outclick the Oracle" property="og:title"/>
     <meta content="website" property="og:type" />
     <meta content="https://adamdjellouli.com/tools/neural_oracle/" property="og:url" />
     <meta content="Adam Djellouli" property="og:site_name" />
-    <meta content="A small neural network learns your clicks as you play. Stay unpredictable for 30 moves and watch how it guesses what you do next." property="og:description" />
+    <meta content="Play against a neural network, trace how it learns, then generate text one token at a time and see where a billion parameters go." property="og:description" />
     <meta content="summary_large_image" name="twitter:card"/>
     
 <meta content="https://adamdjellouli.com/resources/social/tools/neural_oracle.jpg" property="og:image"/></head>
@@ -103,183 +105,226 @@
         <section aria-labelledby="oracle-title" class="oracle">
             <header class="oracle-heading">
                 <h1 id="oracle-title">Outclick the Oracle</h1>
-                <p>Pick symbols at random, if you can. A small neural network guesses each pick first.</p>
+                <p>Teach a network with your clicks. Then see how a language model predicts text.</p>
             </header>
-            <div class="oracle-arena" id="oracle-arena">
-                <div aria-hidden="true" class="oracle-fx"><canvas id="particles"></canvas>
-                    <div class="oracle-flash" id="flash"></div>
-                </div>
-                <p class="oracle-rival" hidden="" id="rival"></p>
-                <div aria-label="Game statistics" class="oracle-stats">
-                    <div><span>Points</span><strong id="score">0</strong></div>
-                    <div><span>Move</span><strong id="round">0 / 30</strong></div>
-                    <div><span>Streak</span><strong id="streak">0</strong></div>
-                    <div><span>Oracle hits</span><strong id="accuracy">—</strong></div>
-                </div>
-                <div class="oracle-result" hidden="" id="result">
-                    <p class="oracle-rank" id="result-rank">Experiment complete</p>
-                    <h2 id="result-title" tabindex="-1"></h2>
-                    <p id="result-summary"></p>
-                    <div class="oracle-result-grid">
-                        <figure>
-                            <canvas aria-label="Chart of how much probability the Oracle gave your actual choice on each move" height="180" id="confidence-chart" role="img" width="600"></canvas>
-                            <figcaption>How sure it was of your <em>actual</em> click, move by move. The dashed line is a blind 33% guess.</figcaption>
-                        </figure>
-                        <div>
-                            <h3>Your habits, as the Oracle saw them</h3>
-                            <ul id="habits"></ul>
-                        </div>
-                    </div>
-                    <div class="oracle-share">
-                        <button class="primary" id="play-again" type="button">Play again</button>
-                        <button hidden="" id="native-share" type="button">Share challenge</button>
-                        <button id="share" type="button">Copy challenge &amp; score</button>
-                        <button id="card" type="button">Save score card</button>
-                    </div>
-                    <p id="share-status" role="status"></p>
-                    <textarea aria-label="Copy this challenge manually" hidden="" id="share-fallback" readonly=""></textarea>
-                </div>
-                <div class="oracle-board">
-                    <div class="oracle-play">
-                        <div aria-atomic="true" aria-live="polite" class="oracle-feedback" role="status">
-                            <q id="taunt">I have already made my prediction. Go ahead. Surprise me.</q>
-                            <span id="feedback">Pick a symbol. Every pick the Oracle does not expect earns points. You have 30.</span>
-                        </div>
-                        <div aria-label="Choose your next symbol" class="oracle-choices" role="group">
-                            <button aria-label="Choose Orbit, shortcut 1" data-choice="0" disabled="" type="button"><span class="oracle-symbol">◯</span><strong>Orbit</strong><small>1</small></button>
-                            <button aria-label="Choose Prism, shortcut 2" data-choice="1" disabled="" type="button"><span class="oracle-symbol">△</span><strong>Prism</strong><small>2</small></button>
-                            <button aria-label="Choose Spark, shortcut 3" data-choice="2" disabled="" type="button"><span class="oracle-symbol">ϟ</span><strong>Spark</strong><small>3</small></button>
-                        </div>
-                        <div aria-hidden="true" class="oracle-duel">
-                            <div class="oracle-card oracle-guess" id="guess-card">
-                                <span class="oracle-card-label">Oracle’s guess</span>
-                                <div class="oracle-flip"><span class="oracle-sealed"></span><span class="oracle-revealed" id="guess-symbol"></span></div>
-                                <small id="guess-detail">Already locked</small>
-                            </div>
-                            <div class="oracle-versus"><span id="verdict">vs</span><b id="points-pop"></b></div>
-                            <div class="oracle-card oracle-pick" id="pick-card">
-                                <span class="oracle-card-label">Your pick</span>
-                                <div class="oracle-flip"><span class="oracle-revealed" id="pick-symbol">?</span></div>
-                                <small id="pick-detail">Your move</small>
+            <div class="oracle-tabs" role="tablist" aria-label="Explore neural networks">
+                <button type="button" id="tab-play" role="tab" aria-controls="play" aria-selected="true" tabindex="0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4v5m0 6v5M20 4v5m0 6v5M12 2v3m0 6v11"/><circle cx="4" cy="12" r="3"/><circle cx="12" cy="8" r="3"/><circle cx="20" cy="12" r="3"/></svg><span>Play<span> against the Oracle</span></span></button>
+                <button type="button" id="tab-trace" role="tab" aria-controls="trace" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="5" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="12" r="3"/><path d="M8 6.5 16 11m-8 6.5 8-4.5"/></svg><span><span>Inside </span>one move</span></button>
+                <button type="button" id="tab-text" role="tab" aria-controls="text" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 5h20M2 12h13M2 19h8m9-4v8m-4-4h8"/></svg><span><span>Generate </span>text</span></button>
+                <button type="button" id="tab-scale" role="tab" aria-controls="scale" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Scale<span> to 1B</span></span></button>
+            </div>
+            <noscript>Enable JavaScript to run both networks in your browser.</noscript>
+            <div id="play" role="tabpanel" aria-labelledby="tab-play">
+                <div class="oracle-arena" id="oracle-arena">
+                    <p class="oracle-rival" hidden="" id="rival"></p>
+                    <div class="oracle-result" hidden="" id="result">
+                        <p class="oracle-rank" id="result-rank">Experiment complete</p>
+                        <h2 id="result-title" tabindex="-1"></h2>
+                        <p id="result-summary"></p>
+                        <div class="oracle-result-grid">
+                            <figure>
+                                <canvas aria-label="Chart of how much probability the Oracle gave your actual choice on each move" height="180" id="confidence-chart" role="img" width="600"></canvas>
+                                <figcaption>How sure it was of your <em>actual</em> click, move by move. The dashed line is a blind 33% guess.</figcaption>
+                            </figure>
+                            <div>
+                                <h3>Your habits, as the Oracle saw them</h3>
+                                <ul id="habits"></ul>
                             </div>
                         </div>
-                        <div class="oracle-memory"><span>It remembers</span>
-                            <ol aria-label="The three clicks the Oracle uses for its next prediction" id="memory"></ol><span class="oracle-hint">Keys 1, 2 and 3 work too.</span>
+                        <div class="oracle-share">
+                            <button class="primary" id="play-again" type="button">Play again</button>
+                            <button hidden="" id="native-share" type="button">Share challenge</button>
+                            <button id="share" type="button">Copy challenge &amp; score</button>
+                            <button id="card" type="button">Save score card</button>
                         </div>
-                        <div aria-label="Completed moves" class="oracle-history" id="history"></div>
+                        <p id="share-status" role="status"></p>
+                        <textarea aria-label="Copy this challenge manually" hidden="" id="share-fallback" readonly=""></textarea>
                     </div>
-                    <div class="oracle-brain">
-                        <div class="oracle-brain-head"><span class="oracle-live">The network, live</span><span aria-hidden="true" class="oracle-phase" id="phase"></span></div>
-                        <canvas aria-label="Neural network visualization. Full game feedback is provided below." id="network" role="img"></canvas>
-                        <div aria-hidden="true" class="oracle-layer-labels"><span>Your last 3 clicks</span><span>8 hidden neurons</span><span>3 predictions</span></div>
+                    <div class="oracle-board">
+                        <div class="oracle-play">
+                            <div class="oracle-row">
+                                <h2>Pick a symbol</h2>
+                                <span>Move <b id="round">0 / 30</b></span>
+                            </div>
+                            <p>The Oracle guesses first, then learns from your pick. Surprise it to score more points.</p>
+                            <div aria-label="Choose your next symbol" class="oracle-choices" role="group">
+                                <button aria-label="Choose Orbit, shortcut 1" aria-keyshortcuts="1" data-choice="0" disabled="" type="button"><svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><circle cx="24" cy="24" r="16"/><ellipse cx="24" cy="24" rx="23" ry="7.5" transform="rotate(-32 24 24)"/><circle cx="36" cy="10" r="3" fill="currentColor"/></svg><strong>Orbit</strong><kbd>1</kbd></button>
+                                <button aria-label="Choose Prism, shortcut 2" aria-keyshortcuts="2" data-choice="1" disabled="" type="button"><svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M24 4 45 41H3Z M24 4v25L3 41m21-12 21 12"/></svg><strong>Prism</strong><kbd>2</kbd></button>
+                                <button aria-label="Choose Spark, shortcut 3" aria-keyshortcuts="3" data-choice="2" disabled="" type="button"><svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M28 3 7 28h14l-2 17 22-26H26Z"/></svg><strong>Spark</strong><kbd>3</kbd></button>
+                            </div>
+                            <div class="oracle-duel" role="status" aria-atomic="true">
+                                <div class="oracle-row" id="guess-card"><strong id="verdict">First prediction</strong><strong id="points-pop">Ready</strong></div>
+                                <p id="feedback">All three symbols start equally likely. Try Orbit four times, then switch to Prism.</p>
+                            </div>
+                            <div aria-label="Game statistics" class="oracle-stats">
+                                <div><span>Points</span><strong id="score">0</strong></div>
+                                <div><span>Escape streak</span><strong id="streak">0</strong></div>
+                                <div><span>Oracle hits</span><strong id="accuracy">—</strong></div>
+                            </div>
+                            <div aria-label="Completed moves" class="oracle-history" id="history"></div>
+                        </div>
+                        <div class="oracle-brain">
+                            <div class="oracle-row"><h2 id="graph-title">The starting network</h2><span>107 parameters</span></div>
+                            <svg role="img" aria-labelledby="graph-title graph-alt" id="network"></svg>
+                            <p id="graph-alt" class="oracle-sr"></p>
+                            <div class="oracle-key">
+                                <span>Weight</span><span class="plus">Positive</span><span class="minus">Negative</span>
+                                <span>Thicker lines multiply signals by larger amounts.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="oracle-recap">
+                        <div class="oracle-memory"><span id="memory-label">Next input</span>
+                            <ol aria-labelledby="memory-label" id="memory"></ol>
+                        </div>
+                        <p id="recap">Three past picks become nine inputs. Follow one prediction through the network.</p>
+                        <button class="primary" data-open="trace" id="trace-link" type="button">Trace an example</button>
                     </div>
                 </div>
                 <div class="oracle-actions">
-                    <button id="restart" type="button">Restart same brain</button>
+                    <button id="restart" type="button">Restart game</button>
                     <button aria-pressed="true" id="sound" type="button">Sound on</button>
                     <p id="best">Best on this device: —</p>
                     <p id="challenge-label"></p>
                 </div>
-                <noscript>
-                    <p>Enable JavaScript to play. The neural network runs in your browser.</p>
-                </noscript>
+                <details class="oracle-explainer">
+                    <summary>What are layers, weights and biases?</summary>
+                    <p>Read from left to right. Each column is a layer. The left column holds your last three picks, newest first. Each pick switches on one input. At the start every switch is off. The middle layer is called hidden because the network computes those values internally. The output layer gives one probability per symbol.</p>
+                    <p>Each line multiplies a signal by a number called a weight. Every hidden and output neuron also has a bias, a number it adds even if all inputs are zero. Those 96 weights and 11 biases are the 107 parameters that training can change.</p>
+                    <p>The double ring marks the Oracle’s guess for the completed move. Blue pulses follow strong signals forward. Orange pulses travel back along connections that changed most. The boxes below the diagram hold the next input, starting with your newest pick.</p>
+                </details>
+                <details class="oracle-explainer">
+                    <summary>How do I score and what gets saved?</summary>
+                    <p>You escape when your pick differs from the Oracle’s top guess. Ties go to the first tied output in button order. Each move earns 100 × (1 − probability of your pick), rounded to the nearest point. A 20% chance earns 80 points, even if another guess had a higher chance. Streaks give no bonus.</p>
+                    <p>Independent uniform picks average about 2,000 points in 30 moves. One score can’t prove how random you are. Everyone starts with the same weights each UTC day. Restarting clears the game and its learning. Only your best score and sound setting persist locally. Shared challenges include the date and score.</p>
+                </details>
             </div>
-            <div aria-labelledby="lab-title" class="oracle-lab" role="region">
-                <div class="oracle-lab-heading">
-                    <div>
-                        <h2 id="lab-title">What the network computed</h2>
-                    </div><span id="lab-step">Untrained brain</span>
+            <div id="trace" class="oracle-lab" role="tabpanel" aria-labelledby="tab-trace" hidden="">
+                <div class="oracle-row">
+                    <h2>How did it learn?</h2>
+                    <label>Replay <select id="move-select"></select></label>
                 </div>
-                <p id="lesson">Try repeating Orbit a few times, then switch. Watch the probability rise, the surprise spike, and the weights adapt.</p>
-                <ol aria-label="One move, step by step" class="oracle-steps">
-                    <li><b>Predict</b> Your last 3 clicks flow forward through the network. It commits to a bet.</li>
-                    <li><b>Reveal</b> You click and score <span data-tex="100\,(1 - p_{\text{you}})">100 × (1 − p)</span> points: the less it expected you, the more you earn.</li>
-                    <li><b>Measure</b> Its loss is <span data-tex="L = -\ln p_{\text{you}}">L = −ln p</span>. Big surprise, big loss.</li>
-                    <li><b>Learn</b> Backpropagation nudges all 107 parameters to make your choice likelier next time.</li>
-                </ol>
-                <p class="oracle-lab-note">Live values below are from <strong>before the last click’s update</strong>, exactly what the network saw when it bet. No future guesses are revealed.</p>
-                <div class="oracle-pipeline">
-                    <article class="oracle-stage">
-                        <header><span class="oracle-stage-n">1</span>
-                            <h3>Remember</h3><span class="oracle-shape">9 inputs</span>
-                        </header>
-                        <div class="oracle-tex" data-tex="\mathbf{x} = \big[\ \operatorname{onehot}(c_t)\ \big|\ \operatorname{onehot}(c_{t-1})\ \big|\ \operatorname{onehot}(c_{t-2})\ \big]">x = [onehot(c_t) | onehot(c_t−1) | onehot(c_t−2)]</div>
-                        <div class="oracle-readout oracle-tex" id="input-values"></div>
-                        <p class="oracle-stage-note">Each click becomes three switches: Orbit, Prism, Spark. Newest click first; missing history stays 0.</p>
-                    </article>
-                    <article class="oracle-stage">
-                        <header><span class="oracle-stage-n">2</span>
-                            <h3>Mix patterns</h3><span class="oracle-shape">8 neurons, 80 parameters</span>
-                        </header>
-                        <div class="oracle-tex" data-tex="\mathbf{z} = W^{(1)}\mathbf{x} + \mathbf{b}^{(1)}, \qquad \mathbf{h} = \tanh(\mathbf{z})">z = W¹x + b¹, h = tanh(z)</div>
-                        <div class="oracle-readout oracle-tanh"><svg aria-label="Hidden neurons plotted on the tanh curve" id="tanh-plot" role="img" viewbox="0 0 280 128"></svg></div>
-                        <div class="oracle-readout oracle-tex" id="hidden-values"></div>
-                        <p class="oracle-stage-note">tanh squashes each weighted sum into <span data-tex="(-1,\ 1)">(−1, 1)</span>: a soft “how much does this pattern match?”</p>
-                    </article>
-                    <article class="oracle-stage">
-                        <header><span class="oracle-stage-n">3</span>
-                            <h3>Make a bet</h3><span class="oracle-shape">3 outputs, 27 parameters</span>
-                        </header>
-                        <div class="oracle-tex" data-tex="\mathbf{a} = W^{(2)}\mathbf{h} + \mathbf{b}^{(2)}, \qquad p_k = \frac{e^{a_k}}{\sum_{m} e^{a_m}}">a = W²h + b², p_k = exp(a_k) / Σ exp(a_m)</div>
-                        <div aria-hidden="true" class="oracle-bars" id="probability-bars"></div>
-                        <div class="oracle-readout oracle-tex" id="probability-values"></div>
-                        <p class="oracle-stage-note">Softmax turns raw scores into probabilities that sum to 1. Its bet is the tallest bar.</p>
-                    </article>
-                    <article class="oracle-stage">
-                        <header><span class="oracle-stage-n">4</span>
-                            <h3>Learn from being wrong</h3><span class="oracle-shape" data-tex="\eta = 0.22">η = 0.22</span>
-                        </header>
-                        <div class="oracle-tex" data-tex="\begin{gathered} \frac{\partial L}{\partial a_k} = p_k - y_k \qquad W \leftarrow W - \eta\,\frac{\partial L}{\partial W} \\[2pt] \delta_j = (1 - h_j^2)\sum_k W^{(2)}_{kj}\,(p_k - y_k) \end{gathered}">∂L/∂a_k = p_k − y_k, δ_j = (1 − h_j²) Σ_k W²_kj (p_k − y_k), W ← W − η ∂L/∂W</div>
-                        <div class="oracle-readout oracle-tex" id="loss-tex"></div>
-                        <p class="oracle-stage-note" id="loss-values">Click a symbol to see its loss and a real gradient update.</p>
-                    </article>
+                <p id="lesson"></p>
+                <div class="oracle-steps" aria-label="Stages of a move" role="group">
+                    <button type="button" data-stage="0" aria-pressed="true"><span>1</span> Inputs</button>
+                    <button type="button" data-stage="1" aria-pressed="false"><span>2</span> Hidden layer</button>
+                    <button type="button" data-stage="2" aria-pressed="false"><span>3</span> Prediction</button>
+                    <button type="button" data-stage="3" aria-pressed="false"><span>4</span> Learning</button>
                 </div>
-                <div class="oracle-inspector">
-                    <div class="oracle-inspector-head">
+                <div id="stage-content">
+                    <div class="oracle-stage">
                         <div>
-                            <h3>Inside one output neuron</h3>
+                            <h3>How can three clicks fill nine inputs?</h3>
+                            <p>This network has one hidden layer between input and output. It starts with three switches per past click, one per symbol. Only the chosen switch turns on. This is called <strong>one-hot encoding</strong>. Empty slots stay all zero.</p>
+                            <p id="encoding-note"></p>
                         </div>
-                        <label for="inspect-output">Neuron <select id="inspect-output">
-                                <option value="0">◯ Orbit</option>
-                                <option value="1">△ Prism</option>
-                                <option value="2">ϟ Spark</option>
-                            </select></label>
+                        <div>
+                            <div id="switches"></div>
+                            <div class="oracle-tex" id="input-values"></div>
+                        </div>
                     </div>
-                    <div class="oracle-inspector-grid">
-                        <div class="oracle-equation oracle-tex" id="neuron-equation"></div>
-                        <figure class="oracle-votes">
-                            <figcaption id="votes-title">Who voted for it?</figcaption>
-                            <div id="contributions"></div>
-                            <small>Each bar is one term <span data-tex="W^{(2)}_{kj}\,h_j">W·h</span>. Right pushes this symbol up; left pushes it down.</small>
-                        </figure>
+                    <div class="oracle-stage" hidden="">
+                        <div>
+                            <h3>What does one neuron do?</h3>
+                            <p>For every input, the neuron learns a multiplier called a <strong>weight</strong>. It adds the products and an offset called a <strong>bias</strong>, then applies a curve called tanh. The result is its <strong>activation</strong>.</p>
+                            <label>Hidden neuron <select id="hidden-unit"></select></label>
+                            <p id="sum-example" class="readout"></p>
+                            <div class="bias-control">
+                                <label for="bias-offset">Adjust the bias in a copy</label>
+                                <div>
+                                    <input id="bias-offset" type="range" min="-2" max="2" step="0.05" value="0" />
+                                    <button type="button" id="bias-reset">Reset</button>
+                                </div>
+                                <p id="bias-result" role="status"></p>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="oracle-tanh"><svg aria-label="Hidden neurons plotted on the tanh curve" id="tanh-plot" role="img" viewBox="0 0 280 128"></svg></div>
+                            <p>The square marks your neuron. The curve keeps each result between −1 and 1. Its bend lets the network learn patterns that a stack of straight-line transformations can’t capture.</p>
+                            <h4>Original activations</h4>
+                            <div class="oracle-tex" id="hidden-values"></div>
+                        </div>
                     </div>
-                    <div class="oracle-gradient">
-                        <h4>One real gradient step</h4>
-                        <div class="oracle-equation oracle-tex" id="gradient-tex"></div>
-                        <p id="gradient-equation"></p>
+                    <div class="oracle-stage" hidden="">
+                        <div>
+                            <h3>Why three outputs for one guess?</h3>
+                            <p>Every symbol gets its own weighted sum of the eight activations plus a bias. These raw scores are <strong>logits</strong>. Softmax exponentiates each score and divides by the sum of all three exponentials.</p>
+                            <p id="bet-note"></p>
+                        </div>
+                        <div>
+                            <div class="oracle-bars" id="probability-bars"></div>
+                            <div class="oracle-tex" id="probability-values"></div>
+                        </div>
+                    </div>
+                    <div class="oracle-stage" hidden="">
+                        <div>
+                            <h3>Where does feedback enter?</h3>
+                            <p>Your click supplies the target. <strong>Loss</strong> measures how surprising it was. Backpropagation computes how sensitive that loss is to each parameter. Gradient descent adjusts parameters to reduce the loss, even on a correct guess.</p>
+                            <div class="oracle-tex" id="loss-tex"></div>
+                            <p id="loss-values"></p>
+                        </div>
+                        <div>
+                            <h3 id="rerun-title"></h3>
+                            <div id="rerun"></div>
+                            <p id="update-note"></p>
+                            <p>The next guess also gets a new input. The history shifts in <strong>your actual pick</strong>, dropping the oldest. The Oracle’s guess never enters the history.</p>
+                        </div>
                     </div>
                 </div>
-                <details open="">
-                    <summary>Input to hidden: all 72 weights and 8 biases <span data-tex="W^{(1)},\ \mathbf{b}^{(1)}">W¹, b¹</span></summary>
-                    <div aria-label="Input to hidden weights" class="oracle-matrix-scroll" role="region" tabindex="0">
-                        <table id="weights-one"></table>
+                <div class="oracle-row stage-nav">
+                    <button type="button" id="previous-stage">Back to game</button>
+                    <button type="button" class="primary" id="next-stage">See hidden layer</button>
+                </div>
+                <details id="math-detail">
+                    <summary>Work through one output and its gradient</summary>
+                    <div class="oracle-inspector">
+                        <div class="oracle-inspector-head">
+                            <div>
+                                <h3>Inside one output neuron</h3>
+                            </div>
+                            <label for="inspect-output">Neuron <select id="inspect-output">
+                                    <option value="0">◯ Orbit</option>
+                                    <option value="1">△ Prism</option>
+                                    <option value="2">ϟ Spark</option>
+                                </select></label>
+                        </div>
+                        <div class="oracle-inspector-grid">
+                            <div class="oracle-equation oracle-tex" id="neuron-equation"></div>
+                            <figure class="oracle-votes">
+                                <figcaption id="votes-title">Who voted for it?</figcaption>
+                                <div id="contributions"></div>
+                                <small>Each bar shows a contribution. Each hidden neuron contributes <span data-tex="W^{(2)}_{kj}\,h_j">W·h</span>. Right raises the logit and left lowers it.</small>
+                            </figure>
+                        </div>
+                        <div class="oracle-gradient">
+                            <h4>One real gradient step</h4>
+                            <p>For each output, y is 1 if the player picked it and 0 otherwise. Its logit’s loss gradient is the predicted probability p minus y. Multiply by the hidden activation to get the weight gradient. Subtract 0.22 times the gradient to update that weight.</p>
+                            <div class="oracle-equation oracle-tex" id="gradient-tex"></div>
+                            <p id="gradient-equation"></p>
+                        </div>
                     </div>
                 </details>
-                <details open="">
-                    <summary>Hidden to output: all 24 weights and 3 biases <span data-tex="W^{(2)},\ \mathbf{b}^{(2)}">W², b²</span></summary>
-                    <div aria-label="Hidden to output weights" class="oracle-matrix-scroll" role="region" tabindex="0">
-                        <table id="weights-two"></table>
-                    </div>
+                <details>
+                    <summary>Where are the 107 parameters?</summary>
+                    <p>Each of the 8 hidden neurons needs 9 weights and a bias. That makes 80. Each of the 3 outputs needs 8 weights and a bias. That adds 27. The 9 input values change every time the history changes. The 107 parameters carry what the network has learned across moves.</p>
+                    <details>
+                        <summary>Input to hidden with 72 weights and 8 biases <span data-tex="W^{(1)},\ \mathbf{b}^{(1)}">W¹, b¹</span></summary>
+                        <div aria-label="Input to hidden weights" class="oracle-matrix-scroll" role="region" tabindex="0">
+                            <table id="weights-one"></table>
+                        </div>
+                    </details>
+                    <details>
+                        <summary>Hidden to output with 24 weights and 3 biases <span data-tex="W^{(2)},\ \mathbf{b}^{(2)}">W², b²</span></summary>
+                        <div aria-label="Hidden to output weights" class="oracle-matrix-scroll" role="region" tabindex="0">
+                            <table id="weights-two"></table>
+                        </div>
+                    </details>
+                    <p class="oracle-lab-note oracle-legend"><span><span class="oracle-swatch positive"></span> positive</span><span><span class="oracle-swatch negative"></span> negative</span><span>stronger colour = bigger weight</span><span><span class="oracle-swatch big-change"></span> largest changes on this move</span></p>
+                    <p class="oracle-lab-note">Each cell shows the value before training and the change (Δ) on the selected move. Values are rounded to 3 decimals.</p>
                 </details>
-                <p class="oracle-lab-note oracle-legend"><span><span class="oracle-swatch positive"></span> positive</span><span><span class="oracle-swatch negative"></span> negative</span><span>stronger colour = bigger weight</span><span><span class="oracle-swatch big-change"></span> biggest changes from your last click</span></p>
-                <p class="oracle-lab-note">Each cell shows the weight and, below it, the Δ your last click caused. Rounded to 3 decimals; calculations use full precision.</p>
             </div>
-            <details class="oracle-explainer">
-                <summary>Wait. Is it actually learning?</summary>
-                <p>Yes. Your last three choices become nine inputs to a neural network with eight tanh hidden neurons and three softmax outputs. After each move, backpropagation adjusts its weights using cross-entropy loss. The lines show real weights: blue-green is positive, rose is negative; thicker means stronger. After each click you see the forward pass (small dots running along the weights) and then the learning pass (gold dots flowing backward along the weights that changed most).</p>
-                <p>The prediction is locked before your click. The diagram and percentages reveal that past prediction, never the next one. An escape means it guessed the wrong symbol. Points = round(100 × (1 − probability of your choice)); up to 3,000 points across 30 moves. Clicking truly at random averages about 2,000 points, so beating 2,000 means you modeled the model better than it modeled you. Streaks are for bragging rights and do not multiply points.</p>
-                <p>Everyone gets the same initial brain for a given UTC day. Shared links preserve that challenge and the score to beat; restarting resets all learned weights. There is no timer. This is a playful experiment in pattern learning, not a test of intelligence or a measure of true randomness. Game choices stay in this tab; only your best score and sound preference are saved locally.</p>
-            </details>
+            <div id="text" role="tabpanel" aria-labelledby="tab-text" hidden=""></div>
+            <div id="scale" role="tabpanel" aria-labelledby="tab-scale" hidden=""></div>
         </section>
 <section class="tool-notes" data-search-block="">
 <div>
@@ -352,7 +397,11 @@
     </footer>
     <script src="../shared/base.js"></script>
     <script src="model.js"></script>
+    <script src="diagram.js"></script>
     <script src="app.js"></script>
+    <script src="decoder.js"></script>
+    <script src="language.js"></script>
+    <script src="scale.js"></script>
 </body>
 
 </html>
