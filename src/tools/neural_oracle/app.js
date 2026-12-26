@@ -21,7 +21,7 @@
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let game, last, after, best = 0;
     const example = new NeuralOracle.Game('oracle-example-v1');
-    [0, 0, 0, 0, 0, 1].forEach(i => example.play(i));
+    [0, 1, 2, 0, 1, 0].forEach(i => example.play(i));
 
     try {
         best = Math.max(0, Math.min(3000, Number(localStorage.getItem(storageKey)) || 0));
@@ -163,7 +163,7 @@
 
     function syncSoundButton() {
         $('sound').setAttribute('aria-pressed', String(sound.enabled));
-        $('sound').textContent = sound.enabled ? 'Sound on' : 'Sound off';
+        $('sound').querySelector('span').textContent = sound.enabled ? 'Sound on' : 'Sound off';
     }
 
     // The lesson has an independent cursor. Replaying a move cannot train
@@ -171,9 +171,15 @@
     const state = () => ({ ...last.snapshot, weights: last.before });
     const percentage = p => (100 * p).toFixed(1) + '%';
     const tabs = Array.from(document.querySelectorAll('.oracle-tabs button'));
+    const defaultTab = params.has('challenge') ? 'play' : 'guide';
+    const headings = {
+        guide: 'How LLMs work', text: 'Text generation lab', scale: 'Counting parameters',
+        play: 'Outclick the Oracle', trace: 'Inside the Oracle'
+    };
     function openTab(id, focus = true) {
         const tab = tabs.find(el => el.getAttribute('aria-controls') === id);
         if (!tab) return;
+        $('oracle-title').textContent = headings[id];
         tabs.forEach(el => {
             el.tabIndex = el === tab ? 0 : -1;
             el.setAttribute('aria-selected', String(el === tab));
@@ -183,9 +189,11 @@
             tab.focus({ preventScroll: true });
             if (tab.getBoundingClientRect().top < 65) tab.scrollIntoView({ block: 'start' });
             const url = new URL(location.href);
-            url.hash = id === 'play' ? '' : 'lesson-' + id;
+            const step = id === 'guide' ? $('guide').dataset.step : '';
+            url.hash = id === defaultTab && !step ? '' : 'lesson-' + id + step;
             try { history.replaceState(history.state, '', url); } catch (_) { /* sandboxed preview */ }
         }
+        if (id === 'trace' && !last) replay();
         if (id === 'play' && !$('result').hidden) chart();
     }
 
@@ -203,8 +211,11 @@
         if (link) {
             if (link.id === 'trace-link') {
                 $('move-select').selectedIndex = $('move-select').options.length - 1;
+                const neuron = Number($('isolate').value);
+                const followNeuron = game.results.length > 0 && neuron >= 0;
+                if (followNeuron) $('hidden-unit').value = String(neuron);
                 replay();
-                selectStage(0);
+                selectStage(followNeuron ? 1 : 0);
             }
             openTab(link.dataset.open);
         }
@@ -216,7 +227,7 @@
         document.querySelectorAll('[data-stage]').forEach((el, j) => el.setAttribute('aria-pressed', String(j === i)));
         document.querySelectorAll('.oracle-stage').forEach((el, j) => el.hidden = i !== j);
         $('previous-stage').textContent = i ? 'Previous' : 'Back to game';
-        $('next-stage').textContent = ['See hidden layer', 'See prediction', 'See learning', 'Generate text'][i];
+        $('next-stage').textContent = ['Follow one neuron', 'See the guess', 'See the update', 'Generate text'][i];
         if (scroll) {
             const current = document.querySelector('[data-stage="' + stage + '"]');
             current.focus({ preventScroll: true });
@@ -361,10 +372,10 @@
             `L = −ln(${fixed(current.probabilities[last.choice])}) = ${fixed(last.loss)}`);
         $('loss-values').textContent = `Loss is ${fixed(last.loss)} in natural log units. Game points use a different rule. Using the unrounded probability p, 100 × (1 − p) gives ${last.points} points after rounding.`;
         const i = Number($('move-select').value);
-        const intro = game.results.length ? `Move ${i + 1}. You chose` : `Example move ${i + 1}. The player chose`;
+        const intro = game.results.length ? 'You chose' : 'Example move. The player chose';
         const empty = i === 0;
-        $('lesson').textContent = `${intro} ${names[last.choice]}. The Oracle guessed ${names[last.prediction]}. ` +
-            (empty ? 'Only the biases change on the first move.' : 'Follow the values from the original prediction through the update.');
+        $('lesson').textContent = `${intro} ${names[last.choice]}. The Oracle guessed ${names[last.prediction]}.` +
+            (empty ? ' Only the biases change on the first move.' : '');
         const switches = [0, 1, 2].map(n => {
             const bits = current.input.slice(n * 3, n * 3 + 3);
             return `<div><span>${['Last pick', '2 picks ago', '3 picks ago'][n]}</span><b>${names[bits.indexOf(1)] || 'Empty'}</b>${bits.map((bit, j) =>
@@ -372,9 +383,9 @@
         });
         $('switches').innerHTML = '<div><span>History</span><span>Pick</span><span>Orbit</span><span>Prism</span><span>Spark</span></div>' + switches.join('');
         const active = current.input.reduce((x, y) => x + y);
-        $('encoding-note').textContent = `${active} of 9 switches are on. ${names[last.choice]} on move ${i + 1} is the answer we’re trying to predict, so it hasn’t entered this input yet.`;
-        $('bet-note').textContent = `The probabilities add up to 100% before rounding. ${empty ? 'All three scores tie, so the first button wins.' : 'The highest probability wins.'} The Oracle picked ${names[last.prediction]} at ${percentage(current.probabilities[last.prediction])}.`;
-        $('rerun-title').textContent = `Replay the same input for ${names[last.choice]}`;
+        $('encoding-note').textContent = `Here, ${active} of 9 switches are on. ${active < 3 ? "Empty slots stay at zero. " : ""}The player’s new pick, ${names[last.choice]}, is still hidden from the network.`;
+        $('bet-note').textContent = `The Oracle picked ${names[last.prediction]} at ${percentage(current.probabilities[last.prediction])}. ${empty ? "All three scores tie, so the first symbol wins." : "It picks the highest probability."}`;
+        $('rerun-title').textContent = `Chance of ${names[last.choice]} on the same input`;
         $('rerun').innerHTML = [current.probabilities, last.recheck].map((p, index) =>
             `<div><span>${index ? 'After' : 'Before'}</span><meter min="0" max="1" value="${p[last.choice]}" aria-label="${index ? 'After' : 'Before'} training"></meter><b>${percentage(p[last.choice])}</b></div>`).join('');
         const changed = key => {
@@ -382,7 +393,7 @@
             return current.weights[key].flat().filter((v, j) => v !== next[j]).length;
         };
         const count = changed('w1') + changed('b1') + changed('w2') + changed('b2');
-        $('update-note').textContent = `${count} of 107 parameters changed. ${empty ? 'The inputs and hidden activations were all zero, so every weight gradient was zero.' : 'An input of zero gives its outgoing weights zero gradient.'} These bars isolate learning by holding the input fixed.`;
+        $('update-note').textContent = `${count} of 107 parameters changed. ${empty ? 'The inputs and hidden activations were all zero, so every weight gradient was zero.' : 'An input of zero gives its outgoing weights zero gradient.'}`;
         explainNeuron();
         const symbolHeads = symbols.map((symbol, i) => `<span class="sym-${i}" title="${names[i]}">${symbol}</span>`);
         const hiddenLabels = Array.from({
@@ -407,14 +418,36 @@
     }
 
     function explainNeuron() {
-        const { weights, input, hidden } = state();
-        const j = Number($('hidden-unit').value);
-        const products = weights.w1[j].filter((_, i) => input[i] === 1);
-        const z = products.reduce((sum, w) => sum + w, weights.b1[j]);
-        const terms = products.map(w => factor(w)).join(' + ') || '0';
-        $('sum-example').textContent = `h${j + 1} gets ${products.length} active input${products.length === 1 ? "" : "s"}. Each active input is 1, so its contribution equals its weight. The last term is the bias.\n${terms} + ${factor(weights.b1[j])} ≈ ${fixed(z)}\ntanh(${fixed(z)}) ≈ ${fixed(hidden[j])}`;
         $('bias-offset').value = '0';
         testBias();
+    }
+
+    // Only the active switches have non-zero inputs. Each contributes
+    // 1 × its weight. Include the bias even on an empty first round.
+    function drawNeuron({ input, weights, hidden }, j) {
+        const products = [];
+        const sum = input.reduce((total, bit, i) => {
+            if (!bit) return total;
+            const weight = weights.w1[j][i];
+            const slot = ['Last', '2 back', '3 back'][Math.floor(i / 3)];
+            products.push(`<div><span>${slot}</span><b class="sym-${i % 3}">${names[i % 3]}</b><span>1 × ${factor(weight)}</span></div>`);
+            return total + weight;
+        }, weights.b1[j]);
+        const zeroes = input.length - products.length;
+        $('neuron-path').innerHTML = `
+            <div class="neuron-inputs">
+                ${products.join('')}
+                <div><span>${zeroes} off</span><span>0</span></div>
+                <div><strong>Bias</strong><span>${signed(weights.b1[j])}</span></div>
+            </div>
+            <svg aria-hidden="true" viewBox="0 0 42 100" preserveAspectRatio="none">
+                ${Array.from({ length: products.length + 2 }, (_, n) =>
+                    `<path d="M0 ${100 * (n + .5) / (products.length + 2)} C22 ${100 * (n + .5) / (products.length + 2)} 20 50 42 50" vector-effect="non-scaling-stroke"/>`).join('')}
+            </svg>
+            <div class="neuron-result">
+                <span>Sum</span><b>${num(sum)}</b>
+                <span>tanh</span><strong>${num(hidden[j])}</strong>
+            </div>`;
     }
 
     // Isolate a single parameter without mutating either the history or the game.
@@ -426,12 +459,13 @@
         b1[j] += offset;
         const copy = { ...weights, b1 };
         const whatIf = NeuralOracle.Network.evaluate(copy, input);
+        drawNeuron({ ...whatIf, weights: copy }, j);
         tanhPlot({ ...whatIf, weights: copy });
         const k = last.choice;
         $('bias-offset').setAttribute('aria-valuetext', `Bias ${fixed(b1[j])}, offset ${signed(offset)}`);
         $('bias-result').textContent = offset === 0 ?
-            `The bias starts at ${fixed(b1[j])}. Drag to change it in a copy and watch the effect on ${names[k]}. Your game stays unchanged.` :
-            `With bias ${fixed(b1[j])}, h${j + 1} changes from ${fixed(hidden[j])} to ${fixed(whatIf.hidden[j])}. The chance of ${names[k]} moves from ${percentage(probabilities[k])} to ${percentage(whatIf.probabilities[k])}.`;
+            `The chance of ${names[k]} starts at ${percentage(probabilities[k])}. Drag the slider to see how much this one number matters.` :
+            `h${j + 1} changes from ${fixed(hidden[j])} to ${fixed(whatIf.hidden[j])}. ${names[k]} goes from ${percentage(probabilities[k])} to ${percentage(whatIf.probabilities[k])}.`;
     }
     $('bias-offset').addEventListener('input', testBias);
     $('bias-reset').addEventListener('click', () => {
@@ -451,27 +485,60 @@
         updateLab();
     }
     $('move-select').addEventListener('change', replay);
-    function refresh(animate) {
-        const index = game.results.length - 1;
-        const result = game.results[index];
-        const live = result ? { ...result.snapshot, weights: result.before, prediction: result.prediction, choice: result.choice }
-            : { ...game.network.forward(game.input()), weights: game.network };
-        window.drawOracle({ ...live, after: game.network }, animate && motion());
-        $('graph-title').textContent = result ? `Prediction for move ${index + 1}` : 'The starting network';
-        $('trace-link').textContent = result ? `Trace move ${index + 1}` : 'Trace an example';
-        $('memory-label').textContent = index === 29 ? 'Final history' : 'Next input';
-        if (result) {
-            const k = result.choice;
-            $('recap').textContent = `With the same input, training moved the chance of ${names[k]} from ${percentage(live.probabilities[k])} to ${percentage(result.recheck[k])}.`;
-        } else {
-            $('recap').textContent = 'Three past picks become nine inputs. Follow one prediction through the network.';
+    // Hold the history fixed. Re-evaluating the trained weights here must
+    // neither train a second time nor reveal the next round's prediction.
+    function showPrediction(trained, animate) {
+        const round = game.results.length;
+        const result = game.results[round - 1];
+        const network = game.network;
+        const initial = result?.snapshot ?? network.forward(game.input());
+        const snapshot = trained ? network.forward(initial.input) : initial;
+        $('compare').hidden = !result;
+        $('before').setAttribute('aria-pressed', String(!trained));
+        $('after').setAttribute('aria-pressed', String(trained));
+        $('graph-title').innerHTML = result
+            ? `<span class="title-prefix">Prediction for </span><span class="title-move">move ${round}</span>`
+            : 'First prediction';
+        window.drawOracle({
+            ...snapshot,
+            weights: trained || !result ? network : result.before,
+            baseline: trained ? initial.probabilities : null,
+            choice: result?.choice
+        }, animate && motion());
+        if (!result) {
+            $('recap').textContent = 'No past clicks yet. All nine inputs are off, so each symbol starts with the same chance.';
+            return;
         }
+        const k = result.choice;
+        const before = percentage(initial.probabilities[k]);
+        const updated = percentage(result.recheck[k]);
+        $('recap').textContent = trained
+            ? `Same input, updated parameters. ${names[k]} went from ${before} to ${updated}. Ticks mark the original predictions.`
+            : `The Oracle gave ${names[k]} a ${before} chance. Select “After training” to see what your click changed.`;
+    }
+    $('isolate').addEventListener('change', () => {
+        if (!game.results.length) return;
+        const j = Number($('isolate').value);
+        $('trace-link').textContent = j < 0 ? `Explain move ${game.results.length}` : `Explain neuron ${j + 1}`;
+    });
+    $('before').addEventListener('click', () => showPrediction(false, false));
+    $('after').addEventListener('click', () => showPrediction(true, true));
+
+    function refresh(animate) {
+        const round = game.results.length;
+        const result = game.results[round - 1];
+        $('isolate').value = '-1';
+        showPrediction(false, animate);
+        $('trace-link').textContent = result ? `Explain move ${round}` : 'Walk through an example';
+        $('memory-label').textContent = round === 30 ? 'Final history' : 'Next input';
         updateMemory();
         const list = result ? game.results : example.results;
         $('move-select').replaceChildren(...list.map((r, i) => new Option(
             `${result ? 'Move' : 'Example'} ${i + 1} (${names[r.choice]})`, i)));
         $('move-select').value = String(list.length - 1);
-        replay();
+        // Keep the game responsive. Rebuild the 107 table cells and
+        // typeset the equations only when someone actually opens the replay.
+        last = null;
     }
 
     function rank(score) {
@@ -680,9 +747,16 @@
         $('verdict').className = result.escaped ? 'escaped' : 'caught';
         $('points-pop').textContent = `+${result.points} points`;
         const p = result.snapshot.probabilities;
-        $('feedback').textContent = `It guessed ${names[result.prediction]} (${percentage(p[result.prediction])}). You picked ${names[choice]}${result.escaped ? ' (' + percentage(p[choice]) + ')' : ''}. ` +
-            (game.results.length === 1 ? 'Orbit wins the opening tie.' : result.escaped ? 'You beat its top guess.' : 'Try switching symbols.');
-        const marker = $('history').children[game.results.length - 1];
+        $('feedback').textContent = game.results.length === 1
+            ? `The Oracle picked Orbit to break the tie. You chose ${names[choice]}.`
+            : result.escaped ? `It guessed ${names[result.prediction]}. You chose ${names[choice]}.` : `It guessed ${names[choice]} correctly.`;
+        const n = game.results.length;
+        if (n <= 4 && game.history.every(pick => pick === 0)) {
+            $('feedback').textContent = n === 1 ? 'Orbit won the opening tie. Pick it three more times.'
+                : n < 4 ? `Orbit had a ${percentage(p[0])} chance. Pick it ${n === 2 ? 'twice' : 'once'} more.`
+                : `Orbit had a ${percentage(p[0])} chance. Now try Prism.`;
+        }
+        const marker = $('history').children[n - 1];
         marker.className = result.escaped ? 'escaped' : 'caught';
         marker.title = `Move ${game.results.length}: ${names[choice]}, ${result.escaped ? 'escaped' : 'predicted'}, +${result.points}`;
         marker.setAttribute('role', 'img');
@@ -699,10 +773,10 @@
     function reset() {
         game = new NeuralOracle.Game(seed);
         selectStage(0);
-        $('verdict').textContent = 'First prediction';
+        $('verdict').textContent = '';
         $('verdict').className = '';
-        $('points-pop').textContent = 'Ready';
-        $('feedback').textContent = 'All three symbols start equally likely. Try Orbit four times, then switch to Prism.';
+        $('points-pop').textContent = '';
+        $('feedback').textContent = 'Try Orbit four times, then switch to Prism.';
         $('score').textContent = '0';
         $('round').textContent = '0 / 30';
         $('streak').textContent = '0';
@@ -762,11 +836,11 @@
         syncSoundButton();
     });
     $('inspect-output').addEventListener('change', inspect);
-    narrow.addEventListener('change', inspect);
+    narrow.addEventListener('change', () => { if (last) inspect(); });
     if (window.katex) renderStaticTex();
     else if ($('katex-script')) $('katex-script').addEventListener('load', () => {
         renderStaticTex();
-        updateLab();
+        if (last) updateLab();
     });
     $('share').addEventListener('click', () => copy(shareText()));
     $('native-share').addEventListener('click', async () => {
@@ -805,8 +879,9 @@
     });
     reset();
     function readLessonLink() {
-        if (location.hash.startsWith('#lesson-')) openTab(location.hash.slice(8), false);
-        else if (!location.hash) openTab('play', false);
+        if (location.hash && !location.hash.startsWith('#lesson-')) return;
+        const id = location.hash ? location.hash.slice(8).split('/')[0] : defaultTab;
+        openTab(Object.hasOwn(headings, id) ? id : defaultTab, false);
     }
     readLessonLink();
     window.addEventListener('hashchange', readLessonLink);

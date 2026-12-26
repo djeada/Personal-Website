@@ -95,7 +95,36 @@ function train(seed = 42, steps = 80) {
     return model;
 }
 
-if (require.main === module) {
+// Each run starts from the same seed. train rounds weights to hundredths only
+// after its final update. Step zero uses the unrounded random initialization.
+function checkpoints() {
+    return [0, 1, 2, 5, 10, 20, 40, 80].map(step => {
+        const model = train(42, step);
+        const predictions = examples.map(sentence => {
+            const ids = tokenize(sentence);
+            const rows = forward(ids, 1, model);
+            // Causal attention makes the row at "is" blind to the answer.
+            return {
+                answer: rows.at(-3).probabilities[ids.at(-2)],
+                end: rows.at(-1).probabilities[eos]
+            };
+        });
+        return { step, weight: model.readout[6][0], examples: predictions };
+    });
+}
+
+if (require.main === module && process.argv.includes('--checkpoints')) {
+    console.log(`// Regenerate with node scripts/train_oracle_decoder.js --checkpoints > src/tools/neural_oracle/checkpoints.js
+// Prompts in order: sky, grass, sun, snow. Probabilities use the trained
+// weights rounded to hundredths except for the initial random model.
+(function() {
+    const data = [
+${checkpoints().map(point => '        ' + JSON.stringify(point)).join(',\n')}
+    ];
+    if (typeof module !== 'undefined' && module.exports) module.exports = data;
+    else window.OracleCheckpoints = data;
+})();`);
+} else if (require.main === module) {
     const entries = Object.entries(train()).map(([name, matrix]) => {
         const rows = matrix.map(row => '            [' + row.map(x => x.toFixed(2)).join(', ') + ']');
         return '        ' + name + ': [\n' + rows.join(',\n') + '\n        ]';
