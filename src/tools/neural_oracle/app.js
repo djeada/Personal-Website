@@ -173,7 +173,7 @@
     const tabs = Array.from(document.querySelectorAll('.oracle-tabs button'));
     const defaultTab = params.has('challenge') ? 'play' : 'guide';
     const headings = {
-        guide: 'How LLMs work', text: 'Text generation lab', scale: 'Counting parameters',
+        guide: 'Neural networks', text: 'Text generation lab', scale: 'Counting parameters',
         play: 'Outclick the Oracle', trace: 'Inside the Oracle'
     };
     function openTab(id, focus = true) {

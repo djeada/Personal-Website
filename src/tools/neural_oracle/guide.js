@@ -86,9 +86,9 @@
         const words = ['blue', 'green', 'white'];
         const feedback = guessed ?
             `${guessed === 'blue' ? 'You and the model picked blue.' : 'You picked ' + guessed + '. The model favors blue.'} Both sentences end in <b>is</b>. How did it know which color to pick?`
-            : 'We’ll use a tiny working model trained on four sentences so you can see every step.';
+            : 'Try predicting a word before our tiny model does. It trained on just four sentences.';
         return layout('Can you predict the next word?',
-            'A large language model (LLM) writes by predicting one piece of text at a time. Try doing its job.',
+            'The Oracle scored three possible moves. A language model scores possible pieces of text. A large language model (LLM) does this on a much bigger scale.',
             `<div class="guide-picture ${guessed ? 'answered' : ''}">${landscape()}${pairs}</div>`,
             `<h3>What comes after “The sky is”?</h3>
              <div class="guide-choices">${words.map(w => button('guess', w, w, guessed === w)).join('')}</div>`,
@@ -119,7 +119,7 @@
             'An ID selects a row in a table, counting from zero. Each row holds a list of numbers, or vector. The model learns this vector during training. It’s called an <b>embedding</b>.',
             `<div class="guide-choices lookup-choices" role="group" aria-label="Choose a token">${options}</div>
              <div class="guide-key">One-hot notation for ID ${id}</div><div id="guide-hot">${hot}</div>
-             <p class="guide-caption">One switch per possible token. Only “${name(id)}” is on.</p>
+             <p class="guide-caption">Just like the Oracle, one switch per choice. Only “${name(id)}” is on.</p>
              <div class="guide-key">What the model reads from row ${id}</div>
              ${cells(embedding, 'guide-vector')}
              <p class="guide-caption">8 learned numbers for “${name(id)}”. This is a dense vector.</p>`,
@@ -160,9 +160,9 @@
              <div class="guide-key">Select one of the 16 neurons</div><div class="guide-neurons">${neurons}</div>
              <div class="guide-key">8 numbers after shrinking and adding back the earlier row</div>${cells(row.output)}`,
             `<h3>Inside neuron ${j + 1}</h3>
-             <p>Multiply the 8 inputs by 8 learned numbers called <b>weights</b>, then add the products.</p>
+             <p>As with the two switches, multiply each input by its weight, then add all 8 products.</p>
              <div class="guide-mini">First term ≈ ${decimal(row.residual[0])} × ${decimal(weights[0])}</div>`,
-            `All 8 products sum to <b>${decimal(sum)}</b>. This layer replaces negative sums with zero, giving <b>${decimal(row.hidden[j])}</b>. In a stack of blocks, these 8 numbers feed the next block. Each block has its own weights.`);
+            `All 8 products sum to <b>${decimal(sum)}</b>. The same ReLU we used for the lamp gives <b>${decimal(row.hidden[j])}</b>. In a stack of blocks, these 8 numbers feed the next block. Each block has its own weights.`);
     }
 
     function scores() {
@@ -250,7 +250,7 @@
              <input id="guide-training" type="range" min="0" max="${checkpoints.length - 1}" step="1" value="${state.checkpoint}" aria-valuetext="${c.step} updates">
              <div id="training-result" role="status">${trainingResult(c, example)}</div>`,
             '<h3>Drag from 0 to 80 updates.</h3>',
-            'A low probability for the target means a large error. Backpropagation measures how each weight affects that error. The training algorithm adjusts the weights. During generation those weights stay fixed.');
+            'For the lamp we changed one weight. Here a low probability for the target means a large error. Backpropagation tells us how each weight affects it, so we can adjust many weights together. During generation those weights stay fixed.');
     }
     function trainingResult(c, example) {
         return `${meter('“' + token() + '” after “is”', example.answer)}${meter('EOS after “.”', example.end)}
@@ -266,7 +266,7 @@
         const input = (prompt(subject()) + (grew ? ' ' + token() : '')).split(' ');
         const choices = [['inputs', 'More input values'], ['weights', 'More weights']];
         return layout('A billion of what?',
-            'A parameter is a number learned during training. In a “1B” model there are about a billion. Each layer reuses its own weights for every token. Even a short prompt passes through all 18 blocks in this example.',
+            'The lamp had 6 weights. The Oracle has 107 parameters and our tiny language model has 704. A <b>parameter</b> is a number learned in training. A “1B” model has about a billion. In this example each of the 18 blocks reuses its own weights for every token.',
             `<div class="guide-key">Example with 2,048 numbers per token</div>
              <div class="guide-length">${input.map(word => `<div><b>${word}</b><span>${'<i></i>'.repeat(16)}</span></div>`).join('')}</div>
              <p class="guide-caption">Each square stands for 128 numbers.</p>
@@ -310,35 +310,73 @@
             stopped ? feedback[state.answer] || 'The app saw an end-of-turn token and stopped. The new question leaves out the word “sky”.' :
                 'Each piece joins the input. Even a single word like “scatters” can take two steps. The app can stop at an end-of-turn token or a length limit.');
     }
-    const steps = [
-        ['Next word', opening, 'Split the sentence'],
-        ['Tokens', split, 'Look up an ID'],
-        ['Embeddings', lookup, 'Mix the words'],
-        ['Attention', attention, 'Follow one layer'],
-        ['Layers', layers, 'Score the words'],
-        ['Prediction', scores, 'Run the loop'],
-        ['Generation', loop, 'See training'],
-        ['Training', training, 'Scale up to 1B'],
-        ['Parameters', scale, 'Try a real question'],
-        ['Chat', chat, 'Open text lab']
+    const basics = window.OracleBasics({ layout, button });
+    const symbols = window.OracleSymbols({ layout, percent });
+    const chapters = [
+        ['One neuron', 'Neuron', [
+            ['neuron', 'Inputs', basics.neuron, 'Try weights'],
+            ['weights', 'Weights', basics.weights, 'Try a negative sum'],
+            ['activation', 'Activation', basics.activation, 'Add a layer']
+        ]],
+        ['Small networks', 'Network', [
+            ['hidden', 'Hidden layer', basics.hidden, 'Test all inputs'],
+            ['cases', 'Four cases', basics.cases, 'Teach the network'],
+            ['learning', 'Learning', basics.learning, 'Predict a symbol'],
+            ['symbols', 'Symbols', symbols.view, 'Predict a word']
+        ]],
+        ['Language models', 'Language', [
+            ['next-word', 'Next word', opening, 'Split the sentence'],
+            ['tokens', 'Tokens', split, 'Look up an ID'],
+            ['embeddings', 'Embeddings', lookup, 'Mix the words'],
+            ['attention', 'Attention', attention, 'Follow one layer'],
+            ['layers', 'Layers', layers, 'Score the words']
+        ]],
+        ['Generating text', 'Generation', [
+            ['prediction', 'Prediction', scores, 'Run the loop'],
+            ['generation', 'Generation', loop, 'See training'],
+            ['training', 'Training', training, 'Scale up to 1B'],
+            ['parameters', 'Parameters', scale, 'Try a chat'],
+            ['chat', 'Chat', chat, 'Open text lab']
+        ]]
     ];
-    page.replaceChildren(...steps.map(([title], i) => new Option(`${i + 1}. ${title}`, i)));
+    const steps = [];
+    const chapterBar = $('guide-chapters');
+    chapters.forEach(([title, short, pages], chapter) => {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.innerHTML = `<b>${chapter + 1}</b><span>${title}</span><span>${short}</span>`;
+        jump.setAttribute('aria-label', title);
+        const first = steps.length;
+        jump.addEventListener('click', () => moveTo(first));
+        chapterBar.append(jump);
+        const group = document.createElement('optgroup');
+        group.label = title;
+        pages.forEach(([slug, name, view, action]) => {
+            steps.push({ slug, view, action, chapter });
+            group.append(new Option(name, slug));
+        });
+        page.append(group);
+    });
 
     function render(focus) {
-        const [title, view, action] = steps[state.index];
-        scene.dataset.topic = title.toLowerCase().replace(' ', '-');
+        const { slug, view, action, chapter } = steps[state.index];
+        scene.dataset.topic = slug;
         scene.innerHTML = view();
-        page.value = String(state.index);
+        page.value = slug;
+        Array.from(chapterBar.children).forEach((el, i) => {
+            if (i === chapter) el.setAttribute('aria-current', 'step');
+            else el.removeAttribute('aria-current');
+        });
         $('guide-back').disabled = state.index === 0;
         $('guide-position').textContent = `${state.index + 1} of ${steps.length}`;
         $('guide-progress').style.setProperty('--progress', (state.index + 1) / steps.length * 100 + '%');
-        next.textContent = state.index === 3 && state.masked ? 'Restore and continue' : action;
-        next.disabled = (state.index === 0 && !state.guess) ||
-            (state.index === 6 && !loopData().stopped) ||
-            (state.index === 9 && state.answer !== 'context');
-        if (state.index === steps.length - 1) next.dataset.open = 'text';
+        next.textContent = slug === 'attention' && state.masked ? 'Restore and continue' : action;
+        next.disabled = (slug === 'next-word' && !state.guess) ||
+            (slug === 'generation' && !loopData().stopped) ||
+            (slug === 'chat' && state.answer !== 'context');
+        if (slug === 'chat') next.dataset.open = 'text';
         else next.removeAttribute('data-open');
-        $('guide').dataset.step = state.index ? '/' + scene.dataset.topic : '';
+        $('guide').dataset.step = state.index ? '/' + slug : '';
         if (focus === 'heading') {
             const url = new URL(location.href);
             url.hash = state.index || url.searchParams.has('challenge') ? 'lesson-guide' + $('guide').dataset.step : '';
@@ -352,24 +390,20 @@
         }
     }
 
-    page.addEventListener('change', () => {
+    function moveTo(index) {
         state.masked = false;
-        state.index = Number(page.value);
+        state.index = Math.max(0, Math.min(index, steps.length - 1));
         render('heading');
-    });
-    $('guide-back').addEventListener('click', () => {
-        state.masked = false;
-        state.index--;
-        render('heading');
-    });
+    }
+    const indexOfStep = topic => steps.findIndex(step => step.slug === topic);
+    page.addEventListener('change', () => moveTo(indexOfStep(page.value)));
+    $('guide-back').addEventListener('click', () => moveTo(state.index - 1));
     next.addEventListener('click', event => {
         if (state.index === steps.length - 1) return;
         // The last step changes this button into a link to the text lab.
         // Only a subsequent click should activate that link.
         event.stopPropagation();
-        state.masked = false;
-        state.index++;
-        render('heading');
+        moveTo(state.index + 1);
     });
 
     scene.addEventListener('input', event => {
@@ -388,6 +422,8 @@
     scene.addEventListener('click', event => {
         const control = event.target.closest('button');
         if (!control) return;
+        const refocus = basics.act(control) || symbols.act(control);
+        if (refocus) return render(refocus);
         const { id, dataset: data } = control;
         let focus = id ? '#' + id : null;
         if (data.guess) state.guess = data.guess;
@@ -432,7 +468,7 @@
     });
     function followLink() {
         const topic = location.hash.split('/')[1];
-        const i = steps.findIndex(([title]) => title.toLowerCase().replace(' ', '-') === topic);
+        const i = indexOfStep(topic);
         state.index = i < 0 ? 0 : i;
         state.masked = false;
         render();
