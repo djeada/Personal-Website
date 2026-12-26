@@ -20,6 +20,7 @@ test('one more token changes the activations and KV cache, leaving all weights f
     await expect(page.locator('#scale-values')).toHaveText('12,288');
     await expect(page.locator('#scale-cache')).toContainText('442,368 cached values');
     await expect(page.locator('#scale-rows g').first().locator('rect')).toHaveCount(6);
+    await page.locator('#scale-memory summary').click();
     await page.locator('#scale').getByRole('button', { name: 'KV cache' }).click();
     await expect(page.locator('#scale-feedback')).toContainText('73,728 values');
     await expect(page.locator('#round')).toHaveText('0 / 30');
@@ -27,6 +28,7 @@ test('one more token changes the activations and KV cache, leaving all weights f
 
 test('width, depth and reset update all counts on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#scale-settings summary').click();
     await page.getByLabel('Values per token').selectOption('4096');
     await page.getByRole('slider', { name: 'Transformer blocks' }).press('End');
     await expect(page.locator('#scale-total')).toHaveText('7,378,829,312');
@@ -38,4 +40,29 @@ test('width, depth and reset update all counts on a phone', async ({ page }) => 
     await expect(page.locator('#scale-total')).toHaveText('971,505,664');
     await expect(page.locator('#scale-hidden')).toHaveText('8,192');
     await expect(page.locator('#scale-head')).toContainText('128');
+});
+
+test('the diagram and parameter budget agree at the smallest model size', async ({ page }) => {
+    await expect(page.locator('#scale details[open]')).toHaveCount(0);
+    await page.getByRole('slider', { name: 'Prompt tokens' }).press('Home');
+    await page.locator('#scale-settings summary').click();
+    await page.getByLabel('Values per token').selectOption('256');
+    await page.getByRole('slider', { name: 'Transformer blocks' }).press('Home');
+    await page.locator('#scale-breakdown summary').click();
+
+    await expect(page.locator('#scale-values')).toHaveText('256');
+    await expect(page.locator('#scale-shape')).toHaveText('1 token × 256');
+    await expect(page.locator('#scale-model')).toHaveText('1 block + shared table');
+    await expect(page.locator('#scale-rows g rect')).toHaveCount(3);
+    await expect(page.locator('#scale-hidden')).toHaveText('1,024');
+    await expect(page.locator('#scale-per-block')).toContainText('786,432 weights');
+    await expect(page.locator('#scale-total')).toHaveText('8,978,432');
+
+    await page.locator('#scale-memory summary').click();
+    await page.locator('#scale [data-answer="weights"]').click();
+    await expect(page.locator('#scale-feedback')).toContainText('512 values');
+    await page.getByRole('slider', { name: 'Prompt tokens' }).press('End');
+    await expect(page.locator('#scale-rows g rect')).toHaveCount(96);
+    await expect(page.locator('#scale-feedback')).toBeEmpty();
+    await expect(page.locator('#scale-cache')).toContainText('16,384 cached values');
 });
