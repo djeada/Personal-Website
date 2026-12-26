@@ -77,12 +77,15 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#weights-one tbody td')).toHaveCount(80);
         await expect(page.locator('#weights-two tbody td')).toHaveCount(27);
         const initialWeights = await page.locator('#weights-two').textContent();
+        await expect(page.locator('#history').getByRole('img')).toHaveCount(0);
+        await expect(page.locator('#network')).toHaveAccessibleName(/Nine inputs.*Orbit 33.3%/);
         await page.getByRole('button', { name: 'Choose Orbit' }).click();
         await expect(page.locator('#round')).toHaveText('1 / 30');
         await expect(page.locator('#lesson')).toContainText('Only the biases');
         await expect(page.locator('#loss-values')).toContainText('1.099');
         await expect(page.locator('#verdict')).toHaveText(/^(Escaped|Predicted)$/);
         await expect(page.locator('#memory li').first()).toHaveText('◯');
+        await expect(page.locator('#history').getByRole('img')).toHaveCount(1);
         await expect(page.locator('#accuracy')).toHaveText(/^\d+%$/);
         await expect(page.locator('#gradient-equation')).toContainText('New weight');
         await expect(page.locator('#gradient-tex .katex')).toHaveCount(1);
@@ -116,6 +119,8 @@ for (const width of [390, 1280]) {
         await page.getByRole('button', { name: 'Choose Prism' }).focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#round')).toHaveText('1 / 30');
+        await page.locator('#tab-trace').click();
+        await page.locator('#math-detail summary').click();
         await page.locator('#inspect-output').selectOption('2');
         await expect(page.locator('#neuron-equation .katex')).toContainText('Spark');
         await expect(page.locator('#votes-title')).toHaveText('Who voted for Spark?');
@@ -125,6 +130,123 @@ for (const width of [390, 1280]) {
         await page.screenshot({ path: `screenshots/neural-oracle-${width}.png`, fullPage: true });
     });
 }
+
+test('replay distinguishes the original input, training update and following move', async ({ page }) => {
+    const expected = new Game('oracle-v1:2026-10-09');
+    const moves = [0, 0, 0, 0, 1, 2];
+    await page.goto('/tools/neural_oracle/?challenge=2026-10-09');
+    await page.locator('#trace-link').click();
+    await expect(page.locator('#lesson')).toContainText('Example move');
+    await page.keyboard.press('2');
+    await expect(page.locator('#round')).toHaveText('0 / 30');
+    await page.locator('#tab-play').click();
+    for (const move of moves) {
+        const result = expected.play(move);
+        await page.keyboard.press(String(move + 1));
+        expect(result.recheck).toEqual(expected.network.forward(result.snapshot.input).probabilities);
+    }
+    await page.locator('#trace-link').click();
+    await page.locator('#move-select').selectOption('4');
+    await expect(page.locator('#switches .on')).toHaveCount(3);
+    await expect(page.locator('#switches b')).toHaveText(['Orbit', 'Orbit', 'Orbit']);
+    await page.locator('#next-stage').click();
+    await page.locator('#hidden-unit').selectOption('6');
+    const original = await page.locator('#bias-result').textContent();
+    await page.locator('#bias-offset').press('End');
+    await expect(page.locator('#bias-result')).toContainText('h7 changes');
+    await page.locator('#bias-reset').click();
+    await expect(page.locator('#bias-result')).toHaveText(original);
+    await page.locator('[data-stage="3"]').click();
+    const fifth = expected.results[4];
+    const actual = await page.locator('#rerun meter').evaluateAll(nodes => nodes.map(n => n.value));
+    expect(actual).toEqual([fifth.snapshot.probabilities[1], fifth.recheck[1]]);
+    await page.locator('#move-select').selectOption('0');
+    await expect(page.locator('#update-note')).toContainText('11 of 107');
+    await page.locator('#tab-play').click();
+    await page.locator('#trace-link').click();
+    await expect(page.locator('#move-select')).toHaveValue('5');
+    await expect(page.locator('#switches b')).toHaveText(['Prism', 'Orbit', 'Orbit']);
+    await page.locator('#tab-play').click();
+    await page.keyboard.press('1');
+    const next = expected.play(0);
+    await expect(page.locator('#points-pop')).toHaveText('+' + next.points + ' points');
+    await expect(page.locator('#round')).toHaveText('7 / 30');
+});
+
+test('keyboard tabs, token lookup, causal attention and both stop conditions', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/tools/neural_oracle/');
+    await page.locator('#tab-play').press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#tab-text')).toBeFocused();
+    await page.keyboard.press('1');
+    await expect(page.locator('#round')).toHaveText('0 / 30');
+    const top = page.locator('#top-tokens strong').first();
+    await expect(top).toHaveText('blue');
+    const embedding = await page.locator('#lookup-rows').textContent();
+    await page.locator('#prompt-choice').selectOption('1');
+    await expect(top).toHaveText('green');
+    await expect(page.locator('#lookup-rows')).toHaveText(embedding);
+    await page.locator('#position-choice').selectOption('0');
+    await expect(page.locator('#attention-map b')).toHaveText(['100.0%', 'Blocked', 'Blocked']);
+    await page.locator('#token-limit').selectOption('1');
+    await page.locator('#advance-token').click();
+    await expect(page.locator('#token-status')).toContainText('output limit');
+    await expect(page.locator('#advance-token')).toBeDisabled();
+    await expect(page.locator('#context-size')).toHaveText('4 tokens × 8 values');
+    await page.locator('#token-limit').selectOption('8');
+    await page.locator('#advance-token').click();
+    await expect(top).toHaveText('EOS');
+    await expect(page.locator('#advance-token')).toBeEnabled();
+    await page.locator('#advance-token').click();
+    await expect(page.locator('#advance-token')).toBeDisabled();
+    await expect(page.locator('#token-status')).toContainText('“The grass is green.”');
+    await expect(page.locator('#token-tiles .generated')).toHaveCount(2);
+    await expect(page.locator('#token-tiles .stop')).toHaveCount(1);
+    await page.locator('#undo-token').click();
+    await expect(page.locator('#advance-token')).toBeEnabled();
+    await page.locator('#reset-tokens').click();
+    await expect(page.locator('#token-tiles .generated')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('a lesson link preserves the daily challenge and opens the right panel', async ({ page }) => {
+    await page.goto('/tools/neural_oracle/?challenge=2026-10-09#lesson-text');
+    await expect(page.locator('#text')).toBeVisible();
+    await expect(page.locator('#tab-text')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('[data-open="scale"]').click();
+    await expect(page).toHaveURL(/challenge=2026-10-09#lesson-scale$/);
+    await page.reload();
+    await expect(page.locator('#scale')).toBeVisible();
+    await page.locator('#tab-play').click();
+    await expect(page.locator('#network')).toBeVisible();
+    await expect(page.locator('#network text')).not.toHaveCount(0);
+    await expect(page).toHaveURL(/challenge=2026-10-09$/);
+});
+
+test('custom prompts validate the vocabulary and sampled generation obeys the cap', async ({ page }) => {
+    await page.goto('/tools/neural_oracle/');
+    await page.locator('#tab-text').click();
+    await page.locator('#prompt-choice').selectOption('custom');
+    await page.locator('#prompt-words').fill('The lake is');
+    await page.locator('#prompt-words').press('Enter');
+    await expect(page.locator('#prompt-error')).toContainText('1 to 8');
+    await expect(page.locator('#token-tiles strong')).toHaveText(['The', 'sky', 'is']);
+    await page.locator('#prompt-words').fill('The sun is');
+    await page.locator('#prompt-words').press('Enter');
+    await expect(page.locator('#prompt-error')).toBeEmpty();
+    const first = page.locator('#top-tokens .score-row').first();
+    await expect(first.locator('strong')).toHaveText('bright');
+    const cold = parseFloat(await first.locator('b').textContent());
+    await page.locator('#token-temp').selectOption('2');
+    expect(parseFloat(await first.locator('b').textContent())).toBeLessThan(cold);
+    await page.locator('#token-policy').selectOption('sample');
+    await page.evaluate(() => { Math.random = () => 0; });
+    for (let n = 0; n < 8; n++) await page.locator('#advance-token').click();
+    await expect(page.locator('#token-tiles .generated strong')).toHaveText(Array(8).fill('The'));
+    await expect(page.locator('#advance-token')).toBeDisabled();
+    await expect(page.locator('#token-status')).toContainText('Undo or reset');
+});
 
 test('game works with blocked storage and clipboard success reports accurately', async ({ page }) => {
     await page.addInitScript(() => {

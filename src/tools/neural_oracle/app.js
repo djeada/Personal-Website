@@ -6,7 +6,6 @@
     const symbolVar = i => `var(--oracle-sym-${i})`;
     const readPalette = () => window.ToolShared.palette();
     let pal = readPalette();
-    let colors = [pal.moon, pal.gold, pal.ember];
     const MONO = '"IBM Plex Mono", ui-monospace, Menlo, monospace';
     const SANS = '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif';
     const DISPLAY = '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif';
@@ -19,28 +18,17 @@
     const seed = `oracle-v1:${challenge}`;
     const storageKey = 'neural-oracle-v1-best';
     const soundKey = 'neural-oracle-sound';
-    const arena = $('oracle-arena');
-    const canvas = $('network');
-    const context = canvas.getContext('2d');
-    const fxCanvas = $('particles');
-    const fx = fxCanvas.getContext('2d');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const FORWARD = 520,
-        BACKWARD = 760;
-    let game, last, delta = null,
-        frame = 0,
-        animStart = 0,
-        resealTimer = 0,
-        best = 0;
-    let particles = [],
-        fxFrame = 0;
+    let game, last, after, best = 0;
+    const example = new NeuralOracle.Game('oracle-example-v1');
+    [0, 0, 0, 0, 0, 1].forEach(i => example.play(i));
+
     try {
         best = Math.max(0, Math.min(3000, Number(localStorage.getItem(storageKey)) || 0));
     } catch (_) {}
-    $('challenge-label').textContent = `Brain ${challenge}, v1`;
+    $('challenge-label').textContent = `Challenge ${challenge}`;
     const fixed = value => value.toFixed(3);
     const signed = value => `${value >= 0 ? '+' : ''}${fixed(value)}`;
-    const pick = list => list[Math.floor(Math.random() * list.length)];
     const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
     const motion = () => !reducedMotion.matches && !document.hidden;
 
@@ -178,247 +166,66 @@
         $('sound').textContent = sound.enabled ? 'Sound on' : 'Sound off';
     }
 
-    function state() {
-        return last ? {
-            ...last.snapshot,
-            weights: last.before
-        } : {
-            ...game.network.forward(game.input()),
-            weights: game.network
-        };
-    }
-
-    function layout(width, height, current) {
-        const layers = [current.input, current.hidden, current.probabilities];
-        const xPositions = width > 500 ? [width * .2, width * .52, width * .82] : [width * .16, width * .5, width * .78];
-        return layers.map((layer, l) => layer.map((_, i) => ({
-            x: xPositions[l],
-            y: 25 + (height - 50) * (i + .5) / layer.length
-        })));
-    }
-
-    // Labels and nodes grow with the drawing, so they stay readable on a large screen.
-    function scale(width, height) {
-        return clamp(Math.min(width / 640, height / 300), .85, 2);
-    }
-
-    function spark(a, b, progress, color, radius) {
-        const x = a.x + (b.x - a.x) * progress,
-            y = a.y + (b.y - a.y) * progress;
-        context.fillStyle = color;
-        context.beginPath();
-        context.arc(x, y, radius, 0, Math.PI * 2);
-        context.fill();
-    }
-
-    function draw(elapsed = -1) {
-        if (!context) return;
-        const {
-            width,
-            height
-        } = canvas.getBoundingClientRect();
-        if (!width || !height) return;
-        const dpr = Math.min(devicePixelRatio || 1, 2);
-        const w = Math.round(width * dpr),
-            h = Math.round(height * dpr);
-        if (canvas.width !== w || canvas.height !== h) {
-            canvas.width = w;
-            canvas.height = h;
-        }
-        context.setTransform(dpr, 0, 0, dpr, 0, 0);
-        context.clearRect(0, 0, width, height);
-        const current = state();
-        const layers = [current.input, current.hidden, current.probabilities];
-        const positions = layout(width, height, current);
-        const k = scale(width, height);
-        const animating = elapsed >= 0;
-        const forward = animating ? clamp(elapsed / FORWARD) : 1;
-        const backward = animating ? clamp((elapsed - FORWARD) / BACKWARD) : 0;
-        const learnGlow = animating && delta ? Math.sin(Math.PI * backward) : 0;
-        context.globalCompositeOperation = 'source-over';
-        [current.weights.w1, current.weights.w2].forEach((matrix, l) => {
-            matrix.forEach((row, j) => row.forEach((weight, i) => {
-                const a = positions[l][i],
-                    b = positions[l + 1][j];
-                context.beginPath();
-                context.moveTo(a.x, a.y);
-                context.lineTo(b.x, b.y);
-                context.strokeStyle = weight >= 0 ? pal.verdigris : pal.rose;
-                context.globalAlpha = Math.min(.9, .2 + Math.abs(weight) * .5);
-                context.lineWidth = (.5 + Math.min(1.25, Math.abs(weight) * 1.25)) * k;
-                context.stroke();
-                const change = delta ? delta[l][j][i] / delta.max : 0;
-                if (learnGlow > 0 && change > .2) {
-                    context.strokeStyle = pal.gold;
-                    context.globalAlpha = learnGlow * change * .9;
-                    context.lineWidth = 1 + change * 1.5;
-                    context.stroke();
-                }
-            }));
+    // The lesson has an independent cursor. Replaying a move cannot train
+    // the live game or leak the weights for a later move into its explanation.
+    const state = () => ({ ...last.snapshot, weights: last.before });
+    const percentage = p => (100 * p).toFixed(1) + '%';
+    const tabs = Array.from(document.querySelectorAll('.oracle-tabs button'));
+    function openTab(id, focus = true) {
+        const tab = tabs.find(el => el.getAttribute('aria-controls') === id);
+        if (!tab) return;
+        tabs.forEach(el => {
+            el.tabIndex = el === tab ? 0 : -1;
+            el.setAttribute('aria-selected', String(el === tab));
+            $(el.getAttribute('aria-controls')).hidden = el !== tab;
         });
-        context.globalAlpha = 1;
-        if (animating) {
-            [current.weights.w1, current.weights.w2].forEach((matrix, l) => {
-                const phase = forward * 2 - l;
-                if (phase > 0 && phase < 1) matrix.forEach((row, j) => row.forEach((weight, i) => {
-                    const signal = Math.abs(layers[l][i] * weight);
-                    if (signal > .04) spark(positions[l][i], positions[l + 1][j], phase, weight >= 0 ? pal.verdigris : pal.rose, k * (1 + Math.min(1.4, signal * 2.5)));
-                }));
-                const back = backward * 2 - (1 - l);
-                if (delta && back > 0 && back < 1) matrix.forEach((row, j) => row.forEach((_, i) => {
-                    const change = delta[l][j][i] / delta.max;
-                    if (change > .25) spark(positions[l + 1][j], positions[l][i], back, pal.gold, k * (1 + change * 1.6));
-                }));
-            });
+        if (focus) {
+            tab.focus({ preventScroll: true });
+            if (tab.getBoundingClientRect().top < 65) tab.scrollIntoView({ block: 'start' });
+            const url = new URL(location.href);
+            url.hash = id === 'play' ? '' : 'lesson-' + id;
+            try { history.replaceState(history.state, '', url); } catch (_) { /* sandboxed preview */ }
         }
-        const revealed = last && forward >= 1;
-        if (width > 500) {
-            context.font = `500 ${Math.round(13 * k)}px ${SANS}`;
-            context.fillStyle = pal.ink3;
-            context.textBaseline = 'middle';
-            context.textAlign = 'end';
-            ['Last pick', '2 picks ago', '3 picks ago'].forEach((label, group) => {
-                const middle = positions[0][group * 3 + 1];
-                context.fillText(label, middle.x - 36 * k, middle.y);
-            });
-            context.textAlign = 'start';
-        }
-        positions.forEach((layer, l) => layer.forEach((point, i) => {
-            const activation = Math.abs(layers[l][i]);
-            const lit = l === 0 ? forward > 0 : l === 1 ? forward > .5 : forward >= 1;
-            const shown = animating && !lit ? 0 : activation;
-            const color = l === 2 ? colors[i] : pal.gold;
-            const outer = k * (l === 2 ? 14 : 6 + shown * 3);
-            context.beginPath();
-            context.arc(point.x, point.y, outer, 0, Math.PI * 2);
-            context.fillStyle = pal.canvas;
-            context.fill();
-            context.strokeStyle = l === 2 ? color : pal.gold;
-            context.lineWidth = 1 + shown;
-            context.stroke();
-            context.beginPath();
-            context.arc(point.x, point.y, k * (l === 2 ? 6 + shown * 5 : 2 + shown * 3), 0, Math.PI * 2);
-            context.fillStyle = color;
-            context.globalAlpha = .2 + .8 * shown;
-            context.fill();
-            context.globalAlpha = 1;
-            context.font = `500 ${Math.round(13 * k)}px ${SANS}`;
-            context.fillStyle = pal.ink3;
-            context.textBaseline = 'middle';
-            if (l === 0) {
-                const symbol = i % 3;
-                context.fillStyle = colors[symbol];
-                context.textAlign = 'center';
-                context.fillText(symbols[symbol], point.x - 20 * k, point.y);
-                context.textAlign = 'start';
-            }
-            if (l === 1) context.fillText(`h${i + 1}`, point.x + 14 * k, point.y);
-            if (l === 2) {
-                context.fillStyle = color;
-                context.fillText(`${symbols[i]} ${Math.round(activation * 100)}%`, point.x + 28 * k, point.y);
-                if (revealed && last.prediction === i) {
-                    context.setLineDash([3, 3]);
-                    context.strokeStyle = pal.ink;
-                    context.lineWidth = 1;
-                    context.beginPath();
-                    context.arc(point.x, point.y, 18 * k, 0, Math.PI * 2);
-                    context.stroke();
-                    context.setLineDash([]);
-                    context.fillStyle = pal.ink;
-                    context.textAlign = 'center';
-                    context.fillText('its bet', point.x, point.y - 30 * k);
-                    context.textAlign = 'start';
-                }
-                if (revealed && last.choice === i) {
-                    const ring = animating ? 1 - backward : 0;
-                    context.strokeStyle = last.escaped ? pal.verdigris : pal.rose;
-                    context.globalAlpha = .4 + .6 * ring;
-                    context.lineWidth = 1.5 + ring;
-                    context.beginPath();
-                    context.arc(point.x, point.y, k * (22 + ring * 10), 0, Math.PI * 2);
-                    context.stroke();
-                    context.globalAlpha = 1;
-                }
-            }
-        }));
+        if (id === 'play' && !$('result').hidden) chart();
     }
 
-    function setPhase(text) {
-        if ($('phase').textContent !== text) $('phase').textContent = text;
-    }
-
-    function animate() {
-        cancelAnimationFrame(frame);
-        if (!motion()) {
-            setPhase('');
-            draw();
-            return;
-        }
-        animStart = performance.now();
-
-        function tick(now) {
-            const elapsed = now - animStart;
-            const done = elapsed > FORWARD + BACKWARD;
-            setPhase(done ? '' : elapsed < FORWARD ? 'Forward pass: predicting' : 'Backpropagation: learning from you');
-            draw(done ? -1 : elapsed);
-            if (!done && !document.hidden) frame = requestAnimationFrame(tick);
-        }
-        frame = requestAnimationFrame(tick);
-    }
-
-    function burst(origin, color, count, speed) {
-        if (!motion()) return;
-        const box = arena.getBoundingClientRect();
-        const dpr = Math.min(devicePixelRatio || 1, 2);
-        if (fxCanvas.width !== Math.round(box.width * dpr) || fxCanvas.height !== Math.round(box.height * dpr)) {
-            fxCanvas.width = Math.round(box.width * dpr);
-            fxCanvas.height = Math.round(box.height * dpr);
-        }
-        const x = origin.left + origin.width / 2 - box.left,
-            y = origin.top + origin.height / 2 - box.top;
-        for (let i = 0; i < count; i++) {
-            const angle = Math.random() * Math.PI * 2,
-                velocity = speed * (.35 + Math.random());
-            particles.push({
-                x,
-                y,
-                vx: Math.cos(angle) * velocity,
-                vy: Math.sin(angle) * velocity - speed * .4,
-                life: 1,
-                size: 1.5 + Math.random() * 3,
-                color: Math.random() < .25 ? pal.ink2 : color
-            });
-        }
-        if (!fxFrame) fxFrame = requestAnimationFrame(stepParticles);
-    }
-
-    function stepParticles() {
-        const dpr = Math.min(devicePixelRatio || 1, 2);
-        fx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        fx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-        particles = particles.filter(p => p.life > 0);
-        particles.forEach(p => {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vy += .18;
-            p.vx *= .985;
-            p.life -= .022;
-            fx.globalAlpha = Math.max(0, p.life);
-            fx.fillStyle = p.color;
-            fx.beginPath();
-            fx.arc(p.x, p.y, p.size * (.5 + p.life / 2), 0, Math.PI * 2);
-            fx.fill();
+    tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => openTab(tab.getAttribute('aria-controls')));
+        tab.addEventListener('keydown', event => {
+            const index = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+            if (index == null) return;
+            event.preventDefault();
+            openTab(tabs[(index + tabs.length) % tabs.length].getAttribute('aria-controls'));
         });
-        fx.globalAlpha = 1;
-        fxFrame = particles.length ? requestAnimationFrame(stepParticles) : 0;
-    }
+    });
+    document.querySelector('.oracle').addEventListener('click', event => {
+        const link = event.target.closest('[data-open]');
+        if (link) {
+            if (link.id === 'trace-link') {
+                $('move-select').selectedIndex = $('move-select').options.length - 1;
+                replay();
+                selectStage(0);
+            }
+            openTab(link.dataset.open);
+        }
+    });
 
-    function retrigger(element, className) {
-        element.classList.remove(className);
-        void element.offsetWidth;
-        element.classList.add(className);
+    let stage = 0;
+    function selectStage(i, scroll = false) {
+        stage = i;
+        document.querySelectorAll('[data-stage]').forEach((el, j) => el.setAttribute('aria-pressed', String(j === i)));
+        document.querySelectorAll('.oracle-stage').forEach((el, j) => el.hidden = i !== j);
+        $('previous-stage').textContent = i ? 'Previous' : 'Back to game';
+        $('next-stage').textContent = ['See hidden layer', 'See prediction', 'See learning', 'Generate text'][i];
+        if (scroll) {
+            const current = document.querySelector('[data-stage="' + stage + '"]');
+            current.focus({ preventScroll: true });
+            if (current.getBoundingClientRect().top < 65) current.scrollIntoView({ block: 'start' });
+        }
     }
-
+    document.querySelectorAll('[data-stage]').forEach((button, i) => button.addEventListener('click', () => selectStage(i)));
+    $('previous-stage').addEventListener('click', () => stage ? selectStage(stage - 1, true) : openTab('play'));
+    $('next-stage').addEventListener('click', () => stage === 3 ? openTab('text') : selectStage(stage + 1, true));
 
     const texOptions = {
         throwOnError: false,
@@ -451,16 +258,22 @@
 
     function tanhPlot(current) {
         const z = current.weights.w1.map((row, j) => row.reduce((sum, weight, i) => sum + weight * current.input[i], current.weights.b1[j]));
-        const x = value => 140 + Math.max(-3, Math.min(3, value)) * 42,
+        const range = Math.max(3, ...z.map(Math.abs));
+        const x = value => 140 + value * 126 / range,
             y = value => 64 - value * 46;
         const curve = Array.from({
             length: 61
-        }, (_, i) => -3 + i / 10).map((v, i) => `${i ? 'L' : 'M'}${x(v).toFixed(1)} ${y(Math.tanh(v)).toFixed(1)}`).join('');
-        const dots = current.hidden.map((h, j) => `<g class="${h >= 0 ? 'pos' : 'neg'}"><circle cx="${x(z[j]).toFixed(1)}" cy="${y(h).toFixed(1)}" r="5.5"/><text x="${x(z[j]).toFixed(1)}" y="${(y(h) + (h >= 0 ? -9 : 15)).toFixed(1)}">${j + 1}</text></g>`).join('');
+        }, (_, i) => range * (i / 30 - 1)).map((v, i) => `${i ? 'L' : 'M'}${x(v).toFixed(1)} ${y(Math.tanh(v)).toFixed(1)}`).join('');
+        const selected = Number($('hidden-unit').value);
+        const dots = current.hidden.map((h, j) => {
+            const cx = x(z[j]).toFixed(1), cy = y(h).toFixed(1);
+            return `<g class="${h >= 0 ? 'pos' : 'neg'}"><circle cx="${cx}" cy="${cy}" r="3.5"/></g>`;
+        });
+        dots.push(`<rect x="${x(z[selected]) - 6}" y="${y(current.hidden[selected]) - 6}" width="12" height="12" fill="none" stroke="var(--g-accent)" stroke-width="1.5"/>`);
         $('tanh-plot').innerHTML = `<line class="axis" x1="14" y1="64" x2="266" y2="64"/><line class="axis" x1="140" y1="8" x2="140" y2="120"/>` +
             `<line class="guide" x1="14" y1="18" x2="266" y2="18"/><line class="guide" x1="14" y1="110" x2="266" y2="110"/>` +
             `<text class="tick" x="144" y="15">+1</text><text class="tick" x="144" y="124">−1</text><text class="tick" x="262" y="78">z</text>` +
-            `<path class="curve" d="${curve}"/>${dots}`;
+            `<path class="curve" d="${curve}"/>${dots.join('')}`;
     }
 
     function matrix(id, weights, biases, updated, updatedBiases, columns, rows, groups) {
@@ -472,7 +285,7 @@
         }));
 
         const groupRow = groups ? `<tr class="oracle-groups"><th></th>${groups.map(group => `<th scope="colgroup" colspan="3">${group}</th>`).join('')}<th></th></tr>` : '';
-        $(id).innerHTML = `<thead>${groupRow}<tr><th scope="col" class="oracle-corner">to ↓ from →</th>${columns.map(label => `<th scope="col">${label}</th>`).join('')}<th scope="col">bias</th></tr></thead><tbody>${weights.map((row, j) => `<tr><th scope="row">${rows[j]}</th>${[...row, biases[j]].map((weight, i) => {
+        $(id).innerHTML = `<thead>${groupRow}<tr><th scope="col" class="oracle-corner">Unit / input</th>${columns.map(label => `<th scope="col">${label}</th>`).join('')}<th scope="col">bias</th></tr></thead><tbody>${weights.map((row, j) => `<tr><th scope="row">${rows[j]}</th>${[...row, biases[j]].map((weight, i) => {
             const change = (i === row.length ? updatedBiases[j] : updated[j][i]) - weight;
             const big = largest > 1e-9 && Math.abs(change) >= largest * .6 ? ' big-change' : '';
             const still = Math.abs(change) < .0005 ? ' still' : '';
@@ -509,12 +322,6 @@
         $('votes-title').textContent = `Who voted for ${names[k]}?`;
         $('contributions').innerHTML = votes.map(vote => `<div class="oracle-vote"><span>${vote.label}</span><span class="oracle-vote-track"><i class="${vote.value >= 0 ? 'pos' : 'neg'}" style="--size:${(Math.abs(vote.value) / loudest * 50).toFixed(1)}%"></i></span><b class="${vote.value >= 0 ? 'pos' : 'neg'}">${signed(vote.value)}</b></div>`).join('');
 
-        if (!last) {
-            tex($('gradient-tex'), `\\frac{\\partial L}{\\partial W^{(2)}_{${names[k][0]}j}} = (p_{${name}} - y_{${name}})\\,h_j, \\qquad y_{${name}} = \\begin{cases} 1 & \\text{if you click ${names[k]}} \\\\ 0 & \\text{otherwise} \\end{cases}`,
-                '∂L/∂W² = (p − y) × h, where y = 1 for your chosen symbol and 0 for the others.');
-            $('gradient-equation').textContent = 'Play a move to watch a real weight change.';
-            return;
-        }
         const target = Number(last.choice === k);
         const error = current.probabilities[k] - target;
 
@@ -524,21 +331,19 @@
         tex($('gradient-tex'), `\\begin{aligned}
             \\frac{\\partial L}{\\partial W^{(2)}_{${sub}}} &= (p_{${name}} - y_{${name}})\\,h_{${j + 1}} \\\\
             &= (${num(current.probabilities[k])} - ${target})\\cdot${factor(current.hidden[j])} = ${num(gradient)} \\\\
-            W^{(2)}_{${sub}} &\\leftarrow ${num(row[j])} - 0.22\\cdot${factor(gradient)} = ${tint('tx-gold', num(game.network.w2[k][j]))} \\\\[4pt]
-            b^{(2)}_{${names[k][0]}} &\\leftarrow ${num(current.weights.b2[k])} - 0.22\\cdot${factor(error)} = ${tint('tx-gold', num(game.network.b2[k]))}
+            W^{(2)}_{${sub}} &\\leftarrow ${num(row[j])} - 0.22\\cdot${factor(gradient)} = ${tint('tx-gold', num(after.w2[k][j]))} \\\\[4pt]
+            b^{(2)}_{${names[k][0]}} &\\leftarrow ${num(current.weights.b2[k])} - 0.22\\cdot${factor(error)} = ${tint('tx-gold', num(after.b2[k]))}
         \\end{aligned}`, `∂L/∂W²(${names[k]}, h${j + 1}) = (p − y) × h${j + 1} = (${fixed(current.probabilities[k])} − ${target}) × ${fixed(current.hidden[j])} = ${fixed(gradient)}`);
-        const direction = target ? `You clicked ${names[k]}, so y = 1 and the update raises its score.` : `You did not click ${names[k]}, so y = 0 and the update lowers its score.`;
-        $('gradient-equation').textContent = `New weight ${fixed(game.network.w2[k][j])} (Δ ${signed(game.network.w2[k][j] - row[j])}), new bias ${fixed(game.network.b2[k])}. ${direction}${current.hidden[j] === 0 ? ' With no history every h is 0, so only the bias can move.' : ''}`;
+        const direction = `The target y is ${target} for ${names[k]}. The bias moves ${target ? "up" : "down"} by 0.22 times the error magnitude.`;
+        $('gradient-equation').textContent = `New weight ${fixed(after.w2[k][j])} (Δ ${signed(after.w2[k][j] - row[j])}), new bias ${fixed(after.b2[k])}. ${direction}${current.hidden[j] === 0 ? ' With no history every h is 0, so only the bias can move.' : ''}`;
     }
 
     function updateLab() {
         const current = state();
         const a = logits(current);
-        $('lab-step').textContent = last ? `After move ${game.results.length}` : 'Untrained brain';
         const slot = ['\\text{newest}', '\\text{previous}', '\\text{oldest}'];
         tex($('input-values'), `\\mathbf{x} = \\big[\\;${[0, 1, 2].map(g => `\\underbrace{${current.input.slice(g * 3, g * 3 + 3).map((on, i) => (on ? tint(texClass[i], '\\mathbf{1}') : tint('tx-muted', '0'))).join('\\;')}}_{${slot[g]}}`).join('\\;\\big|\\;')}\\;\\big]`,
             `x = [${current.input.join(', ')}]`);
-        tanhPlot(current);
         const half = from => current.hidden.slice(from, from + 4).map(h => tint(sign(h), num(h, 2))).join(',\\ ');
         tex($('hidden-values'), `\\begin{aligned} (h_1, \\dots, h_4) &= \\big(${half(0)}\\big) \\\\ (h_5, \\dots, h_8) &= \\big(${half(4)}\\big) \\end{aligned}`, `h = [${current.hidden.map(fixed).join(', ')}]`);
         tex($('probability-values'), `\\begin{aligned} \\mathbf{a} &= \\big(${a.map((value, i) => tint(texClass[i], num(value, 2))).join(',\\ ')}\\big) \\\\ \\mathbf{p} = \\operatorname{softmax}(\\mathbf{a}) &= \\big(${current.probabilities.map((p, i) => tint(texClass[i], percent(p))).join(',\\ ')}\\big) \\end{aligned}`,
@@ -547,30 +352,44 @@
             const bar = document.createElement('span');
             bar.style.setProperty('--p', `${(p * 100).toFixed(1)}%`);
             bar.style.setProperty('--c', symbolVar(i));
-            if (last && last.choice === i) bar.className = 'chosen';
+            if (last.choice === i) bar.className = 'chosen';
             bar.innerHTML = `<b>${symbols[i]}</b>${names[i]}<em>${(p * 100).toFixed(1)}%</em>`;
             return bar;
         }));
-        if (last) {
-            const error = current.probabilities.map((p, i) => p - Number(i === last.choice));
-            tex($('loss-tex'), `\\begin{aligned} L &= -\\ln p_{\\text{${names[last.choice]}}} = -\\ln(${num(current.probabilities[last.choice])}) = ${tint('tx-gold', num(last.loss))} \\\\ \\mathbf{p} - \\mathbf{y} &= \\big(${error.map((e, i) => tint(texClass[i], num(e))).join(',\\ ')}\\big) \\end{aligned}`,
-                `L = −ln(${fixed(current.probabilities[last.choice])}) = ${fixed(last.loss)}`);
-            $('loss-values').textContent = `Loss ${fixed(last.loss)} nats = ${last.points} points of surprise. The error p − y flows backward through every weight.`;
-        } else {
-            tex($('loss-tex'), 'L = -\\ln p_{\\text{you}}', 'L = −ln p(you)');
-            $('loss-values').textContent = 'Click a symbol to see its loss and a real gradient update.';
-        }
-        if (!last) $('lesson').textContent = 'Try repeating Orbit a few times, then switch. Watch the probability rise, the surprise spike, and the weights adapt.';
-        else if (game.results.length === 1) $('lesson').textContent = 'Cold start: no history means all hidden activations are zero. Only the biases can learn on this first move. Look for nonzero Δ in the bias columns.';
-        else if (last.loss > 1.5) $('lesson').textContent = 'You broke its expectation. High loss pushes probability toward the symbol you just chose. Inspect the output weights to see the correction.';
-        else if (last.snapshot.probabilities[last.choice] > .6) $('lesson').textContent = 'It is learning your pattern. A confident correct guess gives you fewer points. Can you bait the network, then switch?';
-        else $('lesson').textContent = 'Its memory covers only three clicks. It can learn local patterns, but it cannot read your mind. Try a repeating cycle and inspect the hidden activations.';
+        const error = current.probabilities.map((p, i) => p - Number(i === last.choice));
+        tex($('loss-tex'), `\\begin{aligned} L &= -\\ln p_{\\text{${names[last.choice]}}} = -\\ln(${num(current.probabilities[last.choice])}) = ${tint('tx-gold', num(last.loss))} \\\\ \\mathbf{p} - \\mathbf{y} &= \\big(${error.map((e, i) => tint(texClass[i], num(e))).join(',\\ ')}\\big) \\end{aligned}`,
+            `L = −ln(${fixed(current.probabilities[last.choice])}) = ${fixed(last.loss)}`);
+        $('loss-values').textContent = `Loss is ${fixed(last.loss)} in natural log units. Game points use a different rule. Using the unrounded probability p, 100 × (1 − p) gives ${last.points} points after rounding.`;
+        const i = Number($('move-select').value);
+        const intro = game.results.length ? `Move ${i + 1}. You chose` : `Example move ${i + 1}. The player chose`;
+        const empty = i === 0;
+        $('lesson').textContent = `${intro} ${names[last.choice]}. The Oracle guessed ${names[last.prediction]}. ` +
+            (empty ? 'Only the biases change on the first move.' : 'Follow the values from the original prediction through the update.');
+        const switches = [0, 1, 2].map(n => {
+            const bits = current.input.slice(n * 3, n * 3 + 3);
+            return `<div><span>${['Last pick', '2 picks ago', '3 picks ago'][n]}</span><b>${names[bits.indexOf(1)] || 'Empty'}</b>${bits.map((bit, j) =>
+                `<span class="${bit ? 'on' : ''}" style="--symbol:${symbolVar(j)}">${bit}</span>`).join('')}</div>`;
+        });
+        $('switches').innerHTML = '<div><span>History</span><span>Pick</span><span>Orbit</span><span>Prism</span><span>Spark</span></div>' + switches.join('');
+        const active = current.input.reduce((x, y) => x + y);
+        $('encoding-note').textContent = `${active} of 9 switches are on. ${names[last.choice]} on move ${i + 1} is the answer we’re trying to predict, so it hasn’t entered this input yet.`;
+        $('bet-note').textContent = `The probabilities add up to 100% before rounding. ${empty ? 'All three scores tie, so the first button wins.' : 'The highest probability wins.'} The Oracle picked ${names[last.prediction]} at ${percentage(current.probabilities[last.prediction])}.`;
+        $('rerun-title').textContent = `Replay the same input for ${names[last.choice]}`;
+        $('rerun').innerHTML = [current.probabilities, last.recheck].map((p, index) =>
+            `<div><span>${index ? 'After' : 'Before'}</span><meter min="0" max="1" value="${p[last.choice]}" aria-label="${index ? 'After' : 'Before'} training"></meter><b>${percentage(p[last.choice])}</b></div>`).join('');
+        const changed = key => {
+            const next = after[key].flat();
+            return current.weights[key].flat().filter((v, j) => v !== next[j]).length;
+        };
+        const count = changed('w1') + changed('b1') + changed('w2') + changed('b2');
+        $('update-note').textContent = `${count} of 107 parameters changed. ${empty ? 'The inputs and hidden activations were all zero, so every weight gradient was zero.' : 'An input of zero gives its outgoing weights zero gradient.'} These bars isolate learning by holding the input fixed.`;
+        explainNeuron();
         const symbolHeads = symbols.map((symbol, i) => `<span class="sym-${i}" title="${names[i]}">${symbol}</span>`);
         const hiddenLabels = Array.from({
             length: 8
         }, (_, i) => `h<sub>${i + 1}</sub>`);
-        matrix('weights-one', current.weights.w1, current.weights.b1, game.network.w1, game.network.b1, [0, 1, 2].flatMap(() => symbolHeads), hiddenLabels, ['newest click', 'previous', 'oldest']);
-        matrix('weights-two', current.weights.w2, current.weights.b2, game.network.w2, game.network.b2, hiddenLabels, symbolHeads.map((head, i) => `${head} ${names[i]}`));
+        matrix('weights-one', current.weights.w1, current.weights.b1, after.w1, after.b1, [0, 1, 2].flatMap(() => symbolHeads), hiddenLabels, ['newest click', 'previous', 'oldest']);
+        matrix('weights-two', current.weights.w2, current.weights.b2, after.w2, after.b2, hiddenLabels, symbolHeads.map((head, i) => `${head} ${names[i]}`));
         inspect();
     }
 
@@ -587,61 +406,78 @@
         }));
     }
 
-    function seal() {
-        clearTimeout(resealTimer);
-        $('guess-card').classList.remove('revealed', 'hit', 'miss');
-        $('pick-card').classList.remove('revealed');
-        $('guess-symbol').textContent = '';
-        $('pick-symbol').textContent = '?';
-        $('pick-symbol').style.color = '';
-        delete $('pick-symbol').dataset.symbol;
-        $('guess-detail').textContent = game.results.length ? 'Next guess locked' : 'Already locked';
-        $('pick-detail').textContent = 'Your move';
-        $('verdict').textContent = 'vs';
-        $('verdict').className = '';
+    function explainNeuron() {
+        const { weights, input, hidden } = state();
+        const j = Number($('hidden-unit').value);
+        const products = weights.w1[j].filter((_, i) => input[i] === 1);
+        const z = products.reduce((sum, w) => sum + w, weights.b1[j]);
+        const terms = products.map(w => factor(w)).join(' + ') || '0';
+        $('sum-example').textContent = `h${j + 1} gets ${products.length} active input${products.length === 1 ? "" : "s"}. Each active input is 1, so its contribution equals its weight. The last term is the bias.\n${terms} + ${factor(weights.b1[j])} ≈ ${fixed(z)}\ntanh(${fixed(z)}) ≈ ${fixed(hidden[j])}`;
+        $('bias-offset').value = '0';
+        testBias();
     }
 
-    function reveal(result) {
-        clearTimeout(resealTimer);
-        const confidence = result.snapshot.probabilities[result.prediction];
-        $('guess-symbol').textContent = symbols[result.prediction];
-        $('guess-symbol').style.color = symbolVar(result.prediction);
-        $('guess-symbol').dataset.symbol = String(result.prediction);
-        $('guess-detail').textContent = `${Math.round(confidence * 100)}% sure`;
-        $('pick-symbol').textContent = symbols[result.choice];
-        $('pick-symbol').style.color = symbolVar(result.choice);
-        $('pick-symbol').dataset.symbol = String(result.choice);
-        $('pick-detail').textContent = `${Math.round(result.snapshot.probabilities[result.choice] * 100)}% expected`;
-        $('guess-card').classList.add('revealed', result.escaped ? 'miss' : 'hit');
-        $('pick-card').classList.add('revealed');
-        $('verdict').textContent = result.escaped ? 'Escaped' : 'Predicted';
-        $('verdict').className = result.escaped ? 'escaped' : 'caught';
-        retrigger($('verdict'), 'stamp');
-        $('points-pop').textContent = `+${result.points}`;
-        retrigger($('points-pop'), 'pop');
-        if (game.results.length < 30) resealTimer = setTimeout(seal, 1700);
+    // Isolate a single parameter without mutating either the history or the game.
+    function testBias() {
+        const { weights, input, hidden, probabilities } = state();
+        const j = Number($('hidden-unit').value);
+        const offset = Number($('bias-offset').value);
+        const b1 = weights.b1.slice();
+        b1[j] += offset;
+        const copy = { ...weights, b1 };
+        const whatIf = NeuralOracle.Network.evaluate(copy, input);
+        tanhPlot({ ...whatIf, weights: copy });
+        const k = last.choice;
+        $('bias-offset').setAttribute('aria-valuetext', `Bias ${fixed(b1[j])}, offset ${signed(offset)}`);
+        $('bias-result').textContent = offset === 0 ?
+            `The bias starts at ${fixed(b1[j])}. Drag to change it in a copy and watch the effect on ${names[k]}. Your game stays unchanged.` :
+            `With bias ${fixed(b1[j])}, h${j + 1} changes from ${fixed(hidden[j])} to ${fixed(whatIf.hidden[j])}. The chance of ${names[k]} moves from ${percentage(probabilities[k])} to ${percentage(whatIf.probabilities[k])}.`;
     }
+    $('bias-offset').addEventListener('input', testBias);
+    $('bias-reset').addEventListener('click', () => {
+        $('bias-offset').value = '0';
+        testBias();
+    });
+    $('hidden-unit').replaceChildren(...Array.from({ length: 8 }, (_, j) => new Option('h' + (j + 1), j)));
+    $('hidden-unit').addEventListener('change', explainNeuron);
 
-    function taunt(result) {
-        const moves = game.results.length;
-        const confidence = result.snapshot.probabilities[result.prediction];
-        const recent = game.history.slice(-3);
-        if (moves === 1) return result.escaped ? 'No history, no clue. That one was a blind guess. Enjoy it.' : 'A blind guess, and still right. This is going to be easy.';
-        if (moves === 30) return '';
-        if (result.escaped) {
-            if (game.streak >= 4) return pick(['Stop that.', 'Who taught you this?', 'Are you… a random number generator?', `${game.streak} in a row. I am taking notes.`]);
-            if (result.points >= 85) return pick(['…That should not have happened.', 'Impossible. Recalibrating.', 'Okay. That one hurt.', 'Lucky. Do it again.']);
-            return pick(['Close.', 'Hmm. Noted.', 'Fine. I am learning.', 'You cannot keep that up.']);
+    function replay() {
+        const source = game.results.length ? game : example;
+        const index = Number($('move-select').value);
+        last = source.results[index];
+        // The next prediction starts with exactly the weights this move left.
+        after = source.results[index + 1]?.before || source.network;
+        $('inspect-output').value = String(last.choice);
+        updateLab();
+    }
+    $('move-select').addEventListener('change', replay);
+    function refresh(animate) {
+        const index = game.results.length - 1;
+        const result = game.results[index];
+        const live = result ? { ...result.snapshot, weights: result.before, prediction: result.prediction, choice: result.choice }
+            : { ...game.network.forward(game.input()), weights: game.network };
+        window.drawOracle({ ...live, after: game.network }, animate && motion());
+        $('graph-title').textContent = result ? `Prediction for move ${index + 1}` : 'The starting network';
+        $('trace-link').textContent = result ? `Trace move ${index + 1}` : 'Trace an example';
+        $('memory-label').textContent = index === 29 ? 'Final history' : 'Next input';
+        if (result) {
+            const k = result.choice;
+            $('recap').textContent = `With the same input, training moved the chance of ${names[k]} from ${percentage(live.probabilities[k])} to ${percentage(result.recheck[k])}.`;
+        } else {
+            $('recap').textContent = 'Three past picks become nine inputs. Follow one prediction through the network.';
         }
-        if (recent.length === 3 && recent.every(choice => choice === result.choice)) return `${names[result.choice]} again? Of course.`;
-        if (confidence >= .7) return pick(['Too easy.', 'Saw that coming.', 'Predictable. Adorable.', 'You are on autopilot.', 'I could do this asleep.']);
-        return pick(['Got you.', 'Read you like a book.', 'Called it.', 'Pattern detected.']);
+        updateMemory();
+        const list = result ? game.results : example.results;
+        $('move-select').replaceChildren(...list.map((r, i) => new Option(
+            `${result ? 'Move' : 'Example'} ${i + 1} (${names[r.choice]})`, i)));
+        $('move-select').value = String(list.length - 1);
+        replay();
     }
 
     function rank(score) {
-        if (score >= 2450) return ['Oracle breaker', 'You out-modeled the model.'];
-        if (score >= 2200) return ['Chaos agent', 'It never found its footing.'];
-        if (score >= 1950) return ['Hard to read', 'About as surprising as a fair die.'];
+        if (score >= 2450) return ['Oracle breaker', 'Well above the random average.'];
+        if (score >= 2200) return ['Chaos agent', 'Above the random average.'];
+        if (score >= 1950) return ['Hard to read', 'Near the average for uniform random picks.'];
         if (score >= 1650) return ['Creature of habit', 'It found a pattern and leaned on it.'];
         return ['Open book', 'The Oracle read you like a book.'];
     }
@@ -652,7 +488,7 @@
         const lines = [];
         const favorite = counts.indexOf(Math.max(...counts));
         lines.push(counts[favorite] >= 14 ?
-            `You picked ${symbols[favorite]} ${names[favorite]} ${counts[favorite]} of 30 times. A clear favorite is the easiest pattern to learn.` :
+            `You picked ${symbols[favorite]} ${names[favorite]} ${counts[favorite]} of 30 times. A frequently repeated pick can become a useful signal.` :
             `Your picks were balanced: ${counts.map((c, k) => `${symbols[k]} ${c}`).join(', ')}. Balance alone is not unpredictability.`);
         const repeats = results.slice(1).filter((r, i) => r.choice === results[i].choice).length;
         const repeatRate = Math.round(repeats / 29 * 100);
@@ -679,8 +515,8 @@
         const early = results.slice(0, 10).filter(r => !r.escaped).length,
             late = results.slice(-10).filter(r => !r.escaped).length;
         lines.push(late > early ?
-            `It caught you ${early}/10 times in the first 10 moves and ${late}/10 in the last 10. That improvement is learning.` :
-            `It caught you ${early}/10 times early and ${late}/10 late. It never got a firm grip on you.`);
+            `It caught you ${early}/10 times in the first 10 moves and ${late}/10 in the last 10. Compare the same inputs before and after training to isolate what it learned.` :
+            `It caught you ${early}/10 times early and ${late}/10 late. Hit rate alone can miss changes in confidence.`);
         $('habits').replaceChildren(...lines.map(line => {
             const item = document.createElement('li');
             item.textContent = line;
@@ -811,7 +647,6 @@
         let summary = `${escapes} of 30 picks escaped it, up to ${game.bestStreak} in a row. Clicking truly at random averages about 2,000.`;
         if (rival !== null) summary += game.score > rival ? ` You beat your friend’s ${rival.toLocaleString()} by ${(game.score - rival).toLocaleString()}.` : ` Your friend’s ${rival.toLocaleString()} still stands. Restart the same brain and try again.`;
         $('result-summary').textContent = summary;
-        $('taunt').textContent = game.score >= 2000 ? 'You were harder to read than a coin flip. I hate that.' : 'Thank you for the training data.';
         $('native-share').hidden = typeof navigator.share !== 'function';
         $('result').hidden = false;
         habits();
@@ -824,7 +659,6 @@
             block: 'start'
         });
         sound.finish(game.score >= 2000);
-        if (game.score >= 2000) burst($('result').getBoundingClientRect(), pal.gold, 90, 7);
         if (game.score > best) {
             best = game.score;
             try {
@@ -837,51 +671,38 @@
     function play(choice) {
         const result = game.play(choice);
         if (!result) return;
-        last = result;
-        const after = game.network;
-        const diff = (before, now) => before.map((row, j) => row.map((weight, i) => Math.abs(now[j][i] - weight)));
-        delta = [diff(result.before.w1, after.w1), diff(result.before.w2, after.w2)];
-        delta.max = Math.max(1e-9, ...delta.flat(2));
         const caught = game.results.filter(r => !r.escaped).length;
         $('score').textContent = game.score.toLocaleString();
         $('round').textContent = `${game.results.length} / 30`;
         $('streak').textContent = String(game.streak);
         $('accuracy').textContent = `${Math.round(caught / game.results.length * 100)}%`;
-        retrigger($('score').parentElement, 'bump');
-        $('feedback').textContent = `${result.escaped ? 'Escaped!' : 'Predicted!'} It guessed ${names[result.prediction]}; you chose ${names[choice]}. +${result.points} points.`;
-        $('taunt').textContent = taunt(result);
+        $('verdict').textContent = result.escaped ? 'Escaped' : 'Predicted';
+        $('verdict').className = result.escaped ? 'escaped' : 'caught';
+        $('points-pop').textContent = `+${result.points} points`;
+        const p = result.snapshot.probabilities;
+        $('feedback').textContent = `It guessed ${names[result.prediction]} (${percentage(p[result.prediction])}). You picked ${names[choice]}${result.escaped ? ' (' + percentage(p[choice]) + ')' : ''}. ` +
+            (game.results.length === 1 ? 'Orbit wins the opening tie.' : result.escaped ? 'You beat its top guess.' : 'Try switching symbols.');
         const marker = $('history').children[game.results.length - 1];
         marker.className = result.escaped ? 'escaped' : 'caught';
-        marker.textContent = symbols[choice];
         marker.title = `Move ${game.results.length}: ${names[choice]}, ${result.escaped ? 'escaped' : 'predicted'}, +${result.points}`;
+        marker.setAttribute('role', 'img');
         marker.setAttribute('aria-label', marker.title);
-        $('inspect-output').value = String(choice);
-        const button = document.querySelector(`[data-choice="${choice}"]`);
-        retrigger(button, 'pressed');
+        marker.removeAttribute('aria-hidden');
         sound.click(choice);
-        if (result.escaped) {
-            sound.escape(game.streak, result.points);
-            burst(button.getBoundingClientRect(), colors[choice], 14 + Math.round(result.points / 4) + game.streak * 4, 3 + result.points / 30);
-            retrigger($('flash'), 'escape');
-        } else {
-            sound.caught(result.snapshot.probabilities[result.prediction]);
-            if (motion()) retrigger(arena, 'shake');
-            retrigger($('flash'), 'caught');
-            if (sound.enabled && navigator.vibrate) navigator.vibrate(35);
-        }
-        arena.dataset.streak = String(Math.min(game.streak, 5));
-        reveal(result);
-        updateMemory();
-        updateLab();
-        animate();
+        if (result.escaped) sound.escape(game.streak, result.points);
+        else sound.caught(p[result.prediction]);
+        if (sound.enabled && !result.escaped && navigator.vibrate) navigator.vibrate(35);
+        refresh(true);
         if (game.results.length === 30) finish();
     }
 
     function reset() {
-        cancelAnimationFrame(frame);
         game = new NeuralOracle.Game(seed);
-        last = null;
-        delta = null;
+        selectStage(0);
+        $('verdict').textContent = 'First prediction';
+        $('verdict').className = '';
+        $('points-pop').textContent = 'Ready';
+        $('feedback').textContent = 'All three symbols start equally likely. Try Orbit four times, then switch to Prism.';
         $('score').textContent = '0';
         $('round').textContent = '0 / 30';
         $('streak').textContent = '0';
@@ -889,25 +710,18 @@
         $('result').hidden = true;
         $('share-fallback').hidden = true;
         $('share-status').textContent = '';
-        $('feedback').textContent = 'Pick a symbol. Every pick the Oracle does not expect earns points. You have 30.';
-        $('taunt').textContent = 'I have already made my prediction. Go ahead. Surprise me.';
         $('best').textContent = `Best on this device: ${best ? best.toLocaleString() : '—'}`;
         $('history').replaceChildren(...Array.from({
             length: 30
-        }, (_, i) => {
+        }, () => {
             const marker = document.createElement('span');
-            marker.setAttribute('aria-label', `Move ${i + 1}: not played`);
+            marker.setAttribute('aria-hidden', 'true');
             return marker;
         }));
-        arena.dataset.streak = '0';
         document.querySelectorAll('[data-choice]').forEach(button => {
             button.disabled = false;
         });
-        setPhase('');
-        seal();
-        updateMemory();
-        updateLab();
-        draw();
+        refresh(false);
     }
 
     async function copy(text) {
@@ -930,7 +744,7 @@
     syncSoundButton();
     document.querySelectorAll('[data-choice]').forEach(button => button.addEventListener('click', () => play(Number(button.dataset.choice))));
     document.addEventListener('keydown', event => {
-        if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        if ($('play').hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
         if (/^[123]$/.test(event.key) && game.results.length < 30) {
             event.preventDefault();
             play(Number(event.key) - 1);
@@ -938,6 +752,7 @@
     });
     ['restart', 'play-again'].forEach(id => $(id).addEventListener('click', () => {
         reset();
+        $('tab-play').scrollIntoView({block: 'nearest'});
         document.querySelector('[data-choice]').focus({
             preventScroll: true
         });
@@ -982,23 +797,17 @@
         }, 'image/png');
     });
     new ResizeObserver(() => {
-        draw();
         if (!$('result').hidden) chart();
-    }).observe(canvas);
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) cancelAnimationFrame(frame);
-        else draw();
-    });
-    if (window.ToolShared) window.ToolShared.onThemeChange(() => {
+    }).observe($('confidence-chart'));
+    window.ToolShared.onThemeChange(() => {
         pal = readPalette();
-        colors = [pal.moon, pal.gold, pal.ember];
-        draw();
         if (!$('result').hidden) chart();
-    });
-    reducedMotion.addEventListener('change', () => {
-        cancelAnimationFrame(frame);
-        setPhase('');
-        draw();
     });
     reset();
+    function readLessonLink() {
+        if (location.hash.startsWith('#lesson-')) openTab(location.hash.slice(8), false);
+        else if (!location.hash) openTab('play', false);
+    }
+    readLessonLink();
+    window.addEventListener('hashchange', readLessonLink);
 })();

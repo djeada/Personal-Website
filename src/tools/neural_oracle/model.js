@@ -30,8 +30,12 @@
         }
 
         forward(input) {
-            const hidden = this.w1.map((row, j) => Math.tanh(row.reduce((sum, w, i) => sum + w * input[i], this.b1[j])));
-            const logits = this.w2.map((row, k) => row.reduce((sum, w, j) => sum + w * hidden[j], this.b2[k]));
+            return Network.evaluate(this, input);
+        }
+
+        static evaluate({ w1, w2, b1, b2 }, input) {
+            const hidden = w1.map((row, j) => Math.tanh(row.reduce((sum, w, i) => sum + w * input[i], b1[j])));
+            const logits = w2.map((row, k) => row.reduce((sum, w, j) => sum + w * hidden[j], b2[k]));
             const maximum = Math.max(...logits);
             const exp = logits.map(value => Math.exp(value - maximum));
             const total = exp.reduce((a, b) => a + b, 0);
@@ -113,6 +117,9 @@
             };
             this.results.push(result);
             this.network.train(input, choice);
+            // A controlled comparison for the replay. Only the parameters change.
+            // The next move uses different history and must stay private.
+            result.recheck = this.network.forward(input).probabilities;
             this.history.push(choice);
             return result;
         }
